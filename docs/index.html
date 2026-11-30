@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171422">
+  <title>HALICHI GROUP · Văn phòng ảo</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <i>H</i>
+      <span>HALICHI<small>G R O U P</small></span>
+    </div>
+
+    <div class="navlabel">KHÔNG GIAN LÀM VIỆC</div>
+    <nav id="nav"></nav>
+
+    <div class="navlabel">PHÒNG BAN</div>
+    <nav id="rooms"></nav>
+
+    <button class="profile" id="profileBtn" type="button" title="Đổi tài khoản đăng nhập nhân sự & phân quyền">
+      <b id="profileInitials">LL</b>
+      <span>
+        <strong id="profileName">Linh</strong>
+        <small id="profileRole">CEO · Điều phối</small>
+      </span>
+    </button>
+  </aside>
+
+  <main>
+    <header>
+      <span>HALICHI GROUP <em>/</em> <strong id="crumb">Văn phòng ảo</strong></span>
+      <div class="header-right">
+        <span id="date"></span>
+        <button type="button" class="hdr-btn" id="notifBtn" title="Trung tâm thông báo & chuông gõ cửa">
+          🔔 <span id="notifBadge" class="notif-badge" hidden>0</span>
+        </button>
+        <button type="button" class="hdr-btn" id="accountBtn" title="Đổi tài khoản nhân sự & cài đặt phân quyền">
+          🔐 <span id="hdrUser">Linh (CEO)</span>
+        </button>
+      </div>
+    </header>
+
+    <section>
+      <div class="titleline">
+        <div>
+          <div class="kicker"><u></u> TRUNG TÂM ĐIỀU HÀNH</div>
+          <h1 id="title">Văn phòng ảo</h1>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="eodQuickBtn">📝 Báo cáo cuối ngày</button>
+          <button type="button" id="staffMgrBtn">👥 Nhân sự phòng</button>
+          <button type="button" class="primary" id="create">＋ Tạo hồ sơ</button>
+        </div>
+      </div>
+
+      <div id="stats"></div>
+      <div id="workspace"></div>
+      <div id="recent"></div>
+    </section>
+  </main>
+
+  <dialog id="modal">
+    <form method="dialog" class="xform">
+      <button aria-label="Đóng">×</button>
+    </form>
+    <article></article>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

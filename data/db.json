@@ -1,0 +1,529 @@
+{
+    "strictAuth":  false,
+    "roles":  {
+                  "reviewer":  "linhcute@halichi.vn"
+              },
+    "accounts":  [
+                     {
+                         "username":  "linh",
+                         "name":  "Linh",
+                         "role":  "CEO · Điều phối",
+                         "roleType":  "ceo",
+                         "homeRoom":  0,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "van",
+                         "name":  "Vân",
+                         "role":  "Nghiên cứu Key Ngoại",
+                         "roleType":  "member",
+                         "homeRoom":  1,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "hanh",
+                         "name":  "Hành",
+                         "role":  "Sản xuất Video chính",
+                         "roleType":  "member",
+                         "homeRoom":  2,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "tuan",
+                         "name":  "Tuân",
+                         "role":  "Sản xuất Video \u0026 Ảnh",
+                         "roleType":  "member",
+                         "homeRoom":  2,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "vu",
+                         "name":  "Vũ",
+                         "role":  "Sản xuất Video \u0026 Ảnh",
+                         "roleType":  "member",
+                         "homeRoom":  2,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "linhcute",
+                         "name":  "Linh Cute",
+                         "role":  "Kiểm duyệt nội dung",
+                         "roleType":  "reviewer",
+                         "homeRoom":  3,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "thuy",
+                         "name":  "Thủy",
+                         "role":  "Page \u0026 Nhóm Việt",
+                         "roleType":  "member",
+                         "homeRoom":  4,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "lan",
+                         "name":  "Lan",
+                         "role":  "Page \u0026 Nhóm Ngoại",
+                         "roleType":  "member",
+                         "homeRoom":  4,
+                         "pin":  "1234"
+                     },
+                     {
+                         "username":  "thao",
+                         "name":  "Thảo",
+                         "role":  "Dữ liệu \u0026 Báo cáo 24h/72h",
+                         "roleType":  "member",
+                         "homeRoom":  5,
+                         "pin":  "1234"
+                     }
+                 ],
+    "pages":  [
+                  {
+                      "id":  "pg-1",
+                      "name":  "Halichi Stories VN",
+                      "kind":  "Page BKT",
+                      "market":  "Việt Nam",
+                      "owner":  "Thủy",
+                      "status":  "Đang bật kiếm tiền",
+                      "url":  "https://facebook.com"
+                  },
+                  {
+                      "id":  "pg-2",
+                      "name":  "Chuyện Nghề Truyền Thống",
+                      "kind":  "Page BKT",
+                      "market":  "Việt Nam",
+                      "owner":  "Thủy",
+                      "status":  "Đang tăng trưởng",
+                      "url":  "https://facebook.com"
+                  },
+                  {
+                      "id":  "pg-3",
+                      "name":  "Cozy Paws \u0026 Pet Diary",
+                      "kind":  "Page BKT",
+                      "market":  "Nước ngoài",
+                      "owner":  "Lan",
+                      "status":  "Đang bật kiếm tiền",
+                      "url":  "https://facebook.com"
+                  },
+                  {
+                      "id":  "pg-4",
+                      "name":  "Smart Home Life Global",
+                      "kind":  "Page BKT",
+                      "market":  "Nước ngoài",
+                      "owner":  "Lan",
+                      "status":  "Đang nuôi tương tác",
+                      "url":  "https://facebook.com"
+                  },
+                  {
+                      "id":  "pg-5",
+                      "name":  "Cộng đồng Làng Nghề Việt",
+                      "kind":  "Hội nhóm vệ tinh",
+                      "market":  "Việt Nam",
+                      "owner":  "Thủy",
+                      "status":  "Hoạt động tốt",
+                      "url":  "https://facebook.com"
+                  }
+              ],
+    "meetings":  [
+                     {
+                         "room":  0,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-Phong-CEO",
+                         "topic":  "Giao ban điều phối \u0026 tháo gỡ điểm nghẽn",
+                         "lastKnock":  ""
+                     },
+                     {
+                         "room":  1,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-Nghien-Cuu",
+                         "topic":  "Bàn góc triển khai Key Việt \u0026 Ngoại",
+                         "lastKnock":  "2026-11-30T14:06:41.372Z"
+                     },
+                     {
+                         "room":  2,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-San-Xuat",
+                         "topic":  "Rà kịch bản, cảnh dựng \u0026 dự án Muse",
+                         "lastKnock":  ""
+                     },
+                     {
+                         "room":  3,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-Kiem-Duyet",
+                         "topic":  "Đối chiếu phụ đề \u0026 bản quyền tư liệu",
+                         "lastKnock":  ""
+                     },
+                     {
+                         "room":  4,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-Page-Nhom",
+                         "topic":  "Phối hợp lịch đăng giờ vàng \u0026 seeding",
+                         "lastKnock":  ""
+                     },
+                     {
+                         "room":  5,
+                         "active":  false,
+                         "link":  "https://meet.jit.si/Halichi-HQ-Du-Lieu",
+                         "topic":  "Đọc báo cáo 24h/72h \u0026 đề xuất chuỗi bài",
+                         "lastKnock":  ""
+                     }
+                 ],
+    "eodReports":  [
+                       {
+                           "id":  "eod-1",
+                           "author":  "Vân",
+                           "room":  1,
+                           "date":  "2026-11-30",
+                           "done":  "Quét 5 nguồn xu hướng thú cưng thị trường Mỹ, bóc tách tín hiệu cho bài THU-NGOAI-01 và M-103.",
+                           "blockers":  "Cần chốt thêm 1 góc quay thực tế để tránh trùng mở đầu với kênh đối thủ.",
+                           "plan":  "Hoàn tất gửi 2 key ngoại lên bàn Chị Linh trước 11h00 sáng mai.",
+                           "ack":  true,
+                           "t":  "2026-11-30T11:30:00.000Z"
+                       },
+                       {
+                           "id":  "eod-2",
+                           "author":  "Hành",
+                           "room":  2,
+                           "date":  "2026-11-30",
+                           "done":  "Đang dựng bản nháp v1 cho hồ sơ M-102 (Một ngày làm việc tại xưởng), đã xong phần thô 35 giây đầu.",
+                           "blockers":  "Không có vướng mắc.",
+                           "plan":  "Xuất phụ đề, viết caption bàn giao và gửi sang Linh Cute kiểm duyệt.",
+                           "ack":  false,
+                           "t":  "2026-11-30T12:15:00.000Z"
+                       }
+                   ],
+    "docs":  [
+                 {
+                     "id":  "doc-1",
+                     "category":  "Quy chuẩn đặt tên",
+                     "title":  "Quy tắc đặt tên Hồ sơ \u0026 Chuỗi bài theo Thị trường",
+                     "content":  "Định dạng chuẩn: [Việt / Ngoại] | [Video / Reel / Ảnh] | [Tên Key] | [Bài 01..03].\nMỗi hồ sơ theo dõi chính xác 1 link bài đăng thực tế để Thảo đo mốc 24h và 72h không bị lệch số."
+                 },
+                 {
+                     "id":  "doc-2",
+                     "category":  "Sản xuất \u0026 Muse",
+                     "title":  "Checklist bàn giao Sản xuất sang Kiểm duyệt",
+                     "content":  "1. Hook 3 giây đầu đặt câu hỏi hoặc tình huống trực diện.\n2. Đính kèm đủ Link dự án Muse (nếu có), Link bản dựng xem được ngay và Link phụ đề.\n3. Ghi rõ nguồn tư liệu tự quay / AI tạo mới, tuyệt đối không dính watermark nền tảng khác."
+                 },
+                 {
+                     "id":  "doc-3",
+                     "category":  "Kiểm duyệt Page BKT",
+                     "title":  "Tiêu chí duyệt nội dung an toàn cho Page bật kiếm tiền",
+                     "content":  "Linh Cute kiểm tra: (1) Phụ đề khớp lời đọc, không sai chính tả; (2) Hình ảnh/âm thanh nguyên gốc; (3) Nếu trả sửa phải ghi rõ mốc giây cụ thể (VD: 00:08–00:12) để người dựng sửa gọn trong 1 lần."
+                 },
+                 {
+                     "id":  "doc-4",
+                     "category":  "Đo lường 24h / 72h",
+                     "title":  "Quy tắc phân biệt 0 lượt xem và Chưa có số liệu",
+                     "content":  "Khi chưa chạm mốc 24h hoặc 72h tính từ Giờ đăng thực tế, Thảo để trống ô số liệu (null). Chỉ điền số 0 khi đã kiểm tra bài đăng thực tế và kết quả đúng bằng 0 để AI cảnh báo lỗi phân phối Page."
+                 }
+             ],
+    "roomChats":  {
+                      "0":  [
+                                {
+                                    "by":  "Linh",
+                                    "text":  "Mọi người cập nhật tiến độ trực tiếp trên thẻ Kanban từng phòng nhé!",
+                                    "t":  "2026-11-30T02:30:00.000Z"
+                                }
+                            ],
+                      "1":  [
+                                {
+                                    "by":  "Vân",
+                                    "text":  "Em đang bóc tách tín hiệu nhóm bài thú cưng thị trường ngoại.",
+                                    "t":  "2026-11-30T02:45:00.000Z"
+                                }
+                            ],
+                      "2":  [
+                                {
+                                    "by":  "Hành",
+                                    "text":  "Đang dựng bài xưởng nghề M-102, chiều gửi Linh Cute duyệt bản v1.",
+                                    "t":  "2026-11-30T03:00:00.000Z"
+                                }
+                            ],
+                      "3":  [
+
+                            ],
+                      "4":  [
+
+                            ],
+                      "5":  [
+
+                            ]
+                  },
+    "notifications":  [
+                          {
+                              "id":  "nt-e414ffc",
+                              "text":  "🔔 Linh vừa gõ cửa gọi Phòng Nghiên cứu!",
+                              "room":  1,
+                              "read":  false,
+                              "t":  "2026-11-30T14:06:41.372Z"
+                          },
+                          {
+                              "id":  "nt-1",
+                              "text":  "Hành đã nộp Báo cáo cuối ngày (Phòng Sản xuất) chờ Linh xem.",
+                              "room":  0,
+                              "read":  false,
+                              "t":  "2026-11-30T12:15:00.000Z"
+                          },
+                          {
+                              "id":  "nt-2",
+                              "text":  "Hồ sơ M-101 (Chuyện nghề qua một bức ảnh) đang chờ Linh chốt key tại Phòng CEO.",
+                              "room":  0,
+                              "read":  false,
+                              "t":  "2026-11-30T02:20:00.000Z"
+                          }
+                      ],
+    "staff":  [
+                  [
+                      {
+                          "id":  "s-ceo-linh",
+                          "name":  "Linh",
+                          "role":  "CEO · Điều phối",
+                          "gender":  "f",
+                          "color":  "#e5c58e",
+                          "mode":  "auto"
+                      }
+                  ],
+                  [
+                      {
+                          "id":  "s-nc-linh",
+                          "name":  "Linh",
+                          "role":  "Key Việt Nam",
+                          "gender":  "f",
+                          "color":  "#cca2fa",
+                          "mode":  "auto"
+                      },
+                      {
+                          "id":  "s-nc-van",
+                          "name":  "Vân",
+                          "role":  "Key Nước ngoài",
+                          "gender":  "f",
+                          "color":  "#83cabc",
+                          "mode":  "auto"
+                      }
+                  ],
+                  [
+                      {
+                          "id":  "s-sx-hanh",
+                          "name":  "Hành",
+                          "role":  "Video chính",
+                          "gender":  "m",
+                          "color":  "#7dd3fc",
+                          "mode":  "auto"
+                      },
+                      {
+                          "id":  "s-sx-tuan",
+                          "name":  "Tuân",
+                          "role":  "Video \u0026 Hình ảnh",
+                          "gender":  "m",
+                          "color":  "#8dcbd0",
+                          "mode":  "auto"
+                      },
+                      {
+                          "id":  "s-sx-vu",
+                          "name":  "Vũ",
+                          "role":  "Video \u0026 Hình ảnh",
+                          "gender":  "m",
+                          "color":  "#c4b5fd",
+                          "mode":  "auto"
+                      }
+                  ],
+                  [
+                      {
+                          "id":  "s-kd-linhcute",
+                          "name":  "Linh Cute",
+                          "role":  "Kiểm duyệt nội dung",
+                          "gender":  "f",
+                          "color":  "#f5a9cb",
+                          "mode":  "auto"
+                      }
+                  ],
+                  [
+                      {
+                          "id":  "s-vh-thuy",
+                          "name":  "Thủy",
+                          "role":  "Page \u0026 Nhóm Việt",
+                          "gender":  "f",
+                          "color":  "#86efac",
+                          "mode":  "auto"
+                      },
+                      {
+                          "id":  "s-vh-lan",
+                          "name":  "Lan",
+                          "role":  "Page \u0026 Nhóm Ngoại",
+                          "gender":  "f",
+                          "color":  "#93c5fd",
+                          "mode":  "auto"
+                      }
+                  ],
+                  [
+                      {
+                          "id":  "s-dl-thao",
+                          "name":  "Thảo",
+                          "role":  "Số liệu 24h / 72h",
+                          "gender":  "f",
+                          "color":  "#fcd34d",
+                          "mode":  "auto"
+                      }
+                  ]
+              ],
+    "records":  [
+                    {
+                        "title":  "LINH XINH ĐẸP",
+                        "notes":  "",
+                        "market":  "Việt Nam",
+                        "researcher":  "Linh",
+                        "observed":  "2026-11-30",
+                        "deadline":  "",
+                        "source":  "",
+                        "id":  "HL-eb9464e2",
+                        "kind":  "key",
+                        "rev":  1,
+                        "stage":  0,
+                        "producer":  "Hành",
+                        "comments":  [
+
+                                     ],
+                        "versions":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:22:55.123Z",
+                                            "msg":  "Tạo hồ sơ"
+                                        }
+                                    ]
+                    },
+                    {
+                        "id":  "THU-NGOAI-01",
+                        "sample":  true,
+                        "kind":  "key",
+                        "rev":  1,
+                        "stage":  0,
+                        "title":  "Ngoại | Video | Nhật ký chăm sóc thú cưng | Bài 01",
+                        "market":  "Nước ngoài",
+                        "researcher":  "Vân",
+                        "producer":  "Hành",
+                        "notes":  "Bài chạy thử. Vân bổ sung nguồn, thị trường mục tiêu và góc kể nguyên gốc.",
+                        "observed":  "2026-11-29",
+                        "comments":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:19:27.668Z",
+                                            "msg":  "Mở luồng chạy thử tại phòng Nghiên cứu"
+                                        }
+                                    ],
+                        "versions":  [
+
+                                     ]
+                    },
+                    {
+                        "id":  "THU-VIET-01",
+                        "sample":  true,
+                        "kind":  "key",
+                        "rev":  1,
+                        "stage":  0,
+                        "title":  "Việt | Video | Một ngày ở làng nghề | Bài 01",
+                        "market":  "Việt Nam",
+                        "researcher":  "Linh",
+                        "producer":  "Hành",
+                        "notes":  "Bài chạy thử. Linh bổ sung liên kết nguồn, tín hiệu quan tâm và góc kể bằng tư liệu tự quay.",
+                        "observed":  "2026-11-29",
+                        "comments":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:19:27.668Z",
+                                            "msg":  "Mở luồng chạy thử tại phòng Nghiên cứu"
+                                        }
+                                    ],
+                        "versions":  [
+
+                                     ]
+                    },
+                    {
+                        "id":  "M-103",
+                        "sample":  true,
+                        "kind":  "key",
+                        "rev":  2,
+                        "stage":  0,
+                        "substep":  1,
+                        "stepName":  "Bóc tách tín hiệu",
+                        "title":  "Nhật ký chăm sóc thú cưng",
+                        "market":  "Nước ngoài",
+                        "researcher":  "Vân",
+                        "producer":  "Hành",
+                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
+                        "observed":  "2026-11-29",
+                        "comments":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:07:30.603Z",
+                                            "msg":  "Khởi tạo hồ sơ mẫu"
+                                        },
+                                        {
+                                            "t":  "2026-11-30T13:49:55.366Z",
+                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
+                                        }
+                                    ],
+                        "versions":  [
+
+                                     ]
+                    },
+                    {
+                        "id":  "M-102",
+                        "sample":  true,
+                        "kind":  "key",
+                        "rev":  1,
+                        "stage":  2,
+                        "title":  "Một ngày làm việc tại xưởng",
+                        "market":  "Việt Nam",
+                        "researcher":  "Linh",
+                        "producer":  "Hành",
+                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
+                        "observed":  "2026-11-29",
+                        "comments":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:07:30.603Z",
+                                            "msg":  "Khởi tạo hồ sơ mẫu"
+                                        }
+                                    ],
+                        "versions":  [
+
+                                     ]
+                    },
+                    {
+                        "id":  "M-101",
+                        "sample":  true,
+                        "kind":  "key",
+                        "rev":  1,
+                        "stage":  1,
+                        "title":  "Chuyện nghề qua một bức ảnh",
+                        "market":  "Việt Nam",
+                        "researcher":  "Linh",
+                        "producer":  "Hành",
+                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
+                        "observed":  "2026-11-29",
+                        "comments":  [
+
+                                     ],
+                        "history":  [
+                                        {
+                                            "t":  "2026-11-29T19:07:30.603Z",
+                                            "msg":  "Khởi tạo hồ sơ mẫu"
+                                        }
+                                    ],
+                        "versions":  [
+
+                                     ]
+                    }
+                ]
+}
