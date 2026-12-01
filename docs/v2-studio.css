@@ -209,6 +209,14 @@ nav button .nav-badge,
 .rm-act-btn {
   min-height: 36px;
   padding: 5px 10px;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.room-zone,
+.room-head {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Responsive Glass Deck for Tablet, Phone Portrait & Phone Landscape */
@@ -545,23 +553,31 @@ a.v2-pill:hover {
 
 .agy-roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 12px;
-  padding: 0 18px 18px;
+  padding: 0 14px 18px;
 }
 
 .agy-card {
   background: rgba(16, 24, 34, 0.82);
   border: 1px solid rgba(148, 163, 184, 0.24);
   border-radius: 11px;
-  padding: 13px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.agy-card > div {
+  flex-wrap: wrap;
 }
 
 .agy-card select {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 8px 10px;
   border-radius: 8px;

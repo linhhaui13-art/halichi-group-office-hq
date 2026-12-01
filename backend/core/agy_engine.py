@@ -66,10 +66,11 @@ class AgySubscriptionEngine:
         self.claude_bin = find_claude_binary()
         self._cached_models: list[dict] | None = None
         self._cache_time: float = 0.0
+        # Warm model catalog once at init; subsequent HTTP reads never block the event loop
+        self.discover_models(force_refresh=True)
 
     def discover_models(self, force_refresh: bool = False) -> list[dict]:
-        now = time.time()
-        if not force_refresh and self._cached_models is not None and (now - self._cache_time) < 600:
+        if not force_refresh and self._cached_models is not None:
             return self._cached_models
 
         models: list[dict] = []
@@ -106,7 +107,7 @@ class AgySubscriptionEngine:
                 {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)", "vendor": "Anthropic (via AGY)"},
             ]
         self._cached_models = models
-        self._cache_time = now
+        self._cache_time = time.time()
         return models
 
     def resolve_staff_models(self, custom_overrides: dict | None = None) -> dict[str, str]:
