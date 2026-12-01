@@ -264,12 +264,28 @@
             <p class="muted">Mọi bài học lưu gốc bằng file <code>.md</code> mở đọc được trực tiếp, tự động đánh chỉ mục tìm kiếm siêu tốc.</p>
           </div>
           <div class="actions" style="margin-top:0">
+            <button type="button" class="primary" data-v2-demo-moment="1" title="Chạy thử luồng Linh Cute trả sửa ở Stage 3 và xem Hành tự động ghi nhớ vào Sổ tay riêng + FTS5">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              Mô phỏng QA Trả sửa → Tự học tức thì
+            </button>
             <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"/></svg>
               Xuất toàn bộ Bộ nhớ (.md)
             </a>
             <span class="chip work">Quyền hiện tại: ${esc(actorName)} (${strictAuth ? 'Khóa phân quyền' : 'Chủ dự án'})</span>
           </div>
+        </div>
+
+        <div class="mem-live-ticker ${V2.justFlashed ? 'moment-flash' : ''}">
+          <div>
+            <strong style="color:#a7f3d0">Xung nhịp Tự học Trực tiếp:</strong>
+            <span style="margin-left:6px;color:#e2e8f0">${
+              (ov.recentEvents || [])[0]
+                ? `[${esc(ov.recentEvents[0].tier)}/${esc(ov.recentEvents[0].target)}] ${esc(ov.recentEvents[0].detail)}`
+                : 'Sẵn sàng lắng nghe sự kiện trả sửa QA (Stage 3 → 2) & chốt số liệu 72h (Stage 6) qua WebSocket.'
+            }</span>
+          </div>
+          <span class="chip">${(ov.recentEvents || []).length} sự kiện đã ghi</span>
         </div>
 
         <div class="mem-studio-grid">
@@ -288,7 +304,7 @@
             </div>
           </div>
 
-          <div class="mem-editor-card">
+          <div class="mem-editor-card ${V2.justFlashed ? 'moment-flash' : ''}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
               <div>
                 <div class="kicker">ĐƯỜNG DẪN FILE GỐC: ${esc(doc.relPath || '')}</div>
@@ -619,6 +635,51 @@
         V2.aiEngine = await v2Api('ai-engine/status?refresh=1');
         renderMemoryWorkspace();
         toast(`Đã quét ${V2.aiEngine.models?.length || 0} model từ agy.exe`);
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        b.disabled = false;
+      }
+    } else if (d.v2DemoMoment) {
+      b.disabled = true;
+      try {
+        const created = await v2Api('write', {
+          kind: 'key',
+          data: {
+            title: 'Việt | Phim ngắn | Thử nghiệm phản xạ QA Tự học | Tập 01',
+            market: 'Việt Nam',
+            page: 'VN Rạp Phim Hào Môn',
+          },
+        });
+        const cid = created.id;
+        for (let i = 0; i < 3; i++) {
+          await v2Api('write', { id: cid, action: 'forward', data: { producer: 'Hành' } });
+        }
+        const defectMsg = 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ';
+        await v2Api('write', { id: cid, action: 'back', data: { feedback: defectMsg } });
+        await v2Api('write', { id: cid, action: 'delete' });
+
+        V2.selectedTier = 'rieng';
+        V2.selectedTarget = 'hanh';
+        V2.rawEditMode = false;
+        V2.justFlashed = true;
+        await loadMemoryStudioData();
+        const searchRes = await v2Api('memory/search', {
+          staff: 'hanh',
+          page: 'VN Rạp Phim Hào Môn',
+          query: 'hộp gỗ sát mép bàn 0.1s',
+        });
+        V2.ftsStaff = 'hanh';
+        V2.ftsQuery = 'hộp gỗ sát mép bàn 0.1s';
+        V2.ftsResult = {
+          engineLabel: `Tự động nạp tức thì vào prompt kế tiếp của HÀNH (${searchRes.count} dòng khớp)`,
+          text: searchRes.agentPromptPreview?.promptBlock || '',
+        };
+        renderMemoryWorkspace();
+        setTimeout(() => {
+          V2.justFlashed = false;
+        }, 900);
+        toast('Đã kích hoạt QA Trả sửa → Hành vừa tự ghi bài học vào Sổ tay riêng & FTS5!');
       } catch (err) {
         toast(err.message);
       } finally {

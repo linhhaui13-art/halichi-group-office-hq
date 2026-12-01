@@ -574,6 +574,51 @@ a.v2-pill:hover {
   animation: momentGlowSweep 720ms var(--ease-craft);
 }
 
+/* Cross-Screen Visual Propagation (Files, Pages, KPI, Hub & Dialogs) */
+body[data-look="emerald"] dialog#modal {
+  background: #101a1f;
+  border: 1px solid #2d544c;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+body[data-look="emerald"] .sop-card,
+body[data-look="emerald"] .kanban-col,
+body[data-look="emerald"] .chat-box,
+body[data-look="emerald"] .card {
+  background: #142026;
+  border-color: #263f48;
+}
+
+body[data-look="emerald"] .kpi-table th {
+  background: #0f181d;
+  color: #99f6e4;
+}
+
+.filters input.search,
+.filters select,
+dialog input,
+dialog select,
+dialog textarea {
+  border-radius: 9px;
+  border-color: #304c57;
+  background: #0d161b;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #6ee7b7;
+  border-color: #6ee7b7;
+}
+
+.mem-editor-card.moment-flash .mem-rule-item:last-child {
+  background: rgba(16, 85, 68, 0.82);
+  border-left-color: #a7f3d0;
+  color: #ecfdf5;
+  font-weight: 600;
+}
+
 .mem-live-ticker {
   margin: 0 18px 4px;
   padding: 11px 14px;
