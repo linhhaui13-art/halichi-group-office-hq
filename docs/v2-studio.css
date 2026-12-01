@@ -12,6 +12,13 @@
   --v2-gold: #e5c58e;
   --v2-text: #f1f8f6;
   --v2-muted: #9db5bd;
+  --sp-1: 6px;
+  --sp-2: 12px;
+  --sp-3: 18px;
+  --sp-4: 24px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 }
 
 body[data-look="emerald"] {
@@ -50,16 +57,36 @@ body[data-look="emerald"] .primary:hover {
   border-color: #a7f3d0;
 }
 
-/* Touch Targets >= 44px & Readable Minimum Font Sizes >= 12px */
+/* Touch Targets >= 45px & Readable Minimum Font Sizes >= 12.5px */
+button,
+input:not([type="checkbox"]):not([type="radio"]),
+select,
 nav button,
 #rooms button,
 .hdr-btn,
 .top-actions button,
 .tabs button,
 .substep-btn,
-.room-step-pill {
+.room-step-pill,
+.actions button,
+a.v2-pill {
+  min-height: 45px;
+  font-size: 13.5px;
+}
+
+button.link {
   min-height: 44px;
-  font-size: 13px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 8px;
+  margin: -4px 0;
+  font-size: 13.5px;
+}
+
+.room-head,
+.room-head span {
+  font-size: 13px !important;
 }
 
 .tabs {
@@ -185,6 +212,22 @@ nav button .nav-badge,
 }
 
 @media (max-width: 780px) {
+  .titleline {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+  .top-actions {
+    width: 100%;
+  }
+  .top-actions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  h1 {
+    font-size: clamp(24px, 6.4vw, 32px);
+    line-height: 1.2;
+  }
   .scene {
     grid-template-columns: 1fr !important;
     padding: 10px;
