@@ -786,8 +786,8 @@ function renderMapScene() {
         .map((p) => {
           const st = personStatus(i, p);
           const bubbleHtml = st.isWorking
-            ? `<span class="p-bubble">${esc(st.tasks[0] ? `💻 ${st.tasks[0].title}` : '💻 Đang làm việc')}</span>`
-            : `<span class="p-bubble">☕ Đang chơi</span>`;
+            ? `<span class="p-bubble">${esc(st.tasks[0] ? `💻 ${st.tasks[0].id}` : '💻 Đang làm')}</span>`
+            : `<span class="p-bubble">☕ Nghỉ</span>`;
           return `<button type="button" class="person-unit ${st.isWorking ? 'working' : 'chill'}" data-person="${i}:${esc(p.id)}" title="${esc(p.name)} (${esc(p.role)}) — ${st.isWorking ? 'Tay trên máy tính · Đang làm việc' : 'Ngả lưng ra ghế · Đang chơi'}">
             ${bubbleHtml}
             ${renderWorkstationSvg(p, st.isWorking)}
@@ -1214,6 +1214,9 @@ function draw() {
   }
   if (view === 'hub') {
     w.innerHTML = renderHubView();
+    return;
+  }
+  if (view === 'memory') {
     return;
   }
   if (view === 'map') {

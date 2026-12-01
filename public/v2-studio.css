@@ -1,0 +1,405 @@
+/* ==========================================================================
+   HALICHI VIRTUAL OFFICE HQ v2.0 — MEMORY STUDIO, AGY ROUTER & RESPONSIVE FIXES
+   ========================================================================== */
+
+:root {
+  --v2-bg: #0d1317;
+  --v2-panel: #131d22;
+  --v2-panel-alt: #17252b;
+  --v2-border: #28424b;
+  --v2-accent: #34d399;
+  --v2-accent-soft: rgba(52, 211, 153, 0.16);
+  --v2-gold: #e5c58e;
+  --v2-text: #f1f8f6;
+  --v2-muted: #9db5bd;
+}
+
+body[data-look="emerald"] {
+  background: var(--v2-bg);
+  color: var(--v2-text);
+}
+
+body[data-look="emerald"] aside {
+  background: #10191e;
+  border-right-color: #243b43;
+}
+
+body[data-look="emerald"] .panel {
+  background: var(--v2-panel);
+  border-color: var(--v2-border);
+}
+
+body[data-look="emerald"] .metric {
+  background: linear-gradient(125deg, #16262d, #111b20);
+  border-color: #29444e;
+}
+
+body[data-look="emerald"] nav button.active {
+  background: #163b34;
+  color: #a7f3d0;
+}
+
+body[data-look="emerald"] .primary {
+  background: #6ee7b7;
+  border-color: #6ee7b7;
+  color: #062c22;
+}
+
+body[data-look="emerald"] .primary:hover {
+  background: #a7f3d0;
+  border-color: #a7f3d0;
+}
+
+/* Touch Targets >= 44px & Readable Minimum Font Sizes >= 12px */
+nav button,
+#rooms button,
+.hdr-btn,
+.top-actions button,
+.tabs button,
+.substep-btn,
+.room-step-pill {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.tabs {
+  gap: 4px;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+
+.tabs button {
+  padding: 8px 13px;
+}
+
+.brand small,
+.profile small,
+.navlabel,
+.kicker,
+nav button .nav-badge,
+.notif-badge,
+.metric small,
+.kpi-table th,
+.sop-step-item span,
+.chat-msg small {
+  font-size: 12px;
+}
+
+/* Eliminate Horizontal Text Ellipsis Truncation on Map Scene */
+.p-bubble {
+  max-width: none !important;
+  width: auto !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  text-align: center;
+  line-height: 1.22;
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+}
+
+.p-tag {
+  max-width: none !important;
+  white-space: normal !important;
+  font-size: 12px !important;
+  padding: 3px 9px !important;
+  line-height: 1.2;
+}
+
+.p-name {
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.p-pose {
+  font-size: 12px !important;
+}
+
+.rh-count-people,
+.rh-state,
+.rm-act-btn {
+  font-size: 12px !important;
+}
+
+.rm-act-btn {
+  min-height: 36px;
+  padding: 5px 10px;
+}
+
+/* Responsive Glass Deck for Tablet, Phone Portrait & Phone Landscape */
+@media (max-width: 1280px), (max-height: 540px) {
+  .sceneWrap {
+    padding: 14px;
+  }
+  .scene {
+    aspect-ratio: auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    background-size: cover;
+    background-position: center;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 14px;
+  }
+  .room-zone {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 220px;
+    background: rgba(13, 24, 28, 0.88) !important;
+    border: 1px solid rgba(110, 231, 183, 0.34) !important;
+    border-radius: 14px;
+    padding: 12px !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .room-stage {
+    position: static;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 18px;
+  }
+  .room-stage .person-unit,
+  .room-stage[data-count="1"] .person-unit,
+  .room-stage[data-count="2"] .person-unit,
+  .room-stage[data-count="3"] .person-unit {
+    width: auto !important;
+    min-width: 112px;
+    max-width: 150px;
+    flex: 1 1 112px;
+  }
+  .rm-act-btn {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .room-head {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 780px) {
+  .scene {
+    grid-template-columns: 1fr !important;
+    padding: 10px;
+  }
+  header {
+    height: auto;
+    min-height: 54px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .header-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #nav button,
+  #rooms button {
+    min-height: 44px;
+    padding: 10px 13px;
+    font-size: 13px;
+  }
+}
+
+/* Live Telemetry Strip (WebSocket + SQLite WAL + AGY CLI + Scheduler) */
+.v2-telemetry-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(16, 56, 47, 0.72), rgba(22, 29, 41, 0.85));
+  border: 1px solid rgba(110, 231, 183, 0.32);
+}
+
+.v2-tele-left,
+.v2-tele-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(15, 23, 32, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.v2-pill.live {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+  background: rgba(6, 48, 38, 0.82);
+}
+
+.v2-pill.warn {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+.v2-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.v2-dot.off {
+  background: #fbbf24;
+  box-shadow: none;
+}
+
+/* 3-Tier Memory & AGY Subscription Studio */
+.mem-studio-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 18px 20px;
+}
+
+@media (max-width: 980px) {
+  .mem-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mem-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mem-tier-group {
+  background: rgba(15, 22, 30, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.mem-tier-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a7f3d0;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mem-doc-btn {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  margin-bottom: 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  font-size: 13px;
+}
+
+.mem-doc-btn:hover {
+  background: rgba(110, 231, 183, 0.09);
+  border-color: rgba(110, 231, 183, 0.3);
+}
+
+.mem-doc-btn.active {
+  background: rgba(16, 75, 60, 0.78);
+  border-color: #6ee7b7;
+  color: #ecfdf5;
+  font-weight: 600;
+}
+
+.mem-editor-card {
+  background: rgba(14, 20, 28, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mem-perm-banner {
+  padding: 10px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  background: rgba(20, 52, 45, 0.65);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #d1fae5;
+}
+
+.mem-perm-banner.locked {
+  background: rgba(68, 34, 25, 0.65);
+  border-color: rgba(251, 146, 60, 0.45);
+  color: #fed7aa;
+}
+
+.mem-rule-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mem-rule-item {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.65);
+  border-left: 3px solid #34d399;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.agy-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+  padding: 0 18px 18px;
+}
+
+.agy-card {
+  background: rgba(16, 24, 34, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 11px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agy-card select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+}

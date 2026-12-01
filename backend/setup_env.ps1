@@ -1,4 +1,4 @@
-﻿# language: PowerShell, file: backend/setup_env.ps1, target: Windows 11
+# language: PowerShell, file: backend/setup_env.ps1, target: Windows 11
 # One-click environment setup for HALICHI GROUP Virtual Office HQ (team machines)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -50,8 +50,8 @@ if (-not $pyExe) {
 }
 if ($pyExe) {
     Write-Host "  [OK] Python: $pyExe" -ForegroundColor Green
-    Write-Host "  -> Dang cai/kiem tra thu vien Pillow..." -ForegroundColor White
-    & $pyExe -m pip install --upgrade pillow --quiet
+    Write-Host "  -> Dang cai/kiem tra thu vien Pillow & aiohttp (v2.0 Server)..." -ForegroundColor White
+    & $pyExe -m pip install --upgrade pillow aiohttp --quiet
     if ($LASTEXITCODE -eq 0) {
         Write-Host "  [OK] Pillow da san sang." -ForegroundColor Green
     } else {
