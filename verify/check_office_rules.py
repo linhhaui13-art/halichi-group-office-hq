@@ -135,10 +135,10 @@ def check_all(target_prop: str = "all") -> int:
         rec = cur_s["record"]
         mem = cur_s["mem"]
 
-        # Candidate transitions from cur_s (capped rev <= 7 to make finite cyclic graph exhaustive over all stages 0..6 & return loops)
+        # Candidate transitions from cur_s (capped rev <= 10 so rejected stage-2 at rev=5 can advance 4 steps to stage 6 at rev=9)
         candidates: list[tuple[str, dict]] = []
 
-        if int(rec["rev"]) < 7:
+        if int(rec["rev"]) < 10:
             # Action A: forward
             if int(rec["stage"]) < 6:
                 snap_r = copy.deepcopy(rec)
@@ -211,11 +211,11 @@ def check_all(target_prop: str = "all") -> int:
                 queue.append(nxt_k)
 
     # 4. Liveness Check over Exhaustive State Graph:
-    # Every rejected card at stage 2 (returned=True) with rev <= 3 (room to advance 4 steps) MUST reach stage == 6!
+    # Every rejected card at stage 2 (returned=True) with rev <= 6 (room to advance 4 steps) MUST reach stage == 6!
     rejected_states = [
         k
         for k, s in visited.items()
-        if int(s["record"]["stage"]) == 2 and s["record"].get("returned") is True and int(s["record"]["rev"]) <= 3
+        if int(s["record"]["stage"]) == 2 and s["record"].get("returned") is True and int(s["record"]["rev"]) <= 6
     ]
     if not rejected_states:
         failures.append("FAIL liveness-rejected-reaches-stage6: model never reached any rejected stage-2 state")

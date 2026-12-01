@@ -211,7 +211,58 @@ nav button .nav-badge,
   }
 }
 
-@media (max-width: 780px) {
+.profile {
+  padding: 12px 8px 8px !important;
+  min-height: 56px;
+}
+
+/* Hide global 4-card KPI grid & global top-actions when inside dedicated Memory Studio so Memory content sits above the fold */
+body[data-active-view="memory"] #stats,
+body[data-active-view="memory"] .top-actions {
+  display: none !important;
+}
+
+@media (max-width: 780px), (max-height: 500px) {
+  aside {
+    position: static !important;
+    width: 100% !important;
+    padding: 8px 12px !important;
+    display: block !important;
+    border-right: none !important;
+    border-bottom: 1px solid #28424b !important;
+  }
+  .brand,
+  .navlabel,
+  .profile {
+    display: none !important;
+  }
+  #nav,
+  #rooms {
+    display: flex !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    padding: 2px 28px 6px 2px !important;
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
+  }
+  #rooms {
+    margin-top: 4px !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+    padding-top: 6px !important;
+  }
+  #nav button,
+  #rooms button {
+    width: auto !important;
+    flex: none !important;
+    scroll-snap-align: start;
+  }
+  main {
+    margin-left: 0 !important;
+  }
+  section {
+    padding: 12px 14px 28px !important;
+  }
   .titleline {
     flex-direction: column;
     align-items: flex-start;
@@ -225,8 +276,8 @@ nav button .nav-badge,
     justify-content: center;
   }
   h1 {
-    font-size: clamp(24px, 6.4vw, 32px);
-    line-height: 1.2;
+    font-size: clamp(22px, 5.6vw, 30px);
+    line-height: 1.18;
   }
   .scene {
     grid-template-columns: 1fr !important;
@@ -258,11 +309,11 @@ nav button .nav-badge,
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0 0 16px;
+  margin: 16px 0 18px;
   padding: 10px 16px;
   border-radius: 12px;
   background: linear-gradient(90deg, rgba(16, 56, 47, 0.72), rgba(22, 29, 41, 0.85));
-  border: 1px solid rgba(110, 231, 183, 0.32);
+  border: 1px solid rgba(110, 231, 183, 0.28);
 }
 
 .v2-tele-left,
@@ -277,19 +328,35 @@ nav button .nav-badge,
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: 99px;
-  font-size: 12.5px;
+  font-size: 12.8px;
   font-weight: 600;
-  background: rgba(15, 23, 32, 0.82);
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  color: #e2e8f0;
+  background: rgba(15, 23, 32, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
 }
 
-.v2-pill.live {
-  border-color: rgba(52, 211, 153, 0.6);
-  color: #a7f3d0;
-  background: rgba(6, 48, 38, 0.82);
+span.v2-pill.live {
+  border-color: rgba(52, 211, 153, 0.32);
+  color: #99f6e4;
+  background: rgba(13, 38, 33, 0.55);
+  font-weight: 500;
+}
+
+button.v2-pill,
+a.v2-pill {
+  background: rgba(20, 48, 44, 0.88);
+  border: 1px solid rgba(110, 231, 183, 0.62);
+  color: #ecfdf5;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+button.v2-pill:hover,
+a.v2-pill:hover {
+  background: rgba(26, 68, 60, 0.96);
+  border-color: #a7f3d0;
+  transform: translateY(-1px);
 }
 
 .v2-pill.warn {

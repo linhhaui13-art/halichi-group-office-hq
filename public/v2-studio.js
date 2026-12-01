@@ -465,6 +465,7 @@
   const origDraw = window.draw;
   if (typeof origDraw === 'function') {
     window.draw = function () {
+      document.body.dataset.activeView = typeof view !== 'undefined' ? view : 'map';
       origDraw.apply(this, arguments);
       // Inject "Bộ nhớ 3 Tầng & AI" button into #nav right after Văn phòng ảo
       const nav = document.getElementById('nav');

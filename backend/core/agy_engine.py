@@ -15,11 +15,11 @@ from .rules import STAFF_KEYS, normalize_actor_key
 CREATIVE_STAFF = frozenset({"linh", "hanh", "tuan", "vu"})
 
 ROLE_PREFERRED_MODELS: dict[str, list[str]] = {
-    "linh": ["claude-sonnet-5-5-high", "gemini-4-carbon-high", "gemini-4-hydrogen-high"],
-    "hanh": ["claude-sonnet-5-5-high", "gemini-4-carbon-high", "gemini-4-neon-high"],
-    "tuan": ["claude-sonnet-5-5-high", "gemini-4-carbon-high", "gemini-4-hydrogen-high"],
-    "vu": ["claude-sonnet-5-5-high", "gemini-4-carbon-high", "gemini-4-hydrogen-high"],
-    "van": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium", "claude-sonnet-5-5-medium"],
+    "linh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
+    "hanh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
+    "tuan": ["gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"],
+    "vu": ["gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"],
+    "van": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium"],
     "linhcute": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium"],
     "thuy": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"],
     "lan": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"],
@@ -184,17 +184,22 @@ class AgySubscriptionEngine:
             ]
             if json_schema:
                 cmd.extend(["--json-schema", json.dumps(json_schema, ensure_ascii=False)])
-            cmd.append(full_prompt)
             try:
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 proc = await asyncio.create_subprocess_exec(
                     *cmd,
+                    stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     creationflags=flags,
                 )
-                stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+                stdout_b, stderr_b = await asyncio.wait_for(
+                    proc.communicate(input=full_prompt.encode("utf-8")),
+                    timeout=timeout_sec,
+                )
                 out_txt = (stdout_b or b"").decode("utf-8", errors="replace").strip()
+                if out_txt.startswith("[MAHI-V2-ANTIGRAVITY]"):
+                    out_txt = out_txt[len("[MAHI-V2-ANTIGRAVITY]") :].strip()
                 if proc.returncode == 0 and out_txt:
                     elapsed_ms = int((time.perf_counter() - started) * 1000)
                     return {
