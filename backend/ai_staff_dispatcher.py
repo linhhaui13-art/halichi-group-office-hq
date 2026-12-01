@@ -71,7 +71,32 @@ def _resolve_pages_root() -> str:
     return local_pages
 
 
-OFFICE_API = "http://localhost:8787"
+OFFICE_API = (os.environ.get("HALICHI_OFFICE_API") or "http://localhost:8787").rstrip("/")
+
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+try:
+    from core.memory_manager import MemoryManager as _CoreMemoryManager
+    from core.rules import normalize_actor_key as _norm_actor
+except Exception:
+    _CoreMemoryManager = None
+    _norm_actor = None
+
+
+def _recall_staff_lesson(staff_name_or_key: str, page_name: str = "", market: str = "Việt Nam", topic: str = "") -> str:
+    if _CoreMemoryManager is None:
+        return ""
+    try:
+        db_p = os.environ.get("HALICHI_DB_PATH") or os.path.join(HQ_DIR, "data", "office.db")
+        mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
+        mm = _CoreMemoryManager(memory_root=mem_p, db_path=db_p)
+        sk = _norm_actor(staff_name_or_key) if _norm_actor else staff_name_or_key.lower()
+        bundle = mm.build_agent_memory_prompt(sk, page_name, market, topic, top_private=3)
+        priv = bundle.get("privateRules") or []
+        return priv[0] if priv else ""
+    except Exception:
+        return ""
 FFMPEG = _resolve_bin(
     "ffmpeg",
     "HALICHI_FFMPEG",
@@ -853,9 +878,11 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
             producer, reason = choose_optimal_producer(r, records)
             dur = r.get("filmDuration") or "short_6"
             sc_mode = r.get("scriptMode") or "antigravity_ai"
+            prod_lesson = _recall_staff_lesson(producer, best_page, mkt, r.get("title") or "")
+            mem_clause = f" Lưu ý Sổ tay riêng của {producer}: {prod_lesson}" if prod_lesson else ""
             ceo_brief = (
                 f"[Định hướng CEO Linh] Phân công: {producer} ({reason}) · Page đích: {best_page}. "
-                f"Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+                f"Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình.{mem_clause}"
             )
 
             if auto_approve:
