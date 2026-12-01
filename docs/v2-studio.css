@@ -96,6 +96,23 @@ body[data-look="emerald"] .primary:hover {
   border-color: #a7f3d0;
 }
 
+body[data-look="emerald"] button:not(.primary):not(.v2-pill):not(.person-unit):not(.profile):not(.acc-card):not(.staff-card):not(.card) {
+  background: #16262e;
+  border-color: #2c4a57;
+  color: #dbeafe;
+}
+
+body[data-look="emerald"] button:not(.primary):hover {
+  border-color: #6ee7b7;
+}
+
+body[data-look="emerald"] .chip:not(.work):not(.chill),
+body[data-look="emerald"] nav button .nav-badge:not(.live) {
+  background: #162a33;
+  border-color: #2b4b59;
+  color: #bae6fd;
+}
+
 /* Touch Targets >= 45px & Readable Minimum Font Sizes >= 12.5px */
 button,
 input:not([type="checkbox"]):not([type="radio"]),
@@ -635,16 +652,24 @@ textarea:focus-visible {
 
 /* Cascade-final single-row mobile & landscape telemetry + ultra-compact landscape chrome */
 @media (max-width: 900px), (max-height: 500px) {
+  body[data-active-view="memory"] .titleline {
+    display: none !important;
+  }
+  #nav,
+  #rooms {
+    -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent 100%) !important;
+    mask-image: linear-gradient(90deg, #000 82%, transparent 100%) !important;
+  }
   .v2-telemetry-strip {
     display: flex !important;
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
     justify-content: flex-start !important;
-    padding: 6px 10px !important;
+    padding: 6px 24px 6px 10px !important;
     margin: 10px 0 12px !important;
     gap: 8px !important;
-    -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
-    mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
   }
   .v2-tele-left,
   .v2-tele-right {
