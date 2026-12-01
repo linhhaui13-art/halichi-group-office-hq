@@ -1,0 +1,26 @@
+ts	id	event	commit	hash	note	result
+2026-12-01T19:41:39Z	state-domain	add	2228977	9dccc9bcf1ce74a1	Every reachable Kanban record keeps stage in 0..6, boolean returned, and rev >= 1	unchecked
+2026-12-01T19:41:39Z	transition-determinism	add	2228977	9dccc9bcf1ce74a1	apply_memory_write, compact_rules_list, and compute_stage_transition are deterministic and never mutate caller state in place	unchecked
+2026-12-01T19:41:40Z	precondition-memory-guards	add	2228977	9dccc9bcf1ce74a1	chung writes require actor in {owner, linh, linhcute}; pages writes require actor in {owner, linh, thuy, lan, thao} and non-news page; rieng writes require owner or self	unchecked
+2026-12-01T19:41:40Z	postcondition-qa-return-lesson	add	2228977	9dccc9bcf1ce74a1	QA return at stage 3 moves stage to 2 with returned=True and emits a private lesson for producer; compaction removes duplicate normalized rules	unchecked
+2026-12-01T19:41:40Z	invariant-no-pollution-or-news-slug	add	2228977	9dccc9bcf1ce74a1	tin-nay-nghia-la-gi never enters pages memory or Film Kanban records, and unauthorized actors never author entries in chung or another staff's rieng	unchecked
+2026-12-01T19:41:41Z	liveness-rejected-reaches-stage6	add	2228977	9dccc9bcf1ce74a1	From every rejected state at stage 2 (returned=True), fair forward transitions reach stage 6 in 4 steps	unchecked
+2026-12-01T19:41:41Z	state-domain	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	transition-determinism	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	precondition-memory-guards	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	postcondition-qa-return-lesson	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.3 s	holds
+2026-12-01T19:41:42Z	invariant-no-pollution-or-news-slug	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.3 s	holds
+2026-12-01T19:41:43Z	liveness-rejected-reaches-stage6	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:42:20Z	system-sqlite-fts5-api	add	2228977	9ea004a139eda8db	End-to-end SQLite migration, QA-return Markdown/FTS5 recall, news exclusion, and HTTP 403 memory write guards hold together	unchecked
+2026-12-01T19:42:20Z	system-sqlite-fts5-api	run	2228977	9ea004a139eda8db	exit 0, 1.4 s	holds
+2026-12-01T19:42:22Z	waived-backend-core-init-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-sync-docs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-core-agy-engine-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-ai-staff-dispatcher-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-public-app-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-public-v2-studio-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-docs-app-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-docs-v2-studio-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-check-office-rules-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-test-phase1-proofs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-generate-red-runs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived

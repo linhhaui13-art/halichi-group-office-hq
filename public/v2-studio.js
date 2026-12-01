@@ -264,8 +264,11 @@
             <p class="muted">Mọi bài học lưu gốc bằng file <code>.md</code> mở đọc được trực tiếp, tự động đánh chỉ mục tìm kiếm siêu tốc.</p>
           </div>
           <div class="actions" style="margin-top:0">
-            <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">⬇ Xuất toàn bộ Bộ nhớ (.md)</a>
-            <span class="chip work">Đang thao tác dưới quyền: ${esc(actorName)} (${strictAuth ? 'Khóa phân quyền BẬT' : 'Chế độ Chủ dự án'})</span>
+            <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"/></svg>
+              Xuất toàn bộ Bộ nhớ (.md)
+            </a>
+            <span class="chip work">Quyền hiện tại: ${esc(actorName)} (${strictAuth ? 'Khóa phân quyền' : 'Chủ dự án'})</span>
           </div>
         </div>
 

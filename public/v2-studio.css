@@ -552,3 +552,89 @@ a.v2-pill:hover {
   color: #f8fafc;
   border: 1px solid #334155;
 }
+
+/* Signature Moment Choreography & Above-the-Fold Live Learning Banner */
+@keyframes momentGlowSweep {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.78);
+    border-color: #6ee7b7;
+    transform: translateY(-2px);
+  }
+  60% {
+    box-shadow: 0 0 28px 6px rgba(52, 211, 153, 0.28);
+    border-color: #a7f3d0;
+  }
+  100% {
+    box-shadow: none;
+    transform: translateY(0);
+  }
+}
+
+.moment-flash {
+  animation: momentGlowSweep 720ms var(--ease-craft);
+}
+
+.mem-live-ticker {
+  margin: 0 18px 4px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(6, 58, 46, 0.72), rgba(15, 25, 36, 0.85));
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+
+/* Cascade-final single-row mobile & landscape telemetry + ultra-compact landscape chrome */
+@media (max-width: 900px), (max-height: 500px) {
+  .v2-telemetry-strip {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    justify-content: flex-start !important;
+    padding: 6px 10px !important;
+    margin: 10px 0 12px !important;
+    gap: 8px !important;
+    -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
+  }
+  .v2-tele-left,
+  .v2-tele-right {
+    display: contents !important;
+  }
+  .v2-pill {
+    flex: none !important;
+    white-space: nowrap !important;
+  }
+}
+
+@media (max-height: 500px) {
+  #rooms {
+    display: none !important;
+  }
+  header {
+    min-height: 46px !important;
+    padding: 4px 12px !important;
+  }
+  section {
+    padding: 8px 12px 20px !important;
+  }
+  .titleline {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .top-actions {
+    width: auto !important;
+  }
+  h1 {
+    font-size: 20px !important;
+  }
+  .kicker {
+    display: none !important;
+  }
+}

@@ -26,6 +26,8 @@ const paths = [
   'M3 3v18h18 M7 16v-4 M12 16V7 M17 16v-6',
   'M12 3a9 9 0 1 0 .1 0 M12 7v5l4 2',
   'M12 2l2 7 7 3-7 2-2 8-2-8-7-2 7-3z',
+  'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  'M15 10l4.55-2.27A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.89L15 14M3 6h12v12H3z',
 ];
 const icon = (i) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
 
@@ -1106,10 +1108,10 @@ function draw() {
   const navItems = [
     ['map', 'Văn phòng ảo', 0],
     ['files', 'Hồ sơ công việc', 1],
-    ['flow', 'Luồng bàn giao', 6],
+    ['flow', 'Luồng bàn giao', 10],
     ['pages', 'Lịch đăng & Page', 6],
     ['kpi', 'KPI & Báo cáo ngày', 7],
-    ['hub', 'Họp phòng & SOP', 2],
+    ['hub', 'Họp phòng & SOP', 11],
     ['log', 'Nhật ký hoạt động', 8],
   ];
 
