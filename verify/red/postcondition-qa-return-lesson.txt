@@ -1,0 +1,1 @@
+FAIL postcondition-qa-return-lesson: compact_rules_list expected 2 unique rules, got ['[2026-12-01] Giữ 1 người mở miệng mỗi cảnh', '[2026-12-02] giữ 1 người mở miệng mỗi cảnh', '[2026-12-02] Peak RMS >= 900']

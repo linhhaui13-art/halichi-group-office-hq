@@ -1,0 +1,11 @@
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place
+FAIL transition-determinism: apply_memory_write mutated input dict in place

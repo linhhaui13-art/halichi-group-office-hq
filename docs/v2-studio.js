@@ -373,6 +373,33 @@
         </div>
       </div>
 
+      <div class="panel" style="margin-bottom:18px">
+        <div class="head">
+          <div>
+            <h2>Nhật ký Tự học Gần đây (QA Trả sửa & Vòng lặp 72h)</h2>
+            <p class="muted">Chỉ ghi nhận khi có sự kiện kiểm chứng thực tế để chống nhiễu rác bộ nhớ.</p>
+          </div>
+        </div>
+        <div style="padding:0 18px 16px">
+          ${
+            (ov.recentEvents || []).length
+              ? (ov.recentEvents || [])
+                  .slice(0, 6)
+                  .map(
+                    (ev) => `<div class="row" style="padding:10px 0;border-bottom:1px solid rgba(148,163,184,0.14)">
+                      <div>
+                        <strong>[${esc(ev.tier)}/${esc(ev.target)}] ${esc(ev.actor.toUpperCase())}</strong>
+                        <p class="muted" style="margin-top:3px">${esc(ev.detail)}</p>
+                      </div>
+                      <span class="chip">${esc(ev.event_kind)}</span>
+                    </div>`
+                  )
+                  .join('')
+              : '<div class="mem-perm-banner" style="background:rgba(15,23,32,0.55)">Sẵn sàng tự học: Mỗi khi Linh Cute trả sửa ở Phòng Kiểm duyệt (Stage 3 → 2) hoặc CEO chốt vòng 72h (Stage 6), bài học mới sẽ xuất hiện tức thì tại đây.</div>'
+          }
+        </div>
+      </div>
+
       <div class="panel" id="agySection">
         <div class="head">
           <div>

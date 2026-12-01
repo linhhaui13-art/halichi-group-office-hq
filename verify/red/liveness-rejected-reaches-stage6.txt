@@ -1,0 +1,1 @@
+FAIL liveness-rejected-reaches-stage6: rejected card at stage 2 could not reach stage 6

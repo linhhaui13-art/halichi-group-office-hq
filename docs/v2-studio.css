@@ -19,6 +19,45 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+  --ease-craft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button,
+a.v2-pill,
+.mem-doc-btn,
+.room-zone,
+.metric {
+  transition: background 200ms var(--ease-craft), border-color 200ms var(--ease-craft), transform 200ms var(--ease-craft), box-shadow 200ms var(--ease-craft) !important;
+}
+
+button:disabled {
+  opacity: 0.58;
+  cursor: wait;
+}
+
+.top-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 780px), (max-height: 500px) {
+  .v2-telemetry-strip {
+    padding: 8px 10px;
+    margin: 12px 0 14px;
+    gap: 6px;
+  }
+  .v2-tele-left,
+  .v2-tele-right {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+  }
+  .v2-pill {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 
 body[data-look="emerald"] {

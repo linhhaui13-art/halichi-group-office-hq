@@ -786,8 +786,8 @@ function renderMapScene() {
         .map((p) => {
           const st = personStatus(i, p);
           const bubbleHtml = st.isWorking
-            ? `<span class="p-bubble">${esc(st.tasks[0] ? `💻 ${st.tasks[0].id}` : '💻 Đang làm')}</span>`
-            : `<span class="p-bubble">☕ Nghỉ</span>`;
+            ? `<span class="p-bubble">${esc(st.tasks[0] ? st.tasks[0].id : 'Đang làm')}</span>`
+            : `<span class="p-bubble">Nghỉ giải lao</span>`;
           return `<button type="button" class="person-unit ${st.isWorking ? 'working' : 'chill'}" data-person="${i}:${esc(p.id)}" title="${esc(p.name)} (${esc(p.role)}) — ${st.isWorking ? 'Tay trên máy tính · Đang làm việc' : 'Ngả lưng ra ghế · Đang chơi'}">
             ${bubbleHtml}
             ${renderWorkstationSvg(p, st.isWorking)}
@@ -813,9 +813,9 @@ function renderMapScene() {
             </span>
           </button>
           <div class="room-mini-actions">
-            <button type="button" class="rm-act-btn" data-knock="${i}" title="Gõ cửa báo chuông riêng cho phòng này">🔔 Gõ cửa</button>
+            <button type="button" class="rm-act-btn" data-knock="${i}" title="Gõ cửa báo chuông riêng cho phòng này">Gõ cửa</button>
             <button type="button" class="rm-act-btn ${mtg.active ? 'meeting-on' : ''}" data-meet-toggle="${i}" title="Bật/tắt họp phòng hoặc vào phòng gọi riêng">
-              ${mtg.active ? '🎙 Đang họp' : '🎥 Phòng họp'}
+              ${mtg.active ? 'Đang họp' : 'Phòng họp'}
             </button>
           </div>
         </div>
@@ -828,12 +828,12 @@ function renderMapScene() {
 
   return `<div class="overview-bar">
       <div class="overview-pills">
-        <span class="ov-pill work">🟢 ${workingRooms} phòng đang làm việc</span>
-        <span class="ov-pill chill">🟠 ${chillRooms} phòng đang chơi</span>
-        <span class="ov-pill pose">💻 ${workingSeats} tay trên máy tính · 🪑 ${chillSeats} ngả lưng ra ghế</span>
+        <span class="ov-pill work"><i class="legend-dot" style="background:#34d399"></i>${workingRooms} phòng đang làm việc</span>
+        <span class="ov-pill chill"><i class="legend-dot" style="background:#fbbf24"></i>${chillRooms} phòng đang nghỉ</span>
+        <span class="ov-pill pose">${workingSeats} trực máy · ${chillSeats} nghỉ ghế</span>
       </div>
       <div class="tabs">
-        <button type="button" class="primary" data-ai-run-all="1" title="Kích hoạt 9 Nhân sự AI quét xử lý toàn bộ hồ sơ qua các phòng ban">🤖 Chạy Ca Trực 9 Nhân Sự AI</button>
+        <button type="button" class="primary" data-ai-run-all="1" title="Kích hoạt 9 Nhân sự AI quét xử lý toàn bộ hồ sơ qua các phòng ban">Chạy Ca Trực 9 Nhân Sự AI</button>
         <button type="button" data-rfilter="all" class="${roomStateFilter === 'all' ? 'sel' : ''}">Tất cả (6)</button>
         <button type="button" data-rfilter="work" class="${roomStateFilter === 'work' ? 'sel' : ''}">Đang làm (${workingRooms})</button>
         <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Đang chơi (${chillRooms})</button>
