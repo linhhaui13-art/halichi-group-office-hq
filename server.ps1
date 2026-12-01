@@ -5,9 +5,15 @@
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RootDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
-$PublicDir = Join-Path $RootDir "public"
-$DataFile  = Join-Path (Join-Path $RootDir "data") "db.json"
+$RootDir         = Split-Path -Parent $MyInvocation.MyCommand.Path
+$PublicDir       = Join-Path $RootDir "public"
+$DataDir         = Join-Path $RootDir "data"
+$DataFile        = Join-Path $DataDir "db.json"
+$WorkerScript    = Join-Path $RootDir "muse_film_worker.py"
+$ProjectRoot     = Split-Path -Parent (Split-Path -Parent $RootDir)
+$PagesRoot       = Join-Path $ProjectRoot "01-pages"
+$TemplatePageDir = Join-Path $PagesRoot "_mau-page"
+$ExcludedSlugs   = @("tin-nay-nghia-la-gi")
 
 function Load-Db {
     $raw = [System.IO.File]::ReadAllText($DataFile, [System.Text.Encoding]::UTF8)
@@ -15,8 +21,90 @@ function Load-Db {
 }
 
 function Save-Db($db) {
-    $json = $db | ConvertTo-Json -Depth 20
+    $json = $db | ConvertTo-Json -Depth 25
     [System.IO.File]::WriteAllText($DataFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Remove-ViDiacritics([string]$text) {
+    if (-not $text) { return "" }
+    $s = $text.Replace([char]0x0110, 'D').Replace([char]0x0111, 'd')
+    $norm = $s.Normalize([System.Text.NormalizationForm]::FormD)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $norm.ToCharArray()) {
+        $cat = [System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch)
+        if ($cat -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) {
+            [void]$sb.Append($ch)
+        }
+    }
+    $clean = ($sb.ToString().ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    return $clean
+}
+
+function Get-FilmPageSlug([string]$pageName, [string]$market = "Việt Nam") {
+    $raw = Remove-ViDiacritics $pageName
+    if (-not $raw) { $raw = "phim-gia-dinh" }
+    if ($ExcludedSlugs -contains $raw -or $raw -like "*tin-nay-nghia-la-gi*") {
+        return $null
+    }
+    $mktRaw = Remove-ViDiacritics $market
+    $prefix = if ($mktRaw -in @("nuoc-ngoai", "us", "global")) { "us-" } else { "vn-" }
+    if ($raw.StartsWith("vn-") -or $raw.StartsWith("us-")) {
+        return $raw
+    }
+    if ($prefix -eq "vn-" -and $raw -notlike "*phim*") {
+        return "vn-phim-$raw"
+    }
+    return "$prefix$raw"
+}
+
+function Ensure-FilmPageStructure([string]$pageName, [string]$market = "Việt Nam") {
+    $slug = Get-FilmPageSlug $pageName $market
+    if (-not $slug) { return $null }
+    if (-not (Test-Path $PagesRoot)) {
+        New-Item -ItemType Directory -Path $PagesRoot -Force | Out-Null
+    }
+    $pageDir = Join-Path $PagesRoot $slug
+    if (-not (Test-Path $pageDir)) {
+        if (Test-Path $TemplatePageDir) {
+            Copy-Item -Path $TemplatePageDir -Destination $pageDir -Recurse -Force
+        } else {
+            New-Item -ItemType Directory -Path $pageDir -Force | Out-Null
+        }
+        $pagesReadme = Join-Path $PagesRoot "README.md"
+        if (Test-Path $pagesReadme) {
+            $rdContent = [System.IO.File]::ReadAllText($pagesReadme, [System.Text.Encoding]::UTF8)
+            if ($rdContent -notmatch [regex]::Escape($slug + "/")) {
+                $bt = [char]96
+                $appendLine = "`n| $bt$slug/$bt | $pageName | Đang vận hành (Phim AI) |"
+                [System.IO.File]::AppendAllText($pagesReadme, $appendLine, (New-Object System.Text.UTF8Encoding($false)))
+            }
+        }
+    }
+    $choDuyet = Join-Path (Join-Path $pageDir "03-noi-dung") "cho-duyet"
+    $daDang   = Join-Path (Join-Path $pageDir "03-noi-dung") "da-dang"
+    if (-not (Test-Path $choDuyet)) { New-Item -ItemType Directory -Path $choDuyet -Force | Out-Null }
+    if (-not (Test-Path $daDang))   { New-Item -ItemType Directory -Path $daDang -Force | Out-Null }
+    return $slug
+}
+
+function Get-PageInventory([string]$slug) {
+    if (-not $slug -or ($ExcludedSlugs -contains $slug)) {
+        return @{ choDuyet = 0; daDang = 0 }
+    }
+    $choDir = Join-Path (Join-Path (Join-Path $PagesRoot $slug) "03-noi-dung") "cho-duyet"
+    $daDir  = Join-Path (Join-Path (Join-Path $PagesRoot $slug) "03-noi-dung") "da-dang"
+    $c1 = if (Test-Path $choDir) { @(Get-ChildItem -Path $choDir -Directory -ErrorAction SilentlyContinue).Count } else { 0 }
+    $c2 = if (Test-Path $daDir)  { @(Get-ChildItem -Path $daDir -Directory -ErrorAction SilentlyContinue).Count } else { 0 }
+    return @{ choDuyet = $c1; daDang = $c2 }
+}
+
+function Start-MuseFilmWorker([string]$recId, [bool]$allowFallback = $false) {
+    if (-not (Test-Path $WorkerScript)) { return }
+    $logOut = Join-Path $DataDir ("worker_" + $recId + ".log")
+    $logErr = Join-Path $DataDir ("worker_" + $recId + ".err.log")
+    $argList = @("`"$WorkerScript`"", "--record-id", "`"$recId`"")
+    if ($allowFallback) { $argList += "--allow-fallback" }
+    Start-Process -FilePath "python" -ArgumentList $argList -WorkingDirectory $RootDir -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr | Out-Null
 }
 
 function Get-MimeType([string]$ext) {
@@ -25,6 +113,9 @@ function Get-MimeType([string]$ext) {
         ".css"  { return "text/css; charset=utf-8" }
         ".js"   { return "text/javascript; charset=utf-8" }
         ".json" { return "application/json; charset=utf-8" }
+        ".srt"  { return "text/plain; charset=utf-8" }
+        ".txt"  { return "text/plain; charset=utf-8" }
+        ".md"   { return "text/markdown; charset=utf-8" }
         ".png"  { return "image/png" }
         ".jpg"  { return "image/jpeg" }
         ".jpeg" { return "image/jpeg" }
@@ -39,7 +130,7 @@ function Send-Json($res, $obj, [int]$status = 200) {
     $res.StatusCode = $status
     $res.ContentType = "application/json; charset=utf-8"
     $res.Headers["Cache-Control"] = "no-store"
-    $json = $obj | ConvertTo-Json -Depth 20 -Compress
+    $json = $obj | ConvertTo-Json -Depth 25 -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
     $res.ContentLength64 = $bytes.Length
     $res.OutputStream.Write($bytes, 0, $bytes.Length)
@@ -53,6 +144,50 @@ function Send-Text($res, [string]$text, [int]$status = 400) {
     $res.ContentLength64 = $bytes.Length
     $res.OutputStream.Write($bytes, 0, $bytes.Length)
     $res.OutputStream.Close()
+}
+
+function Send-StaticOrMediaFile($req, $res, [string]$fullPath) {
+    $ext = [System.IO.Path]::GetExtension($fullPath)
+    $res.ContentType = Get-MimeType $ext
+    $fileInfo = New-Object System.IO.FileInfo($fullPath)
+    $totalLen = $fileInfo.Length
+    $res.Headers["Accept-Ranges"] = "bytes"
+    $res.Headers["Access-Control-Allow-Origin"] = "*"
+
+    $rangeHeader = $req.Headers["Range"]
+    if ($rangeHeader -and $rangeHeader -match "^bytes=(\d*)-(\d*)$") {
+        $start = if ($Matches[1] -ne "") { [int64]$Matches[1] } else { 0 }
+        $end   = if ($Matches[2] -ne "") { [int64]$Matches[2] } else { $totalLen - 1 }
+        if ($end -ge $totalLen) { $end = $totalLen - 1 }
+        $chunkLen = $end - $start + 1
+
+        $res.StatusCode = 206
+        $res.Headers["Content-Range"] = "bytes $start-$end/$totalLen"
+        $res.ContentLength64 = $chunkLen
+
+        $fs = [System.IO.File]::Open($fullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            [void]$fs.Seek($start, [System.IO.SeekOrigin]::Begin)
+            $buf = New-Object byte[] 65536
+            $rem = $chunkLen
+            while ($rem -gt 0) {
+                $toRead = [int][Math]::Min($buf.Length, $rem)
+                $read = $fs.Read($buf, 0, $toRead)
+                if ($read -le 0) { break }
+                $res.OutputStream.Write($buf, 0, $read)
+                $rem -= $read
+            }
+        } finally {
+            $fs.Close()
+        }
+        $res.OutputStream.Close()
+    } else {
+        $res.StatusCode = 200
+        $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+        $res.ContentLength64 = $bytes.Length
+        $res.OutputStream.Write($bytes, 0, $bytes.Length)
+        $res.OutputStream.Close()
+    }
 }
 
 function Set-Prop($obj, [string]$name, $val) {
@@ -95,20 +230,17 @@ function Build-AiAnswer($db, [int]$room, [string]$recId) {
             if ($r.kind -eq "issue") {
                 return "📋 PHÂN TÍCH HỒ SƠ ĐIỀU PHỐI [$($r.id)] — $($r.title)`n" +
                        "• Phân loại: $($r.category) | Giá trị: $([int64]($r.amount) | ForEach-Object { $_.ToString('N0') }) đ`n" +
-                       "• Trạng thái: $(if ($r.closed) { 'Đã xử lý xong' } else { 'Đang chờ Linh xử lý' })`n" +
-                       "• Khuyến nghị AI: Kiểm tra chứng từ/nguồn đính kèm, xác nhận người chịu trách nhiệm thực thi và chốt hướng xử lý dứt điểm trong ngày để tránh tồn đọng tại bàn CEO."
+                       "• Trạng thái: $(if ($r.closed) { 'Đã xử lý xong' } else { 'Đang chờ CEO xử lý' })`n" +
+                       "• Khuyến nghị AI: Kiểm tra chứng từ/nguồn đính kèm và chốt hướng xử lý dứt điểm trong ngày."
             }
             $stageIdx = [int]$r.stage
             $mkt = if ($r.market) { $r.market } else { "Việt Nam" }
             switch ($stageIdx) {
                 0 {
                     return "🔎 TRỢ LÝ AI NGHIÊN CỨU — [$($r.id)] $($r.title)`n" +
-                           "• Thị trường: $mkt | Người nghiên cứu: $($r.researcher)`n" +
-                           "• Đánh giá tín hiệu: $(if ($r.notes) { $r.notes } else { 'Chưa ghi chi tiết tín hiệu xu hướng — nên bổ sung lý do bài gốc thu hút bình luận/chia sẻ.' })`n" +
-                           "• Góc triển khai nguyên gốc đề xuất:`n" +
-                           "  1. Hook 3 giây đầu: Đặt tình huống đời thực sát với khán giả $mkt thay vì copy cấu trúc bài mẫu.`n" +
-                           "  2. Tư liệu: Ưu tiên cảnh tự quay / hình ảnh tự tạo để Linh Cute duyệt bản quyền nhanh.`n" +
-                           "  3. Hành động tiếp theo: Bổ sung đủ link nguồn tham chiếu và bấm 'Gửi Linh chốt key'."
+                           "• Thị trường: $mkt | Page dự kiến: $(if ($r.page) {$r.page} else {'Chưa chọn'})`n" +
+                           "• Đánh giá tín hiệu: $(if ($r.notes) { $r.notes } else { 'Nên bổ sung mô típ xung đột mở màn 3s đầu để AI đạo diễn kịch bản sát tệp khán giả.' })`n" +
+                           "• Hành động tiếp theo: Chọn Page nhận phim và bấm 'Gửi Linh chốt key'."
                 }
                 1 {
                     $sxStaff = @($staffRooms[2])
@@ -116,42 +248,31 @@ function Build-AiAnswer($db, [int]$room, [string]$recId) {
                         $nm = $_.name
                         -not ($records | Where-Object { $_.kind -ne 'issue' -and [int]$_.stage -eq 2 -and $_.producer -eq $nm })
                     } | ForEach-Object { $_.name })
-                    $suggestProducer = if ($idleSx.Count -gt 0) { "Ưu tiên giao cho $($idleSx -join ' hoặc ') (hiện đang rảnh ghế tại phòng Sản xuất)" } else { "Giao cho Hành (video chính) hoặc điều phối theo tiến độ" }
-                    return "👑 TRỢ LÝ AI CHỐT KEY CHO LINH — [$($r.id)] $($r.title)`n" +
-                           "• Nguồn nghiên cứu: $($r.researcher) ($mkt) | Ngày ghi nhận: $($r.observed)`n" +
-                           "• Điều phối nhân sự tối ưu: $suggestProducer.`n" +
-                           "• Gợi ý yêu cầu đầu ra khi giao việc: Nêu rõ thời lượng (45–60s), tỷ lệ khung hình (9:16 hoặc 16:9), số lượng cảnh minh họa và thông điệp kết bài trước khi bấm 'Linh duyệt và giao sản xuất'."
+                    $suggestProducer = if ($idleSx.Count -gt 0) { "Ưu tiên giao cho $($idleSx -join ' hoặc ') (đang rảnh ghế)" } else { "Giao cho Hành hoặc điều phối theo tiến độ" }
+                    return "👑 TRỢ LÝ AI CHỐT KEY — [$($r.id)] $($r.title)`n" +
+                           "• Điều phối nhân sự: $suggestProducer.`n" +
+                           "• Luồng tự động khép kín 100%: Ngay khi bấm Duyệt, Phòng Sản xuất sẽ tự động tạo kịch bản + bật Xưởng Sản Xuất Phim Việt (5 tài khoản Muse) quay dựng video, lưu sạch vào 01-pages/<page>/03-noi-dung/cho-duyet/ và đẩy thẳng sang Kiểm duyệt."
                 }
                 2 {
-                    return "🎬 TRỢ LÝ AI SẢN XUẤT — [$($r.id)] $($r.title)`n" +
-                           "• Phụ trách: $($r.producer) | Thị trường: $mkt`n" +
-                           "• Khung kịch bản 4 phân cảnh gợi ý:`n" +
-                           "  - Cảnh 1 (0–3s): Câu hỏi/hình ảnh mở đầu gây tò mò trực diện về '$($r.title)'.`n" +
-                           "  - Cảnh 2 (3–18s): Diễn biến chi tiết / quá trình thực tế góc nhìn cận cảnh.`n" +
-                           "  - Cảnh 3 (18–40s): Điểm nhấn cảm xúc hoặc phát hiện thú vị nhất.`n" +
-                           "  - Cảnh 4 (40–50s): Kết mở gợi bình luận tự nhiên cho Page $mkt.`n" +
-                           "• Checklist trước khi gửi Linh Cute: $(if ($r.draft) {'✓ Đã có bản dựng'} else {'⚠ Thiếu link bản dựng'}), $(if ($r.caption) {'✓ Đã có caption'} else {'⚠ Thiếu caption'}), $(if ($r.rights) {'✓ Đã ghi nguồn tư liệu'} else {'⚠ Cần ghi rõ quyền sử dụng tư liệu'})."
+                    return "🎬 TRỢ LÝ AI XƯỞNG PHIM TỰ ĐỘNG — [$($r.id)] $($r.title)`n" +
+                           "• Phụ trách: $($r.producer) | Page đích: $(if ($r.page) {$r.page} else {'Tự động phân tuyến'})`n" +
+                           "• Trạng thái tự động: $(if ($r.autoJobMsg) {$r.autoJobMsg} else {'Đang sẵn sàng chạy Xưởng Phim Muse'})`n" +
+                           "• Đầu ra tiêu chuẩn: video-chinh.mp4 + anh-bia.png + phu-de.srt + caption.txt (file nháp tách riêng ngoài dự án)."
                 }
                 3 {
                     return "🛡️ TRỢ LÝ AI KIỂM DUYỆT — [$($r.id)] $($r.title)`n" +
-                           "• Đối chiếu hồ sơ: $(if ($r.draft) {'Đã đính kèm bản dựng'} else {'Chưa có link bản dựng'}) | Số phiên bản đã nộp: $(@($r.versions).Count)`n" +
-                           "• Điểm cần Linh Cute rà kỹ:`n" +
-                           "  1. Phụ đề 5 giây đầu có khớp âm thanh và không sai chính tả không.`n" +
-                           "  2. Tư liệu ($($r.rights)) có đảm bảo nguyên gốc, không dính watermark nền tảng khác không.`n" +
-                           "  3. Nếu trả sửa, hãy ghi rõ mốc giây (VD: 00:08–00:14) để $($r.producer) xử lý nhanh trong 1 vòng."
+                           "• Bạn có thể bấm Play xem trực tiếp video bản dựng ngay trong cửa sổ hồ sơ này.`n" +
+                           "• Điểm cần rà kỹ: Hook 3 giây đầu, khớp khẩu hình nhân vật, phụ đề và tính nguyên gốc 100% trước khi bấm 'Duyệt để lên lịch'."
                 }
                 4 {
-                    $who = if ($mkt -eq "Việt Nam") { "Thủy" } else { "Lan" }
                     return "📣 TRỢ LÝ AI VẬN HÀNH PAGE — [$($r.id)] $($r.title)`n" +
-                           "• Phụ trách đăng: $who ($mkt)`n" +
-                           "• Khung giờ vàng đề xuất: $(if ($mkt -eq 'Việt Nam') {'11:30–12:30 hoặc 19:30–21:00 (giờ VN)'} else {'20:00–22:30 theo múi giờ tệp khán giả mục tiêu'}).`n" +
-                           "• Lưu ý bàn giao sang Thảo: Ngay sau khi đăng bài thực tế, nhớ điền đủ 'Link bài đã đăng' và 'Giờ đăng thực tế' để hệ thống tự tính mốc đo 24h & 72h chính xác."
+                           "• Page đăng: $($r.page) ($mkt)`n" +
+                           "• Tự động dọn kho: Ngay khi điền Link bài đã đăng và bấm 'Xác nhận đã đăng', hệ thống sẽ tự động dời thư mục phim từ ngăn `cho-duyet/` sang `da-dang/`."
                 }
                 default {
                     return "📊 TRỢ LÝ AI DỮ LIỆU 24H/72H — [$($r.id)] $($r.title)`n" +
                            "• Mốc 24h: $(if ($null -ne $r.v24) {"$($r.v24) xem / $($r.e24) tương tác"} else {'Chưa nhập số liệu'})`n" +
-                           "• Mốc 72h: $(if ($null -ne $r.v72) {"$($r.v72) xem / $($r.e72) tương tác"} else {'Chưa nhập số liệu'})`n" +
-                           "• Khuyến nghị cho Linh & Thảo: Đối chiếu tỷ lệ tương tác/lượt xem với trung bình cùng Page. Nếu đà tăng trưởng 24h→72h > 35%, đề xuất 'Làm tiếp Bài 02' để khai thác chuỗi key."
+                           "• Mốc 72h: $(if ($null -ne $r.v72) {"$($r.v72) xem / $($r.e72) tương tác"} else {'Chưa nhập số liệu'})"
                 }
             }
         }
@@ -168,12 +289,7 @@ function Build-AiAnswer($db, [int]$room, [string]$recId) {
 
     return "✨ BÁO CÁO ĐIỀU HÀNH AI — $($roomNames[$room].ToUpper())`n" +
            "• Nhân sự phòng ($roomStaffCount người): $(($roomStaff | ForEach-Object { $_.name }) -join ', ').`n" +
-           "• Bức tranh luồng công việc toàn văn phòng hiện tại:`n" +
-           "  - Nghiên cứu: $s0 key | Chờ Linh duyệt: $($s1 + $s6) hồ sơ | Sản xuất: $s2 bài`n" +
-           "  - Kiểm duyệt: $s3 bài | Lên lịch Page: $s4 bài | Đo 24h/72h: $s5 bài`n" +
-           "• Nhận định điểm nghẽn & điều phối:`n" +
-           "  1. $(if ($s1 + $s6 -gt 0) {"Có $($s1 + $s6) hồ sơ đang chờ Chị Linh phê duyệt để đẩy sang Sản xuất / Nghiên cứu vòng mới."} else {"Bàn CEO hiện thông thoáng, không có hồ sơ tồn đọng chờ duyệt."})`n" +
-           "  2. $(if ($s3 -eq 0 -and $s4 -eq 0 -and $s5 -eq 0) {"Các phòng Kiểm duyệt, Page & Hội nhóm, Dữ liệu đang rảnh ghế — nên ưu tiên chốt nhanh các key ở Nghiên cứu & Sản xuất để lấp đầy đường ống đăng bài."} else {"Đường ống hạ nguồn (Kiểm duyệt → Đăng bài → Đo lường) đang vận hành tích cực."})"
+           "• Luồng toàn văn phòng: Nghiên cứu $s0 | Chờ CEO duyệt $($s1 + $s6) | Đang sản xuất phim $s2 | Chờ kiểm duyệt $s3 | Chờ đăng Page $s4 | Đo 24h/72h $s5."
 }
 
 $listener = New-Object System.Net.HttpListener
@@ -182,7 +298,7 @@ $listener.Prefixes.Add($prefix)
 $listener.Start()
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  HALICHI GROUP - VAN PHONG AO DANG CHAY TAI:" -ForegroundColor Green
+Write-Host "  VAN PHONG AO & XUONG PHIM AI DANG CHAY TAI:" -ForegroundColor Green
 Write-Host "  $prefix" -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Cyan
 
@@ -192,7 +308,35 @@ try {
         $req = $ctx.Request
         $res = $ctx.Response
         try {
-            $path = $req.Url.AbsolutePath
+            $path = [System.Uri]::UnescapeDataString($req.Url.AbsolutePath)
+
+            # Stream clean deliverables directly from 01-pages/<slug>/03-noi-dung/<cho-duyet|da-dang>/<item>/<file>
+            if ($path.StartsWith("/media/pages/")) {
+                $relMedia = $path.Substring("/media/pages/".Length).TrimStart("/")
+                $parts = $relMedia -split "/"
+                if ($parts.Count -lt 4) {
+                    Send-Text $res "Đường dẫn media không hợp lệ" 400
+                    continue
+                }
+                $pSlug   = $parts[0]
+                $pState  = $parts[1]
+                $pFolder = $parts[2]
+                $pFile   = ($parts[3..($parts.Count - 1)] -join "\")
+
+                if (($ExcludedSlugs -contains $pSlug) -or ($pState -notin @("cho-duyet", "da-dang"))) {
+                    Send-Text $res "Page hoặc thư mục nằm ngoài phạm vi tool phim" 403
+                    continue
+                }
+
+                $targetMedia = [System.IO.Path]::GetFullPath((Join-Path (Join-Path (Join-Path (Join-Path $PagesRoot $pSlug) "03-noi-dung") $pState) (Join-Path $pFolder $pFile)))
+                $pagesRootFull = [System.IO.Path]::GetFullPath($PagesRoot)
+                if (-not $targetMedia.StartsWith($pagesRootFull) -or -not (Test-Path $targetMedia -PathType Leaf)) {
+                    Send-Text $res "Không tìm thấy file media" 404
+                    continue
+                }
+                Send-StaticOrMediaFile $req $res $targetMedia
+                continue
+            }
 
             if ($path.StartsWith("/api/")) {
                 $db = Load-Db
@@ -212,19 +356,203 @@ try {
                 }
 
                 if ($path -eq "/api/state" -and $req.HttpMethod -eq "GET") {
+                    $cleanPages = [System.Collections.ArrayList]@()
+                    foreach ($pg in @($db.pages)) {
+                        if (-not $pg) { continue }
+                        $slug = if ($pg.slug) { [string]$pg.slug } else { Get-FilmPageSlug ([string]$pg.name) ([string]$pg.market) }
+                        if (-not $slug -or ($ExcludedSlugs -contains $slug)) { continue }
+                        Set-Prop $pg "slug" $slug
+                        Set-Prop $pg "folderRel" "01-pages/$slug"
+                        $inv = Get-PageInventory $slug
+                        Set-Prop $pg "choDuyetCount" $inv.choDuyet
+                        Set-Prop $pg "daDangCount" $inv.daDang
+                        [void]$cleanPages.Add($pg)
+                    }
                     Send-Json $res @{
                         records       = @($db.records)
                         staff         = @($db.staff)
                         roles         = $db.roles
                         strictAuth    = [bool]$db.strictAuth
                         accounts      = if ($db.accounts) { @($db.accounts) } else { @() }
-                        pages         = if ($db.pages) { @($db.pages) } else { @() }
+                        pages         = @($cleanPages)
                         meetings      = if ($db.meetings) { @($db.meetings) } else { @() }
                         eodReports    = if ($db.eodReports) { @($db.eodReports) } else { @() }
                         docs          = if ($db.docs) { @($db.docs) } else { @() }
                         roomChats     = if ($db.roomChats) { $db.roomChats } else { @{} }
                         notifications = if ($db.notifications) { @($db.notifications) } else { @() }
                     }
+                    continue
+                }
+
+                # Queue endpoint for Antigravity AI Director
+                if ($path -eq "/api/film-queue" -and $req.HttpMethod -eq "GET") {
+                    $queueItems = @($db.records | Where-Object {
+                        $_.kind -eq "key" -and [int]$_.stage -eq 2
+                    } | ForEach-Object {
+                        [PSCustomObject]@{
+                            id           = $_.id
+                            title        = $_.title
+                            market       = $_.market
+                            page         = $_.page
+                            producer     = $_.producer
+                            filmDuration = if ($_.filmDuration) { $_.filmDuration } else { "short_6" }
+                            scriptMode   = if ($_.scriptMode) { $_.scriptMode } else { "antigravity_ai" }
+                            notes        = $_.notes
+                            feedback     = $_.feedback
+                            source       = $_.source
+                            autoJobStatus= $_.autoJobStatus
+                            autoJobPct   = $_.autoJobPct
+                            autoJobMsg   = $_.autoJobMsg
+                        }
+                    })
+                    Send-Json $res @{ ok = $true; count = $queueItems.Count; items = $queueItems }
+                    continue
+                }
+
+                # Receive AI-authored filmPlan from Antigravity and immediately launch Muse Film Worker
+                if ($path -eq "/api/film-plan" -and $req.HttpMethod -eq "POST") {
+                    $nowIso = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    $recId = [string]$bodyObj.id
+                    $planObj = $bodyObj.filmPlan
+                    $recs = [System.Collections.ArrayList]@($db.records)
+                    $target = $recs | Where-Object { $_.id -eq $recId } | Select-Object -First 1
+                    if (-not $target) {
+                        Send-Text $res "Không tìm thấy hồ sơ $recId" 404
+                        continue
+                    }
+                    Set-Prop $target "filmPlan" $planObj
+                    if ($planObj.caption) { Set-Prop $target "caption" ([string]$planObj.caption) }
+                    if ($planObj.scenes) {
+                        $lines = @($planObj.scenes | ForEach-Object { "Cảnh $([int]$_.idx) ($($_.speaker)): $($_.dialogue)" })
+                        Set-Prop $target "script" ($lines -join "`n")
+                    }
+                    Set-Prop $target "stage" 2
+                    Set-Prop $target "substep" 0
+                    Set-Prop $target "autoJobStatus" "running"
+                    Set-Prop $target "autoJobPct" 8
+                    Set-Prop $target "autoJobMsg" "🎬 Đã nhận kịch bản từ Antigravity AI — đang bật Xưởng Phim Muse quay tự động..."
+
+                    $hist = [System.Collections.ArrayList]@($target.history)
+                    [void]$hist.Add([PSCustomObject]@{ t = $nowIso; msg = "Antigravity AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse" })
+                    Set-Prop $target "history" @($hist)
+                    Set-Prop $target "rev" ([int]$target.rev + 1)
+
+                    $db.records = @($recs)
+                    Save-Db $db
+                    Start-MuseFilmWorker $recId $false
+                    Send-Json $res @{ ok = $true; id = $recId; status = "running" }
+                    continue
+                }
+
+                # Manual or retry trigger from UI
+                if ($path -eq "/api/film-trigger" -and $req.HttpMethod -eq "POST") {
+                    $nowIso = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    $recId = [string]$bodyObj.id
+                    $mode  = if ($bodyObj.mode) { [string]$bodyObj.mode } else { "fallback" }
+                    $recs = [System.Collections.ArrayList]@($db.records)
+                    $target = $recs | Where-Object { $_.id -eq $recId } | Select-Object -First 1
+                    if (-not $target) {
+                        Send-Text $res "Không tìm thấy hồ sơ $recId" 404
+                        continue
+                    }
+                    if ($target.page) {
+                        $ensuredSlug = Ensure-FilmPageStructure ([string]$target.page) ([string]$target.market)
+                        if ($ensuredSlug) { Set-Prop $target "pageSlug" $ensuredSlug }
+                    }
+                    Set-Prop $target "autoJobStatus" "running"
+                    Set-Prop $target "autoJobPct" 6
+                    Set-Prop $target "autoJobMsg" "🚀 Đang khởi động Xưởng Sản Xuất Phim Việt (5 nick Muse)..."
+                    $hist = [System.Collections.ArrayList]@($target.history)
+                    [void]$hist.Add([PSCustomObject]@{ t = $nowIso; msg = "Kích hoạt chạy Xưởng Phim tự động ($mode)" })
+                    Set-Prop $target "history" @($hist)
+                    $db.records = @($recs)
+                    Save-Db $db
+
+                    Start-MuseFilmWorker $recId ($mode -eq "fallback")
+                    Send-Json $res @{ ok = $true; id = $recId }
+                    continue
+                }
+
+                # Live progress callback from muse_film_worker.py
+                if ($path -eq "/api/film-progress" -and $req.HttpMethod -eq "POST") {
+                    $recId = [string]$bodyObj.id
+                    $recs = [System.Collections.ArrayList]@($db.records)
+                    $target = $recs | Where-Object { $_.id -eq $recId } | Select-Object -First 1
+                    if ($target) {
+                        if ($null -ne $bodyObj.substep) { Set-Prop $target "substep" ([int]$bodyObj.substep) }
+                        if ($null -ne $bodyObj.pct)     { Set-Prop $target "autoJobPct" ([int]$bodyObj.pct) }
+                        if ($bodyObj.msg)               { Set-Prop $target "autoJobMsg" ([string]$bodyObj.msg) }
+                        if ($bodyObj.status)            { Set-Prop $target "autoJobStatus" ([string]$bodyObj.status) }
+                        $db.records = @($recs)
+                        Save-Db $db
+                    }
+                    Send-Json $res @{ ok = $true }
+                    continue
+                }
+
+                # Completion callback from muse_film_worker.py -> auto-forward Stage 2 -> Stage 3 (Kiểm duyệt)
+                if ($path -eq "/api/film-complete" -and $req.HttpMethod -eq "POST") {
+                    $nowIso = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    $recId = [string]$bodyObj.id
+                    $recs = [System.Collections.ArrayList]@($db.records)
+                    $target = $recs | Where-Object { $_.id -eq $recId } | Select-Object -First 1
+                    if (-not $target) {
+                        Send-Text $res "Không tìm thấy hồ sơ $recId" 404
+                        continue
+                    }
+
+                    Set-Prop $target "pageSlug"   ([string]$bodyObj.pageSlug)
+                    Set-Prop $target "itemFolder" ([string]$bodyObj.itemFolder)
+                    Set-Prop $target "folderState" "cho-duyet"
+                    Set-Prop $target "draft"      ([string]$bodyObj.draft)
+                    Set-Prop $target "subs"       ([string]$bodyObj.subs)
+                    Set-Prop $target "thumb"      ([string]$bodyObj.thumb)
+                    Set-Prop $target "muse"       ([string]$bodyObj.muse)
+                    if ($bodyObj.script)  { Set-Prop $target "script"  ([string]$bodyObj.script) }
+                    if ($bodyObj.caption) { Set-Prop $target "caption" ([string]$bodyObj.caption) }
+                    if ($bodyObj.rights)  { Set-Prop $target "rights"  ([string]$bodyObj.rights) }
+                    Set-Prop $target "format" "Video"
+                    Set-Prop $target "autoJobStatus" "done"
+                    Set-Prop $target "autoJobPct" 100
+                    Set-Prop $target "autoJobMsg" "✅ Đã xuất bộ 4 file sạch vào 01-pages/$($bodyObj.pageSlug)/03-noi-dung/cho-duyet/ & chuyển thẳng sang Phòng Kiểm duyệt!"
+
+                    $vers = [System.Collections.ArrayList]@($target.versions)
+                    [void]$vers.Add([PSCustomObject]@{
+                        t        = $nowIso
+                        producer = $target.producer
+                        muse     = $target.muse
+                        draft    = $target.draft
+                        subs     = $target.subs
+                        thumb    = $target.thumb
+                        caption  = $target.caption
+                        rights   = $target.rights
+                    })
+                    Set-Prop $target "versions" @($vers)
+                    Set-Prop $target "substep" 0
+                    Set-Prop $target "returned" $false
+                    Set-Prop $target "stage" 3
+
+                    $hist = [System.Collections.ArrayList]@($target.history)
+                    [void]$hist.Add([PSCustomObject]@{
+                        t   = $nowIso
+                        msg = "🎬 Xưởng Phim hoàn tất bản dựng v$($vers.Count) ($($bodyObj.durationSec)s) → Lưu vào 01-pages/$($bodyObj.pageSlug)/03-noi-dung/cho-duyet/ & tự đẩy sang Kiểm duyệt"
+                    })
+                    Set-Prop $target "history" @($hist)
+                    Set-Prop $target "rev" ([int]$target.rev + 1)
+
+                    $nList = [System.Collections.ArrayList]@($db.notifications)
+                    $nList.Insert(0, [PSCustomObject]@{
+                        id   = "nt-" + [guid]::NewGuid().ToString("N").Substring(0,7)
+                        text = "🎬 Phim [$($target.id)] $($target.title) đã quay & dựng xong tự động — chờ Phòng Kiểm duyệt xem duyệt!"
+                        room = 3
+                        read = $false
+                        t    = $nowIso
+                    })
+                    Set-Prop $db "notifications" @($nList | Select-Object -First 30)
+
+                    $db.records = @($recs)
+                    Save-Db $db
+                    Send-Json $res @{ ok = $true; id = $recId; stage = 3 }
                     continue
                 }
 
@@ -319,47 +647,46 @@ try {
                         $stageByRoom = @(1, 0, 2, 3, 4, 5)
                         $st = $stageByRoom[$targetRoom]
                         $titlesByRoom = @(
-                            "Việt | Video | Câu chuyện học viên xây Page từ con số 0 | Bài 01",
-                            "Ngoại | Reel | Mẹo dọn nhà thông minh kiểu Nhật | Bài 01",
-                            "Việt | Video | Hậu trường một ngày quay dựng bằng Muse | Bài 01",
-                            "Việt | Video | Bí quyết giữ chân người xem 3 giây đầu | Bài 01",
-                            "Ngoại | Video | Hành trình giải cứu mèo hoang cảm động | Bài 01",
-                            "Việt | Video | Làng nghề làm nón lá truyền thống | Bài 01"
+                            "Việt | Phim ngắn | Bố mẹ quê mang giỏ quà lên biệt thự hào môn | Tập 01",
+                            "Ngoại | Drama | Người gác cổng ẩn danh là Chủ tịch tập đoàn | Tập 01",
+                            "Việt | Phim ngắn | Nàng dâu khinh chồng nghèo và cú lật hợp đồng | Tập 01",
+                            "Việt | Phim ngắn | Đừng bao giờ coi thường đôi tay người thợ mộc | Tập 01",
+                            "Ngoại | Drama | Cuộc hội ngộ sau 10 năm trước cổng tòa cao ốc | Tập 01",
+                            "Việt | Phim ngắn | Bữa cơm tất niên và bí mật chiếc hộp gỗ cũ | Tập 01"
                         )
                         $mkt = if ($targetRoom -in @(1, 4)) { "Nước ngoài" } else { "Việt Nam" }
                         $resWho = if ($mkt -eq "Việt Nam") { "Linh" } else { "Vân" }
+                        $defaultPage = if ($mkt -eq "Việt Nam") { "VN Phim Gia Đình" } else { "US Family Drama Shorts" }
+                        $seedSlug = Ensure-FilmPageStructure $defaultPage $mkt
+
                         $seedRec = [PSCustomObject]@{
-                            id         = $seedId
-                            sample     = $true
-                            kind       = "key"
-                            rev        = 1
-                            stage      = $st
-                            substep    = 0
-                            title      = $titlesByRoom[$targetRoom]
-                            market     = $mkt
-                            researcher = $resWho
-                            producer   = if ($targetRoom -eq 2) { "Tuân" } else { "Hành" }
-                            source     = "https://example.com/nguon-tham-chieu"
-                            observed   = $vnDate
-                            notes      = "Hồ sơ mẫu tạo nhanh để chạy thử luồng nội bộ của " + @(
-                                "Phòng CEO & Điều phối",
-                                "Phòng Nghiên cứu",
-                                "Phòng Sản xuất",
-                                "Phòng Kiểm duyệt",
-                                "Phòng Page & Hội nhóm",
-                                "Phòng Dữ liệu & Báo cáo"
-                            )[$targetRoom] + "."
-                            script     = if ($st -ge 2) { "Cảnh 1: Hook câu hỏi mở đầu (0-3s)`nCảnh 2: Minh họa thực tế cận cảnh (3-25s)`nCảnh 3: Kết bài & kêu gọi bình luận (25-45s)" } else { "" }
-                            draft      = if ($st -ge 3) { "https://example.com/ban-dung-v1.mp4" } else { "" }
-                            subs       = if ($st -ge 3) { "https://example.com/phu-de-v1.srt" } else { "" }
-                            caption    = if ($st -ge 3) { "Bạn ấn tượng nhất với khoảnh khắc nào trong video này? Chia sẻ cùng tụi mình nhé!" } else { "" }
-                            rights     = if ($st -ge 3) { "Tư liệu tự quay kết hợp hình minh họa Muse nguyên gốc 100%" } else { "" }
-                            page       = if ($st -ge 5) { "Halichi Stories VN" } else { "" }
-                            format     = "Video"
-                            link       = if ($st -ge 5) { "https://example.com/bai-da-dang-tren-page" } else { "" }
-                            actual     = if ($st -ge 5) { $vnDateTime } else { "" }
-                            versions   = if ($st -ge 3) { @([PSCustomObject]@{ t = $nowIso; producer = "Hành"; draft = "https://example.com/ban-dung-v1.mp4"; subs = "https://example.com/phu-de-v1.srt"; caption = "Bản dựng v1" }) } else { @() }
-                            history    = @([PSCustomObject]@{ t = $nowIso; msg = "Khởi tạo hồ sơ chạy thử trực tiếp tại phòng" })
+                            id           = $seedId
+                            sample       = $true
+                            kind         = "key"
+                            rev          = 1
+                            stage        = $st
+                            substep      = 0
+                            title        = $titlesByRoom[$targetRoom]
+                            market       = $mkt
+                            page         = $defaultPage
+                            pageSlug     = $seedSlug
+                            filmDuration = "short_6"
+                            scriptMode   = "antigravity_ai"
+                            researcher   = $resWho
+                            producer     = if ($targetRoom -eq 2) { "Tuân" } else { "Hành" }
+                            source       = "https://facebook.com"
+                            observed     = $vnDate
+                            notes        = "Hồ sơ mẫu tạo nhanh để kiểm tra luồng phòng ban."
+                            script       = ""
+                            draft        = ""
+                            subs         = ""
+                            caption      = ""
+                            rights       = ""
+                            format       = "Video"
+                            link         = if ($st -ge 5) { "https://facebook.com" } else { "" }
+                            actual       = if ($st -ge 5) { $vnDateTime } else { "" }
+                            versions     = @()
+                            history      = @([PSCustomObject]@{ t = $nowIso; msg = "Khởi tạo hồ sơ chạy thử tại phòng" })
                         }
                         $recs.Insert(0, $seedRec)
                         $db.records = @($recs)
@@ -369,7 +696,7 @@ try {
                     }
 
                     if (-not $id) {
-                        $newId = "HL-" + [guid]::NewGuid().ToString("N").Substring(0,8)
+                        $newId = "HL-" + [guid]::NewGuid().ToString("N").Substring(0,8).ToUpper()
                         $kind  = if ($bodyObj.kind -eq "issue") { "issue" } else { "key" }
                         if ($kind -eq "issue") {
                             $newRec = [PSCustomObject]@{
@@ -388,23 +715,52 @@ try {
                         } else {
                             $mkt = if ($data.market) { [string]$data.market } else { "Việt Nam" }
                             $resName = if ($data.researcher) { ([string]$data.researcher).Trim() } else { if ($mkt -eq "Việt Nam") { "Linh" } else { "Vân" } }
-                            $newRec = [PSCustomObject]@{
-                                id         = $newId
-                                kind       = "key"
-                                rev        = 1
-                                stage      = 0
-                                title      = ([string]$data.title).Trim()
-                                market     = $mkt
-                                researcher = $resName
-                                producer   = "Hành"
-                                source     = [string]$data.source
-                                observed   = [string]$data.observed
-                                notes      = [string]$data.notes
-                                deadline   = [string]$data.deadline
-                                versions   = @()
-                                history    = @([PSCustomObject]@{ t = $nowIso; msg = "Tạo hồ sơ key tại phòng Nghiên cứu ($resName)" })
+                            $pgName = if ($data.page) { ([string]$data.page).Trim() } else { "" }
+                            $pgSlug = ""
+                            if ($pgName) {
+                                $pgSlug = Ensure-FilmPageStructure $pgName $mkt
+                                if (-not $pgSlug) {
+                                    Send-Text $res "Page '$pgName' là kênh tin tức nằm ngoài phạm vi tool sản xuất phim. Vui lòng chọn Page phim khác." 400
+                                    continue
+                                }
+                                $existsPg = @($db.pages) | Where-Object { $_.slug -eq $pgSlug -or $_.name -eq $pgName } | Select-Object -First 1
+                                if (-not $existsPg) {
+                                    $pList = [System.Collections.ArrayList]@($db.pages)
+                                    $pList.Insert(0, [PSCustomObject]@{
+                                        id     = "pg-" + [guid]::NewGuid().ToString("N").Substring(0,6)
+                                        name   = $pgName
+                                        slug   = $pgSlug
+                                        kind   = "Page BKT"
+                                        market = $mkt
+                                        owner  = if ($mkt -eq "Việt Nam") { "Thủy" } else { "Lan" }
+                                        status = "Đang vận hành"
+                                        url    = "https://facebook.com"
+                                    })
+                                    Set-Prop $db "pages" @($pList)
+                                }
                             }
-                            # Auto-add new researcher to Room 1 if not present yet
+                            $fDur = if ($data.filmDuration) { [string]$data.filmDuration } else { "short_6" }
+                            $newRec = [PSCustomObject]@{
+                                id           = $newId
+                                kind         = "key"
+                                rev          = 1
+                                stage        = 0
+                                title        = ([string]$data.title).Trim()
+                                market       = $mkt
+                                page         = $pgName
+                                pageSlug     = $pgSlug
+                                filmDuration = $fDur
+                                scriptMode   = "antigravity_ai"
+                                researcher   = $resName
+                                producer     = "Hành"
+                                source       = [string]$data.source
+                                observed     = [string]$data.observed
+                                notes        = [string]$data.notes
+                                deadline     = [string]$data.deadline
+                                format       = "Video"
+                                versions     = @()
+                                history      = @([PSCustomObject]@{ t = $nowIso; msg = "Tạo hồ sơ key tại phòng Nghiên cứu ($resName)" })
+                            }
                             $r1 = @($db.staff[1])
                             if ($resName -and -not ($r1 | Where-Object { $_.name -eq $resName })) {
                                 $staffArr = [System.Collections.ArrayList]@()
@@ -449,27 +805,69 @@ try {
                         }
                     }
 
+                    if ($target.page) {
+                        $ensured = Ensure-FilmPageStructure ([string]$target.page) ([string]$target.market)
+                        if (-not $ensured) {
+                            Send-Text $res "Page '$($target.page)' nằm ngoài phạm vi tool sản xuất phim. Hãy chọn Page phim khác." 400
+                            continue
+                        }
+                        Set-Prop $target "pageSlug" $ensured
+                        $existsPg2 = @($db.pages) | Where-Object { $_.slug -eq $ensured -or $_.name -eq $target.page } | Select-Object -First 1
+                        if (-not $existsPg2) {
+                            $pList2 = [System.Collections.ArrayList]@($db.pages)
+                            $pList2.Insert(0, [PSCustomObject]@{
+                                id     = "pg-" + [guid]::NewGuid().ToString("N").Substring(0,6)
+                                name   = [string]$target.page
+                                slug   = $ensured
+                                kind   = "Page BKT"
+                                market = if ($target.market) { [string]$target.market } else { "Việt Nam" }
+                                owner  = if ($target.market -eq "Nước ngoài") { "Lan" } else { "Thủy" }
+                                status = "Đang vận hành"
+                                url    = "https://facebook.com"
+                            })
+                            Set-Prop $db "pages" @($pList2)
+                        }
+                    }
+
                     $hist = [System.Collections.ArrayList]@($target.history)
                     $curStage = if ($target.kind -eq "issue") { 0 } else { [int]$target.stage }
                     $logMsg = "Cập nhật hồ sơ"
+                    $shouldLaunchFilmWorker = $false
+                    $launchAllowFallback = $false
 
                     if ($action -eq "substep") {
                         $stepLabel = if ($data.stepName) { [string]$data.stepName } else { "Bước tiếp theo" }
                         $logMsg = "Chuyển bước trong phòng → $stepLabel"
                     } elseif ($action -eq "close") {
                         Set-Prop $target "closed" $true
-                        $logMsg = "Linh đánh dấu đã xử lý"
+                        $logMsg = "CEO đánh dấu đã xử lý"
                     } elseif ($action -eq "forward") {
                         Set-Prop $target "substep" 0
                         Set-Prop $target "returned" $false
                         switch ($curStage) {
                             0 {
                                 Set-Prop $target "stage" 1
-                                $logMsg = "$($target.researcher) gửi Linh chốt key"
+                                $logMsg = "$($target.researcher) gửi CEO chốt key"
                             }
                             1 {
+                                if (-not $target.page) {
+                                    $defPg = if ($target.market -eq "Nước ngoài") { "US Family Drama Shorts" } else { "VN Phim Gia Đình" }
+                                    Set-Prop $target "page" $defPg
+                                    Set-Prop $target "pageSlug" (Ensure-FilmPageStructure $defPg ([string]$target.market))
+                                }
                                 Set-Prop $target "stage" 2
-                                $logMsg = "Linh duyệt key và giao sản xuất cho $($target.producer)"
+                                $scMode = if ($target.scriptMode) { [string]$target.scriptMode } else { "antigravity_ai" }
+                                $launchAllowFallback = ($scMode -eq "instant_auto")
+                                Set-Prop $target "autoJobPct" 5
+                                if ($launchAllowFallback -or $target.filmPlan -or ($target.script -and ([string]$target.script).Contains(":"))) {
+                                    Set-Prop $target "autoJobStatus" "running"
+                                    Set-Prop $target "autoJobMsg" "🎬 Đang khởi chạy tự động Xưởng Sản Xuất Phim Việt (5 tài khoản Muse)..."
+                                } else {
+                                    Set-Prop $target "autoJobStatus" "waiting_ai_script"
+                                    Set-Prop $target "autoJobMsg" "🤖 Đã vào hàng đợi — chờ Antigravity AI viết kịch bản chuẩn 4 Skill & tự quay trên Muse..."
+                                }
+                                $shouldLaunchFilmWorker = $true
+                                $logMsg = "CEO duyệt key → Kích hoạt sản xuất phim tự động 100% cho $($target.producer) (Page: $($target.page))"
                             }
                             2 {
                                 $vers = [System.Collections.ArrayList]@($target.versions)
@@ -479,6 +877,7 @@ try {
                                     muse     = $target.muse
                                     draft    = $target.draft
                                     subs     = $target.subs
+                                    thumb    = $target.thumb
                                     caption  = $target.caption
                                     rights   = $target.rights
                                 })
@@ -488,20 +887,44 @@ try {
                             }
                             3 {
                                 Set-Prop $target "stage" 4
-                                $logMsg = "Linh Cute duyệt nội dung chuyển sang Lên lịch đăng"
+                                $logMsg = "Kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
                             }
                             4 {
                                 if (-not $target.actual) {
                                     $vnNow = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "SE Asia Standard Time")
                                     Set-Prop $target "actual" $vnNow.ToString("yyyy-MM-ddTHH:mm")
                                 }
+                                # Auto-move clean folder from cho-duyet/ -> da-dang/ upon publishing!
+                                if ($target.pageSlug -and $target.itemFolder) {
+                                    $srcFolder = Join-Path (Join-Path (Join-Path (Join-Path $PagesRoot $target.pageSlug) "03-noi-dung") "cho-duyet") $target.itemFolder
+                                    $dstParent = Join-Path (Join-Path (Join-Path $PagesRoot $target.pageSlug) "03-noi-dung") "da-dang"
+                                    $dstFolder = Join-Path $dstParent $target.itemFolder
+                                    if (Test-Path $srcFolder) {
+                                        if (-not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
+                                        if (Test-Path $dstFolder) { Remove-Item -Recurse -Force $dstFolder }
+                                        Move-Item -Path $srcFolder -Destination $dstFolder -Force
+                                        Set-Prop $target "folderState" "da-dang"
+                                        foreach ($urlField in @("draft", "subs", "thumb")) {
+                                            if ($target.$urlField) {
+                                                Set-Prop $target $urlField (([string]$target.$urlField) -replace "/cho-duyet/", "/da-dang/")
+                                            }
+                                        }
+                                        foreach ($verItem in @($target.versions)) {
+                                            foreach ($urlField in @("draft", "subs", "thumb")) {
+                                                if ($verItem -and $verItem.PSObject.Properties[$urlField] -and $verItem.$urlField) {
+                                                    Set-Prop $verItem $urlField (([string]$verItem.$urlField) -replace "/cho-duyet/", "/da-dang/")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 Set-Prop $target "stage" 5
                                 $who = if ($target.market -eq "Việt Nam") { "Thủy" } else { "Lan" }
-                                $logMsg = "$who xác nhận đã đăng bài trên $($target.page)"
+                                $logMsg = "$who xác nhận đã đăng bài trên $($target.page) (đã tự dời thư mục sang ngăn da-dang/)"
                             }
                             5 {
                                 Set-Prop $target "stage" 6
-                                $logMsg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho Linh"
+                                $logMsg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho CEO"
                             }
                         }
                     } elseif ($action -eq "back") {
@@ -509,10 +932,12 @@ try {
                         Set-Prop $target "returned" $true
                         if ($curStage -eq 1) {
                             Set-Prop $target "stage" 0
-                            $logMsg = "Linh yêu cầu $($target.researcher) bổ sung nghiên cứu"
+                            $logMsg = "CEO yêu cầu $($target.researcher) bổ sung nghiên cứu"
                         } elseif ($curStage -eq 3) {
                             Set-Prop $target "stage" 2
-                            $logMsg = "Linh Cute trả bản dựng cho $($target.producer) chỉnh sửa"
+                            Set-Prop $target "autoJobStatus" "returned"
+                            Set-Prop $target "autoJobMsg" "⚠ Phòng Kiểm duyệt trả sửa: $($target.feedback)"
+                            $logMsg = "Phòng Kiểm duyệt trả bản dựng cho $($target.producer) chỉnh sửa"
                         }
                     } elseif ($action -eq "save") {
                         if ($curStage -eq 4) { $logMsg = "Lưu lịch đăng dự kiến" }
@@ -525,6 +950,11 @@ try {
 
                     $db.records = @($recs)
                     Save-Db $db
+
+                    if ($shouldLaunchFilmWorker) {
+                        Start-MuseFilmWorker $target.id $launchAllowFallback
+                    }
+
                     Send-Json $res @{ id = $target.id; ok = $true }
                     continue
                 }
@@ -547,27 +977,32 @@ try {
                     Set-Prop $target "direction" $dir
 
                     $hist = [System.Collections.ArrayList]@($target.history)
-                    [void]$hist.Add([PSCustomObject]@{ t = $nowIso; msg = "Linh chốt hướng sau 72h: $dec" })
+                    [void]$hist.Add([PSCustomObject]@{ t = $nowIso; msg = "CEO chốt hướng sau 72h: $dec" })
 
                     if ($dec -in @("Làm tiếp", "Đổi góc") -and -not $target.childId) {
-                        $childId = "HL-" + [guid]::NewGuid().ToString("N").Substring(0,8)
+                        $childId = "HL-" + [guid]::NewGuid().ToString("N").Substring(0,8).ToUpper()
                         $mkt = if ($target.market) { $target.market } else { "Việt Nam" }
                         $resPerson = if ($mkt -eq "Việt Nam") { "Linh" } else { "Vân" }
                         $childRec = [PSCustomObject]@{
-                            id         = $childId
-                            parentId   = $target.id
-                            kind       = "key"
-                            rev        = 1
-                            stage      = 0
-                            title      = if ($newTitle) { $newTitle } else { "$($target.title) | Bài tiếp" }
-                            market     = $mkt
-                            researcher = $resPerson
-                            producer   = if ($target.producer) { $target.producer } else { "Hành" }
-                            source     = $target.link
-                            observed   = [DateTime]::Now.ToString("yyyy-MM-dd")
-                            notes      = "Từ báo cáo 72h [$($target.id)] ($dec): $dir"
-                            versions   = @()
-                            history    = @([PSCustomObject]@{ t = $nowIso; msg = "Khởi tạo bài mới từ quyết định '$dec' của Linh" })
+                            id           = $childId
+                            parentId     = $target.id
+                            kind         = "key"
+                            rev          = 1
+                            stage        = 0
+                            title        = if ($newTitle) { $newTitle } else { "$($target.title) | Tập tiếp" }
+                            market       = $mkt
+                            page         = $target.page
+                            pageSlug     = $target.pageSlug
+                            filmDuration = if ($target.filmDuration) { $target.filmDuration } else { "short_6" }
+                            scriptMode   = if ($target.scriptMode) { $target.scriptMode } else { "antigravity_ai" }
+                            researcher   = $resPerson
+                            producer     = if ($target.producer) { $target.producer } else { "Hành" }
+                            source       = $target.link
+                            observed     = [DateTime]::Now.ToString("yyyy-MM-dd")
+                            notes        = "Từ báo cáo 72h [$($target.id)] ($dec): $dir"
+                            format       = "Video"
+                            versions     = @()
+                            history      = @([PSCustomObject]@{ t = $nowIso; msg = "Khởi tạo tập tiếp từ quyết định '$dec'" })
                         }
                         Set-Prop $target "childId" $childId
                         $recs.Insert(0, $childRec)
@@ -602,7 +1037,7 @@ try {
 
                     if ($act -eq "knock_room") {
                         $rm = [int]$bodyObj.room
-                        $caller = if ($bodyObj.caller) { [string]$bodyObj.caller } else { "Linh" }
+                        $caller = if ($bodyObj.caller) { [string]$bodyObj.caller } else { "CEO" }
                         $rmNames = @("CEO & Điều phối","Nghiên cứu","Sản xuất","Kiểm duyệt","Page & Hội nhóm","Dữ liệu & Báo cáo")
                         foreach ($m in $db.meetings) {
                             if ([int]$m.room -eq $rm) { Set-Prop $m "lastKnock" $nowIso }
@@ -623,7 +1058,7 @@ try {
 
                     if ($act -eq "toggle_meeting") {
                         $rm = [int]$bodyObj.room
-                        $caller = if ($bodyObj.caller) { [string]$bodyObj.caller } else { "Linh" }
+                        $caller = if ($bodyObj.caller) { [string]$bodyObj.caller } else { "CEO" }
                         $rmNames = @("CEO & Điều phối","Nghiên cứu","Sản xuất","Kiểm duyệt","Page & Hội nhóm","Dữ liệu & Báo cáo")
                         $newState = $false
                         foreach ($m in $db.meetings) {
@@ -691,19 +1126,27 @@ try {
                     }
 
                     if ($act -eq "add_page") {
+                        $pgName = ([string]$bodyObj.name).Trim()
+                        $pgMkt  = if ($bodyObj.market) { [string]$bodyObj.market } else { "Việt Nam" }
+                        $slug   = Ensure-FilmPageStructure $pgName $pgMkt
+                        if (-not $slug) {
+                            Send-Text $res "Page '$pgName' là kênh tin tức nằm ngoài phạm vi tool sản xuất phim." 400
+                            continue
+                        }
                         $pList = [System.Collections.ArrayList]@($db.pages)
                         $pList.Insert(0, [PSCustomObject]@{
                             id     = "pg-" + [guid]::NewGuid().ToString("N").Substring(0,6)
-                            name   = ([string]$bodyObj.name).Trim()
+                            name   = $pgName
+                            slug   = $slug
                             kind   = [string]$bodyObj.kind
-                            market = [string]$bodyObj.market
+                            market = $pgMkt
                             owner  = [string]$bodyObj.owner
                             status = [string]$bodyObj.status
                             url    = [string]$bodyObj.url
                         })
                         Set-Prop $db "pages" @($pList)
                         Save-Db $db
-                        Send-Json $res @{ ok = $true }
+                        Send-Json $res @{ ok = $true; slug = $slug }
                         continue
                     }
 
@@ -733,7 +1176,7 @@ try {
                         $nList = [System.Collections.ArrayList]@($db.notifications)
                         $nList.Insert(0, [PSCustomObject]@{
                             id   = "nt-" + [guid]::NewGuid().ToString("N").Substring(0,7)
-                            text = "📋 $author vừa nộp Báo cáo cuối ngày chờ Linh xem."
+                            text = "📋 $author vừa nộp Báo cáo cuối ngày chờ CEO xem."
                             room = 0
                             read = $false
                             t    = $nowIso
@@ -801,47 +1244,7 @@ try {
                 Send-Text $res "404 Not Found" 404
                 continue
             }
-
-            $ext = [System.IO.Path]::GetExtension($fullPath)
-            $res.ContentType = Get-MimeType $ext
-            $fileInfo = New-Object System.IO.FileInfo($fullPath)
-            $totalLen = $fileInfo.Length
-            $res.Headers["Accept-Ranges"] = "bytes"
-
-            $rangeHeader = $req.Headers["Range"]
-            if ($rangeHeader -and $rangeHeader -match "^bytes=(\d*)-(\d*)$") {
-                $start = if ($Matches[1] -ne "") { [int64]$Matches[1] } else { 0 }
-                $end   = if ($Matches[2] -ne "") { [int64]$Matches[2] } else { $totalLen - 1 }
-                if ($end -ge $totalLen) { $end = $totalLen - 1 }
-                $chunkLen = $end - $start + 1
-
-                $res.StatusCode = 206
-                $res.Headers["Content-Range"] = "bytes $start-$end/$totalLen"
-                $res.ContentLength64 = $chunkLen
-
-                $fs = [System.IO.File]::Open($fullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-                try {
-                    [void]$fs.Seek($start, [System.IO.SeekOrigin]::Begin)
-                    $buf = New-Object byte[] 65536
-                    $rem = $chunkLen
-                    while ($rem -gt 0) {
-                        $toRead = [int][Math]::Min($buf.Length, $rem)
-                        $read = $fs.Read($buf, 0, $toRead)
-                        if ($read -le 0) { break }
-                        $res.OutputStream.Write($buf, 0, $read)
-                        $rem -= $read
-                    }
-                } finally {
-                    $fs.Close()
-                }
-                $res.OutputStream.Close()
-            } else {
-                $res.StatusCode = 200
-                $bytes = [System.IO.File]::ReadAllBytes($fullPath)
-                $res.ContentLength64 = $bytes.Length
-                $res.OutputStream.Write($bytes, 0, $bytes.Length)
-                $res.OutputStream.Close()
-            }
+            Send-StaticOrMediaFile $req $res $fullPath
         } catch {
             try { Send-Text $res ("Lỗi máy chủ: " + $_.Exception.Message) 500 } catch {}
         }

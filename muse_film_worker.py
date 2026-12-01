@@ -1,0 +1,851 @@
+# language: Python 3.11, file: muse_film_worker.py, target: Windows 11
+# Automated bridge: Virtual Office HQ (localhost:8787) <-> HaHanhNhi-XuongSanXuatFilmViet (Muse Studio 127.0.0.1:28790)
+import argparse
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import sqlite3
+import struct
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.request
+from datetime import datetime
+from PIL import Image
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+OFFICE_API = "http://localhost:8787"
+MUSE_PORT = 28790
+MUSE_BASE_URL = f"http://127.0.0.1:{MUSE_PORT}"
+FFMPEG = r"C:\ffmpeg\bin\ffmpeg.exe"
+PROJECT_ROOT = r"D:\Dự án Facebook"
+PAGES_ROOT = os.path.join(PROJECT_ROOT, "01-pages")
+TEMPLATE_PAGE_DIR = os.path.join(PAGES_ROOT, "_mau-page")
+EXCLUDED_PAGES = {"tin-nay-nghia-la-gi"}
+WORKER_ACCOUNTS = [1, 2, 3, 10, 11]
+
+
+def resolve_muse_tool_dir() -> str:
+    direct = r"D:\Tool khác\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet"
+    if os.path.isdir(direct):
+        return direct
+    matches = glob.glob(r"D:\*\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet")
+    if matches:
+        return matches[0]
+    raise RuntimeError("Không tìm thấy thư mục HaHanhNhi-XuongSanXuatFilmViet trên ổ D:\\")
+
+
+def slugify_vi(text: str) -> str:
+    if not text:
+        return "bai-phim"
+    s = text.replace("Đ", "D").replace("đ", "d")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    s = s.lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s or "bai-phim"
+
+
+def resolve_page_slug(page_name: str, market: str = "Việt Nam") -> str:
+    raw_slug = slugify_vi(page_name or "phim-ngan")
+    if raw_slug in EXCLUDED_PAGES or "tin-nay-nghia-la-gi" in raw_slug:
+        raw_slug = "vn-phim-gia-dinh"
+    prefix = "us-" if (market or "").strip().lower() in ("nuoc ngoai", "nước ngoài", "us", "global") else "vn-"
+    if raw_slug.startswith(("vn-", "us-")):
+        return raw_slug
+    if "phim" not in raw_slug and prefix == "vn-":
+        return f"vn-phim-{raw_slug}"
+    return f"{prefix}{raw_slug}"
+
+
+def ensure_page_folders(page_slug: str) -> tuple[str, str]:
+    if page_slug in EXCLUDED_PAGES:
+        raise ValueError(f"Page '{page_slug}' nằm ngoài phạm vi tool sản xuất phim.")
+    page_dir = os.path.join(PAGES_ROOT, page_slug)
+    if not os.path.isdir(page_dir):
+        if os.path.isdir(TEMPLATE_PAGE_DIR):
+            shutil.copytree(TEMPLATE_PAGE_DIR, page_dir)
+        else:
+            os.makedirs(page_dir, exist_ok=True)
+    cho_duyet = os.path.join(page_dir, "03-noi-dung", "cho-duyet")
+    da_dang = os.path.join(page_dir, "03-noi-dung", "da-dang")
+    os.makedirs(cho_duyet, exist_ok=True)
+    os.makedirs(da_dang, exist_ok=True)
+    return cho_duyet, da_dang
+
+
+def post_office_json(endpoint: str, payload: dict) -> dict:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        f"{OFFICE_API}{endpoint}",
+        data=data,
+        headers={"Content-Type": "application/json; charset=utf-8"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {"ok": True}
+
+
+def get_office_state() -> dict:
+    with urllib.request.urlopen(f"{OFFICE_API}/api/state", timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def report_progress(rec_id: str, substep: int, pct: int, msg: str, status: str = "running"):
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] [{rec_id}] ({pct}%) {msg}", flush=True)
+    try:
+        post_office_json(
+            "/api/film-progress",
+            {
+                "id": rec_id,
+                "substep": substep,
+                "pct": pct,
+                "msg": msg,
+                "status": status,
+            },
+        )
+    except Exception as exc:
+        print(f"  [warn] report_progress error: {exc}", flush=True)
+
+
+def resolve_muse_port(tool_dir: str) -> int:
+    inst_path = os.path.join(tool_dir, "data", "instance_xuong_film_viet.json")
+    try:
+        with open(inst_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        port = int(data.get("port") or 0)
+        if 1 <= port <= 65535:
+            return port
+    except Exception:
+        pass
+    return MUSE_PORT
+
+
+def is_muse_port_open(port: int = MUSE_PORT) -> bool:
+    for _ in range(3):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=4):
+                return True
+        except OSError:
+            time.sleep(1)
+    return False
+
+
+def ensure_muse_running(tool_dir: str, db_path: str) -> int:
+    global MUSE_PORT, MUSE_BASE_URL
+    port = resolve_muse_port(tool_dir)
+    if is_muse_port_open(port):
+        MUSE_PORT = port
+        MUSE_BASE_URL = f"http://127.0.0.1:{port}"
+        return port
+    proc_check = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq HaHanhNhi-XuongSanXuatFilmViet.exe"],
+        capture_output=True,
+        text=True,
+    )
+    if "HaHanhNhi-XuongSanXuatFilmViet.exe" in proc_check.stdout:
+        time.sleep(4)
+        port = resolve_muse_port(tool_dir)
+        if is_muse_port_open(port):
+            MUSE_PORT = port
+            MUSE_BASE_URL = f"http://127.0.0.1:{port}"
+            return port
+
+    try:
+        conn = sqlite3.connect(db_path, timeout=15)
+        conn.execute("UPDATE tasks SET status='queued', progress=0, error=NULL WHERE status='running'")
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+    exe_path = os.path.join(tool_dir, "HaHanhNhi-XuongSanXuatFilmViet.exe")
+    env = os.environ.copy()
+    env["MUSE_STUDIO_DATA"] = os.path.join(tool_dir, "data")
+    env["MUSE_STUDIO_OUTPUT"] = os.path.join(
+        os.environ.get("LOCALAPPDATA", r"C:\Users\ADMIN\AppData\Local"), "XuongPhim", "output"
+    )
+    subprocess.Popen([exe_path], cwd=tool_dir, env=env)
+    for _ in range(35):
+        time.sleep(2)
+        port = resolve_muse_port(tool_dir)
+        if is_muse_port_open(port):
+            time.sleep(2)
+            MUSE_PORT = port
+            MUSE_BASE_URL = f"http://127.0.0.1:{port}"
+            return port
+    raise RuntimeError(f"Không thể khởi động cổng nội bộ {port} của Xưởng Sản Xuất Phim Việt.")
+
+
+def configure_workers(tool_dir: str, db_path: str):
+    ensure_muse_running(tool_dir, db_path)
+    conn = sqlite3.connect(db_path, timeout=20)
+    placeholders = ",".join("?" for _ in WORKER_ACCOUNTS)
+    conn.execute(f"UPDATE accounts SET enabled=1, img_threads=1, vid_threads=1 WHERE id IN ({placeholders})", WORKER_ACCOUNTS)
+    conn.commit()
+    conn.close()
+    for aid in WORKER_ACCOUNTS:
+        req = urllib.request.Request(
+            f"{MUSE_BASE_URL}/api/accounts/{aid}",
+            data=json.dumps({"enabled": 1, "img_threads": 1, "vid_threads": 1}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="PATCH",
+        )
+        try:
+            urllib.request.urlopen(req, timeout=8).read()
+        except Exception:
+            pass
+
+
+def wait_for_muse_tasks(tool_dir: str, db_path: str, prefix: str, rec_id: str, substep: int, base_pct: int, span_pct: int, stage_label: str):
+    start_ts = time.time()
+    while True:
+        ensure_muse_running(tool_dir, db_path)
+        try:
+            conn = sqlite3.connect(db_path, timeout=30)
+            cur = conn.cursor()
+            now = time.time()
+            cur.execute(
+                """
+                UPDATE tasks
+                SET status='queued', thread_url=NULL, account_id=NULL, attempts=0, error=NULL, progress=0, updated_at=?
+                WHERE name LIKE ? AND (status='error' OR status='draft' OR (status='running' AND updated_at < ?))
+                """,
+                (now, f"{prefix}%", now - 160),
+            )
+            conn.commit()
+            rows = cur.execute(
+                "SELECT id, name, status, outputs FROM tasks WHERE name LIKE ? ORDER BY stt ASC, id ASC",
+                (f"{prefix}%",),
+            ).fetchall()
+            conn.close()
+        except Exception:
+            time.sleep(3)
+            continue
+
+        total = len(rows)
+        if total == 0:
+            return []
+        done_cnt = sum(1 for r in rows if r[2] == "done")
+        run_cnt = sum(1 for r in rows if r[2] == "running")
+        pct = base_pct + int(round((done_cnt / float(total)) * span_pct))
+        report_progress(rec_id, substep, pct, f"{stage_label}: hoàn thành {done_cnt}/{total} (đang chạy {run_cnt})")
+
+        if done_cnt >= total:
+            return rows
+        if time.time() - start_ts > 5400:
+            raise TimeoutError(f"Quá thời gian chờ tác vụ Muse cho {prefix} ({done_cnt}/{total} xong).")
+        time.sleep(8)
+
+
+def find_speech_window(mp4_path: str) -> tuple[int, float, float, float]:
+    cmd = [FFMPEG, "-v", "error", "-i", mp4_path, "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+    raw = subprocess.run(cmd, capture_output=True).stdout
+    if not raw or len(raw) < 1600:
+        return 0, 0.15, 2.4, 5.2
+    samples = struct.unpack(f"<{len(raw)//2}h", raw)
+    win = 800
+    rms = [math.sqrt(sum(x * x for x in samples[i : i + win]) / float(win)) for i in range(0, len(samples) - win, win)]
+    if not rms:
+        return 0, 0.15, 2.4, 5.2
+    sorted_r = sorted(rms)
+    nf = sorted_r[int(len(sorted_r) * 0.20)]
+    pk = sorted_r[int(len(sorted_r) * 0.92)]
+    mx = int(max(rms))
+
+    th = max(nf * 2.8, pk * 0.34, 1600.0)
+    active = [i for i, r in enumerate(rms) if r >= th]
+    if not active:
+        th = max(nf * 2.0, pk * 0.25, 950.0)
+        active = [i for i, r in enumerate(rms) if r >= th]
+    if not active:
+        return mx, 0.15, 2.4, min(6.0, len(rms) * 0.05)
+
+    valid = [i for i in active if (i + 1 in active or i - 1 in active)] or active
+    i_start = valid[0]
+    max_span = int(7.2 / 0.05)
+    capped = [i for i in valid if i <= i_start + max_span]
+    i_end = capped[-1] if capped else valid[-1]
+
+    span = max(8, i_end - i_start)
+    s_low = i_start + int(span * 0.34)
+    s_high = i_start + int(span * 0.66)
+    min_idx = (s_low + s_high) // 2
+    min_val = 1e9
+    for idx in range(s_low, max(s_low + 1, s_high)):
+        v = sum(rms[max(0, idx - 1) : min(len(rms), idx + 2)]) / 3.0
+        if v < min_val:
+            min_val = v
+            min_idx = idx
+
+    t_s = round(max(0.0, i_start * 0.05 - 0.10), 3)
+    t_c = round(min_idx * 0.05, 3)
+    t_e = round(min(9.90, (i_end + 1) * 0.05 + 0.16), 3)
+    if t_e - t_s < 1.8:
+        t_e = round(min(9.90, t_s + 3.8), 3)
+    return mx, t_s, t_c, t_e
+
+
+def format_srt_ts(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    ms = int(round((seconds - int(seconds)) * 1000))
+    s = int(seconds)
+    if ms >= 1000:
+        s += 1
+        ms -= 1000
+    return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d},{ms:03d}"
+
+
+def build_fallback_plan_from_record(rec: dict) -> dict:
+    dur_code = rec.get("filmDuration") or "short_6"
+    target_cnt = 20 if dur_code == "full_20" else (10 if dur_code == "medium_10" else 6)
+    market = rec.get("market") or "Việt Nam"
+    title = (rec.get("title") or "Chuyện gia đình").strip()
+    clean_topic = title.split("|")[-1].strip() if "|" in title else title
+
+    raw_script = (rec.get("script") or "").strip()
+    parsed_lines = []
+    if raw_script:
+        for ln in raw_script.splitlines():
+            ln = ln.strip()
+            m = re.match(r"^(?:Cảnh\s*\d+[\.\:\-]?\s*)?([^:]{2,25}):\s*(.+)$", ln, flags=re.IGNORECASE)
+            if m:
+                parsed_lines.append((m.group(1).strip(), m.group(2).strip().strip('"')))
+
+    default_chars = [
+        {
+            "key": "Bà Tuyền",
+            "account_id": 1,
+            "visual_en": "56-year-old wealthy Vietnamese matriarch in a burgundy tailored silk áo dài and pearl necklace, sharp aristocratic facial structure, high chignon hair",
+            "voice_en": "locked consistent authoritative mature Vietnamese female contralto voice, 180Hz, crisp stern diction, native Northern Vietnamese Hanoi accent (Giọng nữ trưởng bối sắc lạnh, chuẩn giọng Bắc Hà Nội 100%)",
+        },
+        {
+            "key": "Minh Khang",
+            "account_id": 2,
+            "visual_en": "33-year-old upright handsome Vietnamese man in a charcoal-navy tailored blazer over crisp white collared shirt, calm dignified expression",
+            "voice_en": "locked consistent resolute young Vietnamese male tenor voice, 136Hz, clear confident dramatic timbre, native Northern Vietnamese Hanoi accent (Giọng nam trẻ đĩnh đạc, chuẩn giọng Bắc Hà Nội 100%)",
+        },
+        {
+            "key": "Ông Hòa",
+            "account_id": 10,
+            "visual_en": "62-year-old dignified Vietnamese father with silver-streaked hair in a neat plain grey short-sleeve cotton button-down shirt, calm wise eyes",
+            "voice_en": "locked consistent deep dignified elderly Vietnamese male baritone voice, 110Hz, calm paternal authority, native Northern Vietnamese Hanoi accent (Giọng người cha trầm ấm uy nghiêm, chuẩn giọng Bắc Hà Nội 100%)",
+        },
+    ]
+
+    if not parsed_lines:
+        base_beats = [
+            ("Bà Tuyền", f"Mang thứ quà quê sơ sài này tới buổi tiệc chủ đề {clean_topic}, ông bà định làm mất mặt gia đình tôi trước khách quý sao?"),
+            ("Ông Hòa", "Món quà quê tuy mộc mạc nhưng là công sức cả mùa vụ tôi tự tay chuẩn bị, xin bà đừng vội nhìn bề ngoài mà buông lời cay nghiệt!"),
+            ("Minh Khang", "Mẹ vợ nói quá lời rồi, chính đôi tay cha con đã thức trắng giữ từng tấc nguyên liệu quý cho dự án lớn hôm nay đấy!"),
+            ("Bà Tuyền", "Cậu đừng đem chuyện dự án ra dọa tôi, bản hợp đồng lớn này nhà họ Đặng tự dưng cũng thừa sức ký kết không cần ai giúp!"),
+            ("Ông Hòa", "Nếu nhà bà đã tự tin không cần nguồn nguyên liệu gốc của xưởng tôi, vậy tôi xin thu hồi toàn bộ lô hàng đặc tuyển ngay lúc này!"),
+            ("Minh Khang", "Khi người nắm giữ chìa khóa thật sự quay lưng bước đi vì bị coi thường, theo bạn cái giá cho sự ngạo mạn này sẽ đắt đến mức nào?"),
+            ("Bà Tuyền", "Khoan đã Minh Khang, tại sao bên đối tác thẩm định vừa gọi báo tạm dừng ký kết chỉ vì thiếu chữ ký xác nhận của Ông Hòa?"),
+            ("Ông Hòa", "Chữ ký đó thuộc về người sáng lập xưởng chế tác gốc mà bà vừa đuổi ra cửa, giờ có hối hận e rằng cũng đã muộn rồi!"),
+            ("Minh Khang", "Ba năm qua tôi nhẫn nhịn vì giữ hòa khí gia đình, nhưng ai chạm tới lòng tự trọng của cha mẹ tôi thì tôi tuyệt đối không nhượng bộ!"),
+            ("Ông Hòa", "Đi về thôi con trai, sống ngay thẳng trọng tình nghĩa thì ở đâu mình cũng ngẩng cao đầu, người xem nói thử xem tôi làm vậy đúng không?"),
+        ]
+        while len(base_beats) < target_cnt:
+            base_beats.extend(base_beats[: max(1, target_cnt - len(base_beats))])
+        parsed_lines = base_beats[:target_cnt]
+
+    char_map = {c["key"]: c for c in default_chars}
+    acc_cycle = [1, 2, 3, 10, 11]
+    for idx, (spk, _) in enumerate(parsed_lines):
+        if spk not in char_map:
+            char_map[spk] = {
+                "key": spk,
+                "account_id": acc_cycle[idx % len(acc_cycle)],
+                "visual_en": f"35-year-old expressive Vietnamese drama character ({spk}) in smart contemporary attire, realistic facial features",
+                "voice_en": "locked consistent clear expressive Vietnamese drama voice, native Northern Vietnamese Hanoi accent (phát âm chuẩn tiếng Việt miền Bắc 100%)",
+            }
+
+    char_keys = list(char_map.keys())
+    scenes = []
+    for i, (spk, line) in enumerate(parsed_lines, start=1):
+        listener = next((k for k in char_keys if k != spk), spk)
+        shot = "punchin_60_to_85" if (i in (1, max(2, len(parsed_lines) // 2))) else ("closeup_85mm" if i % 3 == 0 else "waist_60mm")
+        hook_Clause = (
+            "Immediately at 0.1s at the foreground table edge, the speaker sweeps a hand firmly past a rustic woven gift basket on the table edge while confronting the listener."
+            if i == 1
+            else f"{spk} on the left turns 3/4 toward {listener} on the right at chest-level eye line and gestures naturally while speaking."
+        )
+        scenes.append(
+            {
+                "idx": i,
+                "speaker": spk,
+                "listener": listener,
+                "dialogue": line,
+                "shot_type": shot,
+                "motion_en": f"{hook_Clause} {listener} keeps their lips 100% sealed shut.",
+            }
+        )
+
+    return {
+        "title": clean_topic,
+        "market": market,
+        "location_en": "Bright high-key luxury contemporary Vietnamese banquet living room with warm cream wainscoting walls, soft crystal wall sconces, polished marble table edge in lower foreground, f/2.0 commercial ReelShort drama softbox lighting",
+        "characters": list(char_map.values()),
+        "scenes": scenes,
+        "caption": f"{clean_topic} — Đừng bao giờ đánh giá thấp giá trị của người thân chỉ qua vẻ bề ngoài. Theo bạn cách xử lý ở cuối phim đã đủ thấm thía chưa?",
+    }
+
+
+def build_keyframe_prompt(scene: dict, char_by_key: dict, location_en: str) -> str:
+    spk = char_by_key[scene["speaker"]]
+    lst = char_by_key.get(scene.get("listener") or scene["speaker"], spk)
+    extra = scene.get("keyframe_prompt_en") or ""
+    if spk["key"] == lst["key"]:
+        staging = f"Center-framed 3/4 portrait from waist up of {spk['visual_en']} (matching Reference Image #1), expressive eyes looking slightly off-camera at 3/4 angle."
+    else:
+        staging = (
+            f"Two-person 3/4 diagonal conversation framing from waist up (characters fill 75% of vertical height, 0% floor visible): "
+            f"on the LEFT stands {spk['visual_en']} (matching Reference Image #1) turned 45 degrees facing right; "
+            f"on the RIGHT at identical eye level stands {lst['visual_en']} (matching Reference Image #2) turned 45 degrees facing left. {extra}"
+        )
+    return (
+        "Photorealistic 9:16 vertical High-Key Commercial Short-Drama Waist-Up Medium Shot (60mm f/2.0 portrait lens, ReelShort / Douyin commercial drama style). "
+        f"SETTING & LIGHTING: {location_en} (matching Reference background anchor). "
+        f"STAGING: {staging} "
+        "All mouths naturally closed at 0.0s ready to speak. STRICT ZERO-TEXT RULE: 0% text, 0% subtitles, 0% letters, 0% logos, 0% lapel pins or watermarks."
+    )
+
+
+def build_video_prompt(scene: dict, char_by_key: dict) -> str:
+    spk = char_by_key[scene["speaker"]]
+    is_close = scene.get("shot_type") == "closeup_85mm"
+    lens = "85mm f/1.8 High-Key Commercial Short-Drama Close-Up shot" if is_close else "60mm f/2.0 High-Key Commercial Short-Drama Waist-Up Medium shot"
+    return (
+        f"Photorealistic live-action 9:16 vertical High-Key Commercial Short-Drama video ({lens}, ReelShort / Douyin commercial drama style). "
+        "ABSOLUTE ZERO TEXT & ZERO SUBTITLES LOCK: Do NOT render or overlay ANY subtitles, captions, letters, logos, or watermarks anywhere on the video frames (0% text). "
+        "Animate the attached opening frame faithfully in ONE continuous locked camera shot with NO camera cut and ZERO face/outfit/background drift. "
+        f"Natural dramatic acting: {scene.get('motion_en', '')} "
+        f"MANDATORY AUDIBLE SPEECH & IMMEDIATE LIP-SYNC AT 0.08s: Starting immediately at 0.08s at 1.0x natural speaking pace, ONLY {spk['visual_en']} visibly opens their mouth and speaks aloud with exact lip-sync in a {spk['voice_en']}: \"{scene['dialogue']}\" "
+        "Immediately after the final word, the speaker closes their mouth cleanly. "
+        "STRICT SILENT-LISTENER LOCK: Every other person in the frame MUST keep their lips 100% FIRMLY SEALED SHUT from 0.0s to the end. "
+        "Clear spoken dialogue voice and quiet room tone only; no background music."
+    )
+
+
+def run_pipeline(rec_id: str, allow_fallback: bool = False):
+    state = get_office_state()
+    records = state.get("records") or []
+    rec = next((r for r in records if r.get("id") == rec_id), None)
+    if not rec:
+        raise ValueError(f"Không tìm thấy hồ sơ {rec_id} trong Văn phòng ảo.")
+
+    plan = rec.get("filmPlan")
+    if isinstance(plan, str) and plan.strip():
+        try:
+            plan = json.loads(plan)
+        except Exception:
+            plan = None
+
+    if not plan:
+        has_manual_lines = bool(rec.get("script") and ":" in str(rec.get("script")))
+        if not has_manual_lines and not allow_fallback:
+            report_progress(
+                rec_id,
+                0,
+                5,
+                "🤖 Đang chờ Antigravity AI viết kịch bản phân cảnh tự động từ Key đã duyệt...",
+                status="waiting_ai_script",
+            )
+            return
+        plan = build_fallback_plan_from_record(rec)
+
+    tool_dir = resolve_muse_tool_dir()
+    db_path = os.path.join(tool_dir, "data", "muse_studio.db")
+    refs_dir = os.path.join(tool_dir, "data", "refs")
+    bgm_path = os.path.join(tool_dir, "data", "scene-postproduction", "music", "bgm_kVQbz5MG2Ms.mp3")
+    os.makedirs(refs_dir, exist_ok=True)
+
+    safe_tag = re.sub(r"[^A-Za-z0-9]", "", rec_id)[-8:].upper() or "JOB01"
+    work_dir = os.path.join(tool_dir, "data", "auto_office_temp", f"{datetime.now().strftime('%Y%m%d')}_{rec_id}")
+    kf_dir = os.path.join(work_dir, "keyframes")
+    raw_dir = os.path.join(work_dir, "raw_clips")
+    merged_dir = os.path.join(work_dir, "merged_clips")
+    for d in (work_dir, kf_dir, raw_dir, merged_dir):
+        os.makedirs(d, exist_ok=True)
+
+    report_progress(rec_id, 0, 8, "Khởi động Xưởng Sản Xuất Phim Việt (cổng 28790) & bật 5 tài khoản Muse...")
+    configure_workers(tool_dir, db_path)
+
+    characters = plan.get("characters") or []
+    scenes = plan.get("scenes") or []
+    if not characters or not scenes:
+        plan = build_fallback_plan_from_record(rec)
+        characters = plan["characters"]
+        scenes = plan["scenes"]
+
+    for idx, ch in enumerate(characters):
+        if ch.get("account_id") not in WORKER_ACCOUNTS:
+            ch["account_id"] = WORKER_ACCOUNTS[idx % len(WORKER_ACCOUNTS)]
+    char_by_key = {c["key"]: c for c in characters}
+    default_char = characters[0]
+    location_en = plan.get("location_en") or "Bright high-key luxury Vietnamese living room interior, soft commercial drama lighting"
+
+    # Step 1A: Generate Location + Character DNA Reference Images
+    anchor_prefix = f"VP-{safe_tag}-REF-"
+    conn = sqlite3.connect(db_path, timeout=30)
+    cur = conn.cursor()
+    cur.execute("DELETE FROM tasks WHERE name LIKE ?", (f"VP-{safe_tag}-%",))
+    now = time.time()
+
+    loc_task_name = f"{anchor_prefix}LOC"
+    loc_prompt = (
+        f"Photorealistic 9:16 vertical architectural interior background plate, empty room with NO people: {location_en}. "
+        "Chest-level 0-degree horizontal camera angle, clean soft bokeh depth, 0% text, 0% watermarks."
+    )
+    cur.execute(
+        """
+        INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, account_id, attempts, created_at, updated_at)
+        VALUES (1, 1, ?, 'image', ?, '9:16', 1, '[]', 'queued', 0, 'Tạo bối cảnh chuẩn khóa không gian...', 1, 0, ?, ?)
+        """,
+        (loc_task_name, loc_prompt, now, now),
+    )
+
+    for c_i, ch in enumerate(characters, start=2):
+        c_task = f"{anchor_prefix}CHAR-{c_i:02d}"
+        c_prompt = (
+            f"Photorealistic 9:16 vertical studio character reference portrait from waist up on clean neutral cream soft-lit studio backdrop: "
+            f"{ch['visual_en']}. Looking 3/4 toward camera, natural closed mouth, crisp facial identity, 0% text, 0% watermarks."
+        )
+        cur.execute(
+            """
+            INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, account_id, attempts, created_at, updated_at)
+            VALUES (1, ?, ?, 'image', ?, '9:16', 1, '[]', 'queued', 0, ?, ?, 0, ?, ?)
+            """,
+            (c_i, c_task, c_prompt, f"Tạo DNA nhân vật {ch['key']}...", ch["account_id"], now, now),
+        )
+    conn.commit()
+    conn.close()
+
+    ref_rows = wait_for_muse_tasks(tool_dir, db_path, anchor_prefix, rec_id, 0, 12, 16, "Bước 1/4 · Tạo bối cảnh & DNA nhân vật")
+    loc_ref_fn = f"vp_{safe_tag.lower()}_loc.png"
+    char_ref_fns = {}
+
+    for _, tname, _, out_json in ref_rows:
+        outs = json.loads(out_json or "[]")
+        if not outs or not os.path.exists(outs[0].get("path", "")):
+            continue
+        src_img = outs[0]["path"]
+        if tname.endswith("-LOC"):
+            shutil.copy2(src_img, os.path.join(refs_dir, loc_ref_fn))
+        elif "-CHAR-" in tname:
+            c_idx = int(tname.split("-CHAR-")[1]) - 2
+            if 0 <= c_idx < len(characters):
+                ck = characters[c_idx]["key"]
+                fn = f"vp_{safe_tag.lower()}_char_{c_idx:02d}.png"
+                shutil.copy2(src_img, os.path.join(refs_dir, fn))
+                char_ref_fns[ck] = fn
+
+    # Step 1B: Generate Scene Keyframes
+    kf_prefix = f"VP-{safe_tag}-KF-"
+    conn = sqlite3.connect(db_path, timeout=30)
+    cur = conn.cursor()
+    now = time.time()
+    for sc in scenes:
+        s_idx = int(sc["idx"])
+        spk_key = sc.get("speaker") if sc.get("speaker") in char_by_key else default_char["key"]
+        lst_key = sc.get("listener") if sc.get("listener") in char_by_key else spk_key
+        sc["speaker"] = spk_key
+        sc["listener"] = lst_key
+
+        refs_list = []
+        if spk_key in char_ref_fns:
+            refs_list.append({"file": char_ref_fns[spk_key], "name": f"Reference Image #1 — {spk_key}"})
+        if lst_key != spk_key and lst_key in char_ref_fns:
+            refs_list.append({"file": char_ref_fns[lst_key], "name": f"Reference Image #2 — {lst_key}"})
+        if os.path.exists(os.path.join(refs_dir, loc_ref_fn)):
+            refs_list.append({"file": loc_ref_fn, "name": "Reference background anchor"})
+
+        kf_prompt = build_keyframe_prompt(sc, char_by_key, location_en)
+        acc_id = WORKER_ACCOUNTS[(s_idx - 1) % len(WORKER_ACCOUNTS)]
+        cur.execute(
+            """
+            INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, account_id, attempts, created_at, updated_at)
+            VALUES (1, ?, ?, 'image', ?, '9:16', 1, ?, 'queued', 0, ?, ?, 0, ?, ?)
+            """,
+            (s_idx, f"{kf_prefix}S{s_idx:02d}", kf_prompt, json.dumps(refs_list, ensure_ascii=False), f"Tạo Keyframe Cảnh {s_idx:02d}...", acc_id, now, now),
+        )
+    conn.commit()
+    conn.close()
+
+    kf_rows = wait_for_muse_tasks(tool_dir, db_path, kf_prefix, rec_id, 1, 28, 22, "Bước 2/4 · Tạo Keyframe các phân cảnh")
+    scene_kf_ref = {}
+    first_kf_local = None
+    for _, tname, _, out_json in kf_rows:
+        outs = json.loads(out_json or "[]")
+        if outs and os.path.exists(outs[0].get("path", "")):
+            s_idx = int(tname.split("-S")[1])
+            local_kf = os.path.join(kf_dir, f"Canh_{s_idx:02d}.png")
+            shutil.copy2(outs[0]["path"], local_kf)
+            ref_fn = f"vp_{safe_tag.lower()}_kf_s{s_idx:02d}.png"
+            shutil.copy2(local_kf, os.path.join(refs_dir, ref_fn))
+            scene_kf_ref[s_idx] = ref_fn
+            if first_kf_local is None or s_idx == 1:
+                first_kf_local = local_kf
+
+    # Step 2: Render Single-Take Lip-Sync Videos across 5 Muse Accounts
+    vid_prefix = f"VP-{safe_tag}-VID-"
+    conn = sqlite3.connect(db_path, timeout=30)
+    cur = conn.cursor()
+    acc_threads = {}
+    for aid in WORKER_ACCOUNTS:
+        row = cur.execute(
+            "SELECT thread_url FROM tasks WHERE account_id=? AND thread_url IS NOT NULL AND thread_url != '' ORDER BY id DESC LIMIT 1",
+            (aid,),
+        ).fetchone()
+        acc_threads[aid] = row[0] if row else None
+
+    now = time.time()
+    for sc in scenes:
+        s_idx = int(sc["idx"])
+        spk = char_by_key[sc["speaker"]]
+        pref_acc = spk["account_id"]
+        v_prompt = build_video_prompt(sc, char_by_key)
+        r_list = [{"file": scene_kf_ref[s_idx], "name": f"Opening Frame Scene {s_idx:02d}"}] if s_idx in scene_kf_ref else []
+        cur.execute(
+            """
+            INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, account_id, thread_url, attempts, created_at, updated_at)
+            VALUES (1, ?, ?, 'video', ?, '9:16', 1, ?, 'queued', 0, ?, ?, ?, 0, ?, ?)
+            """,
+            (
+                s_idx,
+                f"{vid_prefix}S{s_idx:02d}",
+                v_prompt,
+                json.dumps(r_list, ensure_ascii=False),
+                f"Quay Video Cảnh {s_idx:02d} ({sc['speaker']})...",
+                pref_acc,
+                acc_threads.get(pref_acc),
+                now,
+                now,
+            ),
+        )
+    conn.commit()
+    conn.close()
+
+    vid_rows = wait_for_muse_tasks(tool_dir, db_path, vid_prefix, rec_id, 1, 50, 32, "Bước 2/4 · Quay Video AI trên 5 nick Muse")
+
+    # Audio RMS Quality Gate (1 retry pass for any silent clip)
+    silent_scenes = []
+    for tid, tname, _, out_json in vid_rows:
+        outs = json.loads(out_json or "[]")
+        s_idx = int(tname.split("-S")[1])
+        if not outs or not os.path.exists(outs[0].get("path", "")):
+            silent_scenes.append((tid, s_idx))
+            continue
+        mx_rms, _, _, _ = find_speech_window(outs[0]["path"])
+        if mx_rms < 2400:
+            silent_scenes.append((tid, s_idx))
+
+    if silent_scenes:
+        report_progress(rec_id, 1, 83, f"Phát hiện {len(silent_scenes)} cảnh tiếng nhỏ, đang tự động quay bù...")
+        scene_by_idx = {int(s["idx"]): s for s in scenes}
+        conn = sqlite3.connect(db_path, timeout=30)
+        cur = conn.cursor()
+        now = time.time()
+        for tid, s_idx in silent_scenes:
+            cur.execute("DELETE FROM tasks WHERE id=?", (tid,))
+            sc = scene_by_idx[s_idx]
+            v_prompt = build_video_prompt(sc, char_by_key)
+            r_list = [{"file": scene_kf_ref[s_idx], "name": f"Opening Frame Scene {s_idx:02d}"}] if s_idx in scene_kf_ref else []
+            cur.execute(
+                """
+                INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, attempts, created_at, updated_at)
+                VALUES (1, ?, ?, 'video', ?, '9:16', 1, ?, 'queued', 0, ?, 0, ?, ?)
+                """,
+                (s_idx, f"{vid_prefix}S{s_idx:02d}", v_prompt, json.dumps(r_list, ensure_ascii=False), f"Quay bù Cảnh {s_idx:02d}...", now, now),
+            )
+        conn.commit()
+        conn.close()
+        vid_rows = wait_for_muse_tasks(tool_dir, db_path, vid_prefix, rec_id, 1, 83, 5, "Bước 2/4 · Quay bù kiểm duyệt giọng nói")
+
+    for _, tname, _, out_json in vid_rows:
+        outs = json.loads(out_json or "[]")
+        if outs and os.path.exists(outs[0].get("path", "")):
+            s_idx = int(tname.split("-S")[1])
+            shutil.copy2(outs[0]["path"], os.path.join(raw_dir, f"Canh_{s_idx:02d}_Raw.mp4"))
+
+    # Step 3: Post-production FFmpeg Trim, Optical Punch-In, Transitions, Subtitles & BGM
+    report_progress(rec_id, 2, 90, "Bước 3/4 · Đang dựng hậu kỳ FFmpeg, khớp phụ đề .srt & lồng nhạc nền...")
+    trimmed_clips = []
+    trimmed_durs = []
+    trimmed_meta = []
+
+    for sc in sorted(scenes, key=lambda x: int(x["idx"])):
+        s_idx = int(sc["idx"])
+        src_mp4 = os.path.join(raw_dir, f"Canh_{s_idx:02d}_Raw.mp4")
+        if not os.path.exists(src_mp4):
+            continue
+        _, t_s, t_c, t_e = find_speech_window(src_mp4)
+        dur = round(max(1.8, t_e - t_s), 3)
+        out_mp4 = os.path.join(merged_dir, f"Canh_{s_idx:02d}_Trim.mp4")
+
+        if sc.get("shot_type") == "punchin_60_to_85" and (t_c - t_s) >= 1.0 and (t_e - t_c) >= 1.0:
+            xf_in = 0.14
+            dur_1 = round((t_c - t_s) + xf_in * 0.5, 3)
+            start_2 = round(t_c - xf_in * 0.5, 3)
+            dur_2 = round(t_e - start_2, 3)
+            xf_off = round(max(0.4, dur_1 - xf_in), 3)
+            fc = (
+                f"[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,split=2[v1][v2];"
+                f"[v1]trim=start={t_s:.3f}:duration={dur_1:.3f},setpts=PTS-STARTPTS,format=yuv420p[va];"
+                f"[v2]trim=start={start_2:.3f}:duration={dur_2:.3f},setpts=PTS-STARTPTS,"
+                f"crop=532:946:94:52,scale=720:1280:flags=lanczos,unsharp=3:3:0.55:3:3:0.0,format=yuv420p[vb];"
+                f"[va][vb]xfade=transition=fade:duration={xf_in}:offset={xf_off}[vout];"
+                f"[0:a]atrim=start={t_s:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,aresample=24000,"
+                f"afade=t=in:st=0:d=0.05,afade=t=out:st={max(0.1, dur - 0.08):.3f}:d=0.08[aout]"
+            )
+        else:
+            fc = (
+                f"[0:v]trim=start={t_s:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,"
+                f"scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,"
+                f"unsharp=3:3:0.45:3:3:0.0,format=yuv420p[vout];"
+                f"[0:a]atrim=start={t_s:.3f}:duration={dur:.3f},asetpts=PTS-STARTPTS,aresample=24000,"
+                f"afade=t=in:st=0:d=0.05,afade=t=out:st={max(0.1, dur - 0.08):.3f}:d=0.08[aout]"
+            )
+
+        subprocess.run(
+            [
+                FFMPEG, "-y", "-i", src_mp4,
+                "-filter_complex", fc, "-map", "[vout]", "-map", "[aout]",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "24000", "-ac", "1",
+                out_mp4,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        trimmed_clips.append(out_mp4)
+        trimmed_durs.append(dur)
+        trimmed_meta.append(sc)
+
+    if not trimmed_clips:
+        raise RuntimeError("Không thu được video cảnh nào sau bước quay Muse.")
+
+    curr_mp4 = trimmed_clips[0]
+    curr_dur = trimmed_durs[0]
+    srt_rows = [(1, format_srt_ts(0.0), format_srt_ts(max(0.5, curr_dur - 0.12)), f"{trimmed_meta[0]['speaker']}: {trimmed_meta[0]['dialogue']}")]
+
+    for idx in range(1, len(trimmed_clips)):
+        nxt_mp4 = trimmed_clips[idx]
+        nxt_dur = trimmed_durs[idx]
+        xf_d = 0.20
+        offset = round(max(0.4, curr_dur - xf_d), 3)
+        step_mp4 = os.path.join(merged_dir, f"chain_{idx + 1:02d}.mp4")
+        fc_chain = (
+            f"[0:v][1:v]xfade=transition=fade:duration={xf_d}:offset={offset},format=yuv420p[vout];"
+            f"[0:a][1:a]acrossfade=d={xf_d}:c1=tri:c2=tri[aout]"
+        )
+        subprocess.run(
+            [
+                FFMPEG, "-y", "-i", curr_mp4, "-i", nxt_mp4,
+                "-filter_complex", fc_chain, "-map", "[vout]", "-map", "[aout]",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "24000", "-ac", "1",
+                step_mp4,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        sub_st = offset
+        sub_et = round(offset + nxt_dur - 0.12, 3)
+        srt_rows.append((idx + 1, format_srt_ts(sub_st), format_srt_ts(sub_et), f"{trimmed_meta[idx]['speaker']}: {trimmed_meta[idx]['dialogue']}"))
+        curr_mp4 = step_mp4
+        curr_dur = round(curr_dur + nxt_dur - xf_d, 3)
+
+    # Step 4: Save ONLY clean deliverables into 01-pages/<page-slug>/03-noi-dung/cho-duyet/<item-folder>/
+    report_progress(rec_id, 3, 96, "Bước 4/4 · Đóng gói 4 file sạch vào thư mục Page & bàn giao sang Phòng Kiểm duyệt...")
+    page_slug = resolve_page_slug(rec.get("page") or "VN Phim Gia Đình", rec.get("market") or "Việt Nam")
+    cho_duyet_dir, _ = ensure_page_folders(page_slug)
+
+    date_prefix = datetime.now().strftime("%Y-%m-%d")
+    topic_slug = slugify_vi((rec.get("title") or "tap-phim").split("|")[-1])[:42]
+    item_folder_name = f"{date_prefix}_{rec_id}_{topic_slug}"
+    item_out_dir = os.path.join(cho_duyet_dir, item_folder_name)
+    os.makedirs(item_out_dir, exist_ok=True)
+
+    final_video_path = os.path.join(item_out_dir, "video-chinh.mp4")
+    if os.path.exists(bgm_path):
+        res_bgm = subprocess.run(
+            [
+                FFMPEG, "-y", "-i", curr_mp4, "-stream_loop", "-1", "-i", bgm_path,
+                "-filter_complex",
+                "[0:a]asplit=2[voice][sc];"
+                "[1:a]volume=0.22,afade=t=in:st=0:d=1.2[bgm_raw];"
+                "[bgm_raw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=350[bgm_duck];"
+                "[voice][bgm_duck]amix=inputs=2:duration=first:dropout_transition=2:weights='1.0 0.82'[aout]",
+                "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                final_video_path,
+            ],
+            capture_output=True,
+        )
+        if res_bgm.returncode != 0:
+            shutil.copy2(curr_mp4, final_video_path)
+    else:
+        shutil.copy2(curr_mp4, final_video_path)
+
+    final_thumb_path = os.path.join(item_out_dir, "anh-bia.png")
+    if first_kf_local and os.path.exists(first_kf_local):
+        Image.open(first_kf_local).convert("RGB").save(final_thumb_path, "PNG")
+    else:
+        subprocess.run([FFMPEG, "-y", "-ss", "0.3", "-i", final_video_path, "-frames:v", "1", final_thumb_path], capture_output=True)
+
+    final_srt_path = os.path.join(item_out_dir, "phu-de.srt")
+    with open(final_srt_path, "w", encoding="utf-8") as f_srt:
+        for s_no, st_ts, et_ts, txt in srt_rows:
+            f_srt.write(f"{s_no}\n{st_ts} --> {et_ts}\n{txt}\n\n")
+
+    caption_text = (plan.get("caption") or rec.get("caption") or f"{rec.get('title')} — Bạn nghĩ sao về tình huống này?").strip()
+    final_caption_path = os.path.join(item_out_dir, "caption.txt")
+    with open(final_caption_path, "w", encoding="utf-8") as f_cap:
+        f_cap.write(caption_text + "\n")
+
+    script_summary = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in scenes)
+    media_base = f"{OFFICE_API}/media/pages/{page_slug}/cho-duyet/{item_folder_name}"
+
+    post_office_json(
+        "/api/film-complete",
+        {
+            "id": rec_id,
+            "pageSlug": page_slug,
+            "itemFolder": item_folder_name,
+            "draft": f"{media_base}/video-chinh.mp4",
+            "subs": f"{media_base}/phu-de.srt",
+            "thumb": f"{media_base}/anh-bia.png",
+            "muse": f"http://127.0.0.1:{MUSE_PORT}",
+            "script": script_summary,
+            "caption": caption_text,
+            "rights": f"Sản xuất tự động nguyên gốc 100% qua Xưởng Sản Xuất Phim Việt ({len(scenes)} cảnh · {curr_dur:.1f}s)",
+            "durationSec": round(curr_dur, 1),
+        },
+    )
+    print(f"[DONE] Completed {rec_id} -> {final_video_path}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Muse Studio Automated Film Production Worker")
+    parser.add_argument("--record-id", required=True, help="ID hồ sơ trên Văn phòng ảo")
+    parser.add_argument("--allow-fallback", action="store_true", help="Tự sinh kịch bản mẫu nếu chưa có filmPlan từ Antigravity")
+    args = parser.parse_args()
+
+    try:
+        run_pipeline(args.record_id, allow_fallback=args.allow_fallback)
+    except Exception as exc:
+        report_progress(args.record_id, 0, 0, f"❌ Lỗi sản xuất tự động: {exc}", status="error")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
