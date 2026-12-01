@@ -1268,6 +1268,22 @@ class VirtualOfficeApp:
     async def handle_memory_overview(self, request: web.Request) -> web.Response:
         return web.json_response(self.memory.get_overview())
 
+    async def handle_memory_export(self, request: web.Request) -> web.Response:
+        ov = self.memory.get_overview()
+        blocks = [f"# BẢN SAO LƯU BỘ NHỚ 3 TẦNG — HALICHI GROUP ({utc_now_iso()})\n"]
+        for tier_key in ("chung", "pages", "rieng"):
+            for item in ov["tiers"].get(tier_key, []):
+                doc = self.memory.get_doc(item["tier"], item["target"])
+                blocks.append(f"\n---\n<!-- {doc['relPath']} -->\n{doc['rawMarkdown']}")
+        content = "\n".join(blocks)
+        return web.Response(
+            text=content,
+            headers={
+                "Content-Type": "text/markdown; charset=utf-8",
+                "Content-Disposition": 'attachment; filename="HALICHI-Bo-Nho-3-Tang.md"',
+            },
+        )
+
     async def handle_memory_doc(self, request: web.Request) -> web.Response:
         tier = request.query.get("tier", "chung")
         target = request.query.get("target", "chi-dao-chu-du-an")
@@ -1504,6 +1520,7 @@ class VirtualOfficeApp:
 
         # Phase 1 v2.0 endpoints: 3-Tier Memory + agy.exe Subscription Engine + Shift Scheduler
         app.router.add_get("/api/memory/overview", self.handle_memory_overview)
+        app.router.add_get("/api/memory/export", self.handle_memory_export)
         app.router.add_get("/api/memory/doc", self.handle_memory_doc)
         app.router.add_post("/api/memory/write", self.handle_memory_write)
         app.router.add_post("/api/memory/compact", self.handle_memory_compact)
