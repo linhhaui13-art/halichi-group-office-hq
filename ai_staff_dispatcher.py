@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,15 +18,72 @@ from datetime import datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-OFFICE_API = "http://localhost:8787"
-FFMPEG = r"C:\ffmpeg\bin\ffmpeg.exe"
-FFPROBE = r"C:\ffmpeg\bin\ffprobe.exe"
-
 HQ_DIR = os.path.dirname(os.path.abspath(__file__))
 VAN_PHONG_DIR = os.path.dirname(HQ_DIR)
 PROJECT_ROOT = os.path.dirname(VAN_PHONG_DIR)
 NHAN_SU_DIR = os.path.join(VAN_PHONG_DIR, "nhan-su")
-PAGES_ROOT = os.path.join(PROJECT_ROOT, "01-pages")
+LOCAL_CONFIG_PATH = os.path.join(HQ_DIR, "config.local.json")
+
+
+def _load_local_cfg() -> dict:
+    try:
+        if os.path.isfile(LOCAL_CONFIG_PATH):
+            with open(LOCAL_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
+_LOCAL_CFG = _load_local_cfg()
+
+
+def _resolve_bin(name: str, env_key: str, cfg_key: str, fallbacks: list[str]) -> str:
+    env_val = (os.environ.get(env_key) or "").strip()
+    if env_val and os.path.isfile(env_val):
+        return env_val
+    cfg_val = (_LOCAL_CFG.get(cfg_key) or "").strip()
+    if cfg_val and os.path.isfile(cfg_val):
+        return cfg_val
+    found = shutil.which(name)
+    if found:
+        return found
+    for candidate in fallbacks:
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return name
+
+
+def _resolve_pages_root() -> str:
+    env_val = (os.environ.get("HALICHI_PAGES_ROOT") or "").strip()
+    if env_val:
+        return env_val
+    cfg_val = (_LOCAL_CFG.get("pagesRoot") or "").strip()
+    if cfg_val:
+        return cfg_val
+    parent_pages = os.path.join(PROJECT_ROOT, "01-pages")
+    if os.path.isdir(parent_pages):
+        return parent_pages
+    local_pages = os.path.join(HQ_DIR, "output", "01-pages")
+    os.makedirs(local_pages, exist_ok=True)
+    return local_pages
+
+
+OFFICE_API = "http://localhost:8787"
+FFMPEG = _resolve_bin(
+    "ffmpeg",
+    "HALICHI_FFMPEG",
+    "ffmpegExe",
+    [os.path.join(HQ_DIR, "tools", "ffmpeg", "bin", "ffmpeg.exe"), r"C:\ffmpeg\bin\ffmpeg.exe"],
+)
+FFPROBE = _resolve_bin(
+    "ffprobe",
+    "HALICHI_FFPROBE",
+    "ffprobeExe",
+    [os.path.join(HQ_DIR, "tools", "ffmpeg", "bin", "ffprobe.exe"), r"C:\ffmpeg\bin\ffprobe.exe"],
+)
+PAGES_ROOT = _resolve_pages_root()
 EXCLUDED_SLUGS = {"tin-nay-nghia-la-gi"}
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -1348,6 +1406,8 @@ def run_publisher(staff_key: str, state: dict) -> list[dict]:
                 )
             else:
                 tag = f"[{person_name} AI · Đã xếp lịch Giờ vàng]"
+                if has_recent_bot_comment(r, tag) and (r.get("scheduled") or "").strip():
+                    continue
                 api_post(
                     "/api/write",
                     {

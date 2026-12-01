@@ -24,22 +24,101 @@ sys.stderr.reconfigure(encoding="utf-8")
 OFFICE_API = "http://localhost:8787"
 MUSE_PORT = 28790
 MUSE_BASE_URL = f"http://127.0.0.1:{MUSE_PORT}"
-FFMPEG = r"C:\ffmpeg\bin\ffmpeg.exe"
-PROJECT_ROOT = r"D:\Dự án Facebook"
-PAGES_ROOT = os.path.join(PROJECT_ROOT, "01-pages")
+HQ_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_CONFIG_PATH = os.path.join(HQ_DIR, "config.local.json")
+
+
+def load_local_config() -> dict:
+    try:
+        if os.path.isfile(LOCAL_CONFIG_PATH):
+            with open(LOCAL_CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
+LOCAL_CFG = load_local_config()
+
+
+def resolve_binary(name: str, env_key: str, cfg_key: str, fallbacks: list[str]) -> str:
+    env_val = (os.environ.get(env_key) or "").strip()
+    if env_val and os.path.isfile(env_val):
+        return env_val
+    cfg_val = (LOCAL_CFG.get(cfg_key) or "").strip()
+    if cfg_val and os.path.isfile(cfg_val):
+        return cfg_val
+    found = shutil.which(name)
+    if found:
+        return found
+    for candidate in fallbacks:
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return name
+
+
+def resolve_pages_root() -> str:
+    env_val = (os.environ.get("HALICHI_PAGES_ROOT") or "").strip()
+    if env_val:
+        return env_val
+    cfg_val = (LOCAL_CFG.get("pagesRoot") or "").strip()
+    if cfg_val:
+        return cfg_val
+    parent_pages = os.path.abspath(os.path.join(HQ_DIR, "..", "..", "01-pages"))
+    if os.path.isdir(parent_pages):
+        return parent_pages
+    local_pages = os.path.join(HQ_DIR, "output", "01-pages")
+    os.makedirs(local_pages, exist_ok=True)
+    return local_pages
+
+
+FFMPEG = resolve_binary(
+    "ffmpeg",
+    "HALICHI_FFMPEG",
+    "ffmpegExe",
+    [
+        os.path.join(HQ_DIR, "tools", "ffmpeg", "bin", "ffmpeg.exe"),
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+    ],
+)
+PAGES_ROOT = resolve_pages_root()
+PROJECT_ROOT = os.path.dirname(PAGES_ROOT)
 TEMPLATE_PAGE_DIR = os.path.join(PAGES_ROOT, "_mau-page")
 EXCLUDED_PAGES = {"tin-nay-nghia-la-gi"}
 WORKER_ACCOUNTS = [1, 2, 3, 10, 11]
 
 
 def resolve_muse_tool_dir() -> str:
-    direct = r"D:\Tool khác\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet"
-    if os.path.isdir(direct):
-        return direct
-    matches = glob.glob(r"D:\*\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet")
-    if matches:
-        return matches[0]
-    raise RuntimeError("Không tìm thấy thư mục HaHanhNhi-XuongSanXuatFilmViet trên ổ D:\\")
+    candidates = [
+        (os.environ.get("HALICHI_MUSE_DIR") or "").strip(),
+        (LOCAL_CFG.get("museToolDir") or "").strip(),
+        r"D:\Tool khác\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet",
+        r"C:\Tool Hani\HaHanhNhi-XuongSanXuatFilmViet",
+        r"C:\HaHanhNhi-XuongSanXuatFilmViet",
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "HaHanhNhi-XuongSanXuatFilmViet"),
+        os.path.join(os.environ.get("USERPROFILE", ""), "Desktop", "HaHanhNhi-XuongSanXuatFilmViet"),
+        os.path.join(os.environ.get("USERPROFILE", ""), "Downloads", "HaHanhNhi-XuongSanXuatFilmViet"),
+        os.path.abspath(os.path.join(HQ_DIR, "..", "HaHanhNhi-XuongSanXuatFilmViet")),
+    ]
+    for c in candidates:
+        if c and os.path.isdir(c) and os.path.isfile(os.path.join(c, "HaHanhNhi-XuongSanXuatFilmViet.exe")):
+            return c
+    for drive in ("C", "D", "E", "F"):
+        if not os.path.isdir(f"{drive}:\\"):
+            continue
+        for pat in (
+            f"{drive}:\\HaHanhNhi-XuongSanXuatFilmViet",
+            f"{drive}:\\*\\HaHanhNhi-XuongSanXuatFilmViet",
+            f"{drive}:\\*\\*\\HaHanhNhi-XuongSanXuatFilmViet",
+        ):
+            for m in glob.glob(pat):
+                if os.path.isfile(os.path.join(m, "HaHanhNhi-XuongSanXuatFilmViet.exe")):
+                    return m
+    raise RuntimeError(
+        "Không tìm thấy thư mục HaHanhNhi-XuongSanXuatFilmViet trên máy. "
+        "Hãy copy tool vào ổ C:\\ hoặc D:\\ rồi chạy Cai-Dat-Moi-Truong.bat (hoặc điền museToolDir vào config.local.json)."
+    )
 
 
 def slugify_vi(text: str) -> str:

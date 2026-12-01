@@ -1,0 +1,7 @@
+@echo off
+pushd "%~dp0"
+chcp 65001 >nul
+title HALICHI GROUP - Cai Dat Moi Truong Team
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\setup_env.ps1"
+popd
+pause

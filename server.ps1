@@ -1,4 +1,4 @@
-﻿param(
+param(
     [int]$Port = 8787
 )
 
@@ -9,11 +9,61 @@ $RootDir         = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PublicDir       = Join-Path $RootDir "public"
 $DataDir         = Join-Path $RootDir "data"
 $DataFile        = Join-Path $DataDir "db.json"
+$LocalConfigFile = Join-Path $RootDir "config.local.json"
 $WorkerScript    = Join-Path $RootDir "muse_film_worker.py"
 $StaffDispatcher = Join-Path $RootDir "ai_staff_dispatcher.py"
 $NhanSuDir       = Join-Path (Split-Path -Parent $RootDir) "nhan-su"
 $ProjectRoot     = Split-Path -Parent (Split-Path -Parent $RootDir)
-$PagesRoot       = Join-Path $ProjectRoot "01-pages"
+
+function Get-LocalConfig {
+    if (Test-Path $LocalConfigFile) {
+        try {
+            return ([System.IO.File]::ReadAllText($LocalConfigFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+        } catch {}
+    }
+    return $null
+}
+
+function Resolve-PagesRoot {
+    if ($env:HALICHI_PAGES_ROOT -and $env:HALICHI_PAGES_ROOT.Trim()) { return $env:HALICHI_PAGES_ROOT.Trim() }
+    $cfg = Get-LocalConfig
+    if ($cfg -and $cfg.pagesRoot -and ("" + $cfg.pagesRoot).Trim()) { return ("" + $cfg.pagesRoot).Trim() }
+    $parentPages = Join-Path $ProjectRoot "01-pages"
+    if (Test-Path $parentPages) { return $parentPages }
+    $localPages = Join-Path (Join-Path $RootDir "output") "01-pages"
+    if (-not (Test-Path $localPages)) { New-Item -ItemType Directory -Force -Path $localPages | Out-Null }
+    return $localPages
+}
+
+function Resolve-PythonExe {
+    $cfg = Get-LocalConfig
+    if ($cfg -and $cfg.pythonExe -and (Test-Path ([string]$cfg.pythonExe))) { return [string]$cfg.pythonExe }
+    $cmds = Get-Command python -All -ErrorAction SilentlyContinue | Where-Object {
+        $_.Source -and ($_.Source -notlike "*\WindowsApps\python.exe") -and (Test-Path $_.Source)
+    }
+    if ($cmds) { return @($cmds)[0].Source }
+    $candidates = @(
+        (Join-Path $RootDir "tools\python\python.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python310\python.exe"),
+        "C:\Python312\python.exe",
+        "C:\Python311\python.exe"
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyLauncher) {
+        try {
+            $p = (& py -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1).Trim()
+            if ($p -and (Test-Path $p)) { return $p }
+        } catch {}
+    }
+    throw "Khong tim thay Python 3.11+ tren may. Hay chay Cai-Dat-Moi-Truong.bat truoc."
+}
+
+$PagesRoot       = Resolve-PagesRoot
 $TemplatePageDir = Join-Path $PagesRoot "_mau-page"
 $ExcludedSlugs   = @("tin-nay-nghia-la-gi")
 
@@ -102,11 +152,12 @@ function Get-PageInventory([string]$slug) {
 
 function Start-MuseFilmWorker([string]$recId, [bool]$allowFallback = $false) {
     if (-not (Test-Path $WorkerScript)) { return }
+    $pyExe = Resolve-PythonExe
     $logOut = Join-Path $DataDir ("worker_" + $recId + ".log")
     $logErr = Join-Path $DataDir ("worker_" + $recId + ".err.log")
     $argList = @("`"$WorkerScript`"", "--record-id", "`"$recId`"")
     if ($allowFallback) { $argList += "--allow-fallback" }
-    Start-Process -FilePath "python" -ArgumentList $argList -WorkingDirectory $RootDir -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr | Out-Null
+    Start-Process -FilePath $pyExe -ArgumentList $argList -WorkingDirectory $RootDir -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr | Out-Null
 }
 
 function Get-MimeType([string]$ext) {
@@ -441,7 +492,7 @@ try {
                     }
 
                     $psi = New-Object System.Diagnostics.ProcessStartInfo
-                    $psi.FileName = "python"
+                    $psi.FileName = (Resolve-PythonExe)
                     $psi.Arguments = ($pyArgs | ForEach-Object { '"' + (([string]$_) -replace '"', '\"') + '"' }) -join " "
                     $psi.WorkingDirectory = $RootDir
                     $psi.UseShellExecute = $false
