@@ -10,6 +10,8 @@ $PublicDir       = Join-Path $RootDir "public"
 $DataDir         = Join-Path $RootDir "data"
 $DataFile        = Join-Path $DataDir "db.json"
 $WorkerScript    = Join-Path $RootDir "muse_film_worker.py"
+$StaffDispatcher = Join-Path $RootDir "ai_staff_dispatcher.py"
+$NhanSuDir       = Join-Path (Split-Path -Parent $RootDir) "nhan-su"
 $ProjectRoot     = Split-Path -Parent (Split-Path -Parent $RootDir)
 $PagesRoot       = Join-Path $ProjectRoot "01-pages"
 $TemplatePageDir = Join-Path $PagesRoot "_mau-page"
@@ -381,6 +383,85 @@ try {
                         roomChats     = if ($db.roomChats) { $db.roomChats } else { @{} }
                         notifications = if ($db.notifications) { @($db.notifications) } else { @() }
                     }
+                    continue
+                }
+
+                # Serve 9 AI Staff Profiles directly from 03-van-phong-ao/nhan-su/*.md
+                if ($path -eq "/api/ai-staff/profiles" -and $req.HttpMethod -eq "GET") {
+                    $rosterMap = @(
+                        @{ key = "linh";     name = "Linh";      file = "linh-ceo-va-key-viet.md";      summary = "CEO Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt"; skills = @("phan-tich-kenh-xu-huong-tai-tao-kich-ban") }
+                        @{ key = "van";      name = "Vân";       file = "van-nghien-cuu-key-ngoai.md";   summary = "Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)"; skills = @("phan-tich-kenh-xu-huong-tai-tao-kich-ban") }
+                        @{ key = "hanh";     name = "Hành";      file = "hanh-dao-dien-video-chinh.md";  summary = "Tổng Đạo diễn Phim Hào môn, Thương trường & Tập chuẩn 10–20 cảnh"; skills = @("bien-kich-cau-chuyen-va-hoi-thoai-phim","xay-dung-kich-ban-phim-ngan-trieu-view","kiem-duyet-keyframe-va-bo-cuc-dao-dien","kiem-duyet-video-am-thanh-va-hau-ky-phim") }
+                        @{ key = "tuan";     name = "Tuân";      file = "tuan-san-xuat-phim-viet.md";    summary = "Đạo diễn Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe"; skills = @("bien-kich-cau-chuyen-va-hoi-thoai-phim","xay-dung-kich-ban-phim-ngan-trieu-view","kiem-duyet-keyframe-va-bo-cuc-dao-dien","kiem-duyet-video-am-thanh-va-hau-ky-phim") }
+                        @{ key = "vu";       name = "Vũ";        file = "vu-san-xuat-phim-ngoai.md";     summary = "Đạo diễn US Family Drama Shorts (Thoại & Phụ đề tiếng Anh Mỹ)"; skills = @("bien-kich-cau-chuyen-va-hoi-thoai-phim","xay-dung-kich-ban-phim-ngan-trieu-view","kiem-duyet-keyframe-va-bo-cuc-dao-dien","kiem-duyet-video-am-thanh-va-hau-ky-phim") }
+                        @{ key = "linhcute"; name = "Linh Cute"; file = "linh-cute-kiem-duyet-bkt.md";   summary = "Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn Page BKT)"; skills = @("kiem-duyet-keyframe-va-bo-cuc-dao-dien","kiem-duyet-video-am-thanh-va-hau-ky-phim") }
+                        @{ key = "thuy";     name = "Thủy";      file = "thuy-van-hanh-page-viet.md";    summary = "Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN"; skills = @("dieu-hanh-nhan-su-van-phong-ao") }
+                        @{ key = "lan";      name = "Lan";       file = "lan-van-hanh-page-ngoai.md";    summary = "Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ"; skills = @("dieu-hanh-nhan-su-van-phong-ao") }
+                        @{ key = "thao";     name = "Thảo";      file = "thao-du-lieu-bao-cao.md";       summary = "Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series"; skills = @("phan-tich-kenh-xu-huong-tai-tao-kich-ban") }
+                    )
+                    $profDict = @{}
+                    foreach ($item in $rosterMap) {
+                        $fp = Join-Path $NhanSuDir $item.file
+                        $md = if (Test-Path $fp) { [System.IO.File]::ReadAllText($fp, [System.Text.Encoding]::UTF8) } else { "" }
+                        $profDict[$item.key] = @{
+                            username       = $item.key
+                            name           = $item.name
+                            summary        = $item.summary
+                            skills         = $item.skills
+                            profileRelPath = "03-van-phong-ao/nhan-su/" + $item.file
+                            markdown       = $md
+                        }
+                    }
+                    Send-Json $res @{ ok = $true; profiles = $profDict }
+                    continue
+                }
+
+                # Execute AI Staff Dispatcher (single person, single room, full shift, or auto-EOD)
+                if ($path -eq "/api/ai-staff/run" -and $req.HttpMethod -eq "POST") {
+                    if (-not (Test-Path $StaffDispatcher)) {
+                        Send-Text $res "Chưa tìm thấy ai_staff_dispatcher.py" 500
+                        continue
+                    }
+                    $runType  = if ($bodyObj.mode) { [string]$bodyObj.mode } else { "person" }
+                    $pyArgs   = @($StaffDispatcher, "--direct-db")
+                    if ($runType -eq "eod") {
+                        $who = if ($bodyObj.person) { [string]$bodyObj.person } else { "all" }
+                        $pyArgs += @("eod", "--person", $who)
+                    } else {
+                        $pyArgs += "run"
+                        if ($runType -eq "person" -and $bodyObj.person) {
+                            $pyArgs += @("--person", ([string]$bodyObj.person))
+                        } elseif ($runType -eq "room" -and $null -ne $bodyObj.room) {
+                            $pyArgs += @("--room", ([string]([int]$bodyObj.room)))
+                        } else {
+                            $pyArgs += "--all"
+                        }
+                        if ($bodyObj.autoCeo) { $pyArgs += "--auto-ceo" }
+                        if ($bodyObj.noMuse)  { $pyArgs += "--no-muse" }
+                    }
+
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = "python"
+                    $psi.Arguments = ($pyArgs | ForEach-Object { '"' + (([string]$_) -replace '"', '\"') + '"' }) -join " "
+                    $psi.WorkingDirectory = $RootDir
+                    $psi.UseShellExecute = $false
+                    $psi.CreateNoWindow = $true
+                    $psi.RedirectStandardOutput = $true
+                    $psi.RedirectStandardError = $true
+                    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+                    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+
+                    $proc = [System.Diagnostics.Process]::Start($psi)
+                    $stdOut = $proc.StandardOutput.ReadToEnd()
+                    $stdErr = $proc.StandardError.ReadToEnd()
+                    $proc.WaitForExit()
+
+                    if ($proc.ExitCode -ne 0) {
+                        Send-Text $res ("Lỗi chạy AI Nhân sự: " + ($stdErr + " " + $stdOut).Trim()) 500
+                        continue
+                    }
+                    $parsedOut = $stdOut | ConvertFrom-Json
+                    Send-Json $res $parsedOut
                     continue
                 }
 

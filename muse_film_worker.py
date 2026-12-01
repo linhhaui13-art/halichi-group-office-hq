@@ -304,11 +304,32 @@ def format_srt_ts(seconds: float) -> str:
     return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d},{ms:03d}"
 
 
+def set_producer_seat_mode(producer_name: str, mode: str = "working"):
+    seat_map = {
+        "hành": "s-sx-hanh",
+        "hanh": "s-sx-hanh",
+        "tuân": "s-sx-tuan",
+        "tuan": "s-sx-tuan",
+        "vũ": "s-sx-vu",
+        "vu": "s-sx-vu",
+    }
+    pid = seat_map.get((producer_name or "").strip().lower())
+    if not pid:
+        return
+    try:
+        post_office_json("/api/staff", {"action": "mode", "room": 2, "personId": pid, "mode": mode})
+    except Exception:
+        pass
+
+
 def build_fallback_plan_from_record(rec: dict) -> dict:
     dur_code = rec.get("filmDuration") or "short_6"
     target_cnt = 20 if dur_code == "full_20" else (10 if dur_code == "medium_10" else 6)
     market = rec.get("market") or "Việt Nam"
-    title = (rec.get("title") or "Chuyện gia đình").strip()
+    producer = (rec.get("producer") or "Hành").strip()
+    page_name = (rec.get("page") or "").strip().lower()
+    is_us = market.strip().lower() in ("nước ngoài", "nuoc ngoai", "us", "global") or page_name.startswith("us-")
+    title = (rec.get("title") or ("Family Loyalty Test" if is_us else "Chuyện gia đình")).strip()
     clean_topic = title.split("|")[-1].strip() if "|" in title else title
 
     raw_script = (rec.get("script") or "").strip()
@@ -316,47 +337,139 @@ def build_fallback_plan_from_record(rec: dict) -> dict:
     if raw_script:
         for ln in raw_script.splitlines():
             ln = ln.strip()
-            m = re.match(r"^(?:Cảnh\s*\d+[\.\:\-]?\s*)?([^:]{2,25}):\s*(.+)$", ln, flags=re.IGNORECASE)
+            m = re.match(r"^(?:(?:Cảnh|Scene)\s*\d+[\.\:\-]?\s*)?([^:]{2,28}):\s*(.+)$", ln, flags=re.IGNORECASE)
             if m:
                 parsed_lines.append((m.group(1).strip(), m.group(2).strip().strip('"')))
 
-    default_chars = [
-        {
-            "key": "Bà Tuyền",
-            "account_id": 1,
-            "visual_en": "56-year-old wealthy Vietnamese matriarch in a burgundy tailored silk áo dài and pearl necklace, sharp aristocratic facial structure, high chignon hair",
-            "voice_en": "locked consistent authoritative mature Vietnamese female contralto voice, 180Hz, crisp stern diction, native Northern Vietnamese Hanoi accent (Giọng nữ trưởng bối sắc lạnh, chuẩn giọng Bắc Hà Nội 100%)",
-        },
-        {
-            "key": "Minh Khang",
-            "account_id": 2,
-            "visual_en": "33-year-old upright handsome Vietnamese man in a charcoal-navy tailored blazer over crisp white collared shirt, calm dignified expression",
-            "voice_en": "locked consistent resolute young Vietnamese male tenor voice, 136Hz, clear confident dramatic timbre, native Northern Vietnamese Hanoi accent (Giọng nam trẻ đĩnh đạc, chuẩn giọng Bắc Hà Nội 100%)",
-        },
-        {
-            "key": "Ông Hòa",
-            "account_id": 10,
-            "visual_en": "62-year-old dignified Vietnamese father with silver-streaked hair in a neat plain grey short-sleeve cotton button-down shirt, calm wise eyes",
-            "voice_en": "locked consistent deep dignified elderly Vietnamese male baritone voice, 110Hz, calm paternal authority, native Northern Vietnamese Hanoi accent (Giọng người cha trầm ấm uy nghiêm, chuẩn giọng Bắc Hà Nội 100%)",
-        },
-    ]
-
-    if not parsed_lines:
-        base_beats = [
-            ("Bà Tuyền", f"Mang thứ quà quê sơ sài này tới buổi tiệc chủ đề {clean_topic}, ông bà định làm mất mặt gia đình tôi trước khách quý sao?"),
-            ("Ông Hòa", "Món quà quê tuy mộc mạc nhưng là công sức cả mùa vụ tôi tự tay chuẩn bị, xin bà đừng vội nhìn bề ngoài mà buông lời cay nghiệt!"),
-            ("Minh Khang", "Mẹ vợ nói quá lời rồi, chính đôi tay cha con đã thức trắng giữ từng tấc nguyên liệu quý cho dự án lớn hôm nay đấy!"),
-            ("Bà Tuyền", "Cậu đừng đem chuyện dự án ra dọa tôi, bản hợp đồng lớn này nhà họ Đặng tự dưng cũng thừa sức ký kết không cần ai giúp!"),
-            ("Ông Hòa", "Nếu nhà bà đã tự tin không cần nguồn nguyên liệu gốc của xưởng tôi, vậy tôi xin thu hồi toàn bộ lô hàng đặc tuyển ngay lúc này!"),
-            ("Minh Khang", "Khi người nắm giữ chìa khóa thật sự quay lưng bước đi vì bị coi thường, theo bạn cái giá cho sự ngạo mạn này sẽ đắt đến mức nào?"),
-            ("Bà Tuyền", "Khoan đã Minh Khang, tại sao bên đối tác thẩm định vừa gọi báo tạm dừng ký kết chỉ vì thiếu chữ ký xác nhận của Ông Hòa?"),
-            ("Ông Hòa", "Chữ ký đó thuộc về người sáng lập xưởng chế tác gốc mà bà vừa đuổi ra cửa, giờ có hối hận e rằng cũng đã muộn rồi!"),
-            ("Minh Khang", "Ba năm qua tôi nhẫn nhịn vì giữ hòa khí gia đình, nhưng ai chạm tới lòng tự trọng của cha mẹ tôi thì tôi tuyệt đối không nhượng bộ!"),
-            ("Ông Hòa", "Đi về thôi con trai, sống ngay thẳng trọng tình nghĩa thì ở đâu mình cũng ngẩng cao đầu, người xem nói thử xem tôi làm vậy đúng không?"),
+    if is_us:
+        default_chars = [
+            {
+                "key": "Victoria",
+                "account_id": 1,
+                "visual_en": "54-year-old wealthy American socialite matriarch in a burgundy tailored tweed blazer and pearl necklace, sharp aristocratic cheekbones, sleek blonde chignon",
+                "voice_en": "locked consistent authoritative mature American English female alto voice, 178Hz, crisp sharp General American accent",
+            },
+            {
+                "key": "Liam",
+                "account_id": 2,
+                "visual_en": "32-year-old composed handsome American man in a charcoal tailored suit jacket over a crisp white shirt, steady piercing blue eyes",
+                "voice_en": "locked consistent resolute young American English male baritone-tenor voice, 132Hz, clear confident General American accent",
+            },
+            {
+                "key": "Arthur",
+                "account_id": 10,
+                "visual_en": "62-year-old dignified American master craftsman father with silver-streaked hair in a neat greychambray button-down shirt, calm wise eyes",
+                "voice_en": "locked consistent warm dignified older American English male baritone voice, 108Hz, calm grounded General American accent",
+            },
         ]
-        while len(base_beats) < target_cnt:
-            base_beats.extend(base_beats[: max(1, target_cnt - len(base_beats))])
-        parsed_lines = base_beats[:target_cnt]
+        location_en = (
+            "Bright high-key luxury contemporary American estate dining room with warm cream paneled walls, "
+            "crystal sconces, polished marble table edge in lower foreground, f/2.0 commercial ReelShort drama lighting"
+        )
+        hook_prop = "Immediately at 0.1s at the foreground marble table edge, the speaker pushes a handcrafted wooden keepsake box sharply across the table while confronting the listener."
+        default_caption = f"{clean_topic} — Never judge someone's worth by the clothes they wear. Did Arthur make the right call walking out?"
+        if not parsed_lines:
+            base_beats = [
+                ("Victoria", f"Bringing this cheap handmade box to our family dinner about {clean_topic}, are you trying to embarrass us in front of everyone?"),
+                ("Arthur", "I spent three sleepless weeks carving every detail by hand, so please do not insult honest work just because it looks simple!"),
+                ("Liam", "Watch your tone Victoria, my father personally supplied the rare timber keeping your flagship contract alive right now!"),
+                ("Victoria", "Stop bluffing Liam, Sterling Corp can sign this ten-million-dollar deal before noon without a single piece from his tiny workshop!"),
+                ("Arthur", "If our craftsmanship means nothing under this roof, I am revoking your license to use my patented joinery effective immediately!"),
+                ("Liam", "Wait until your board realizes who actually holds the master patent—what happens when pride costs you everything?"),
+                ("Victoria", "Hold on Liam, why did the lead investor just freeze the wire transfer demanding Arthur Carter's personal signature?"),
+                ("Arthur", "That signature belongs to the founder you just humiliated at your own table, and my answer is final!"),
+                ("Liam", "For three years I stayed quiet for family peace, but nobody disrespects my father and keeps my loyalty!"),
+                ("Arthur", "Let us head home son, dignity is worth more than any seat at a table that only respects money!"),
+            ]
+            while len(base_beats) < target_cnt:
+                base_beats.extend(base_beats[: max(1, target_cnt - len(base_beats))])
+            parsed_lines = base_beats[:target_cnt]
+    elif producer.lower() in ("tuân", "tuan") or ("gia-dinh" in page_name or "gia đình" in page_name):
+        default_chars = [
+            {
+                "key": "Bà Khuê",
+                "account_id": 1,
+                "visual_en": "55-year-old stern Vietnamese mother-in-law in an emerald silk blouse with jade bracelet, neat updo hair, critical sharp gaze",
+                "voice_en": "locked consistent stern mature Vietnamese female alto voice, 182Hz, sharp clear diction, native Northern Vietnamese Hanoi accent (chuẩn giọng Bắc Hà Nội 100%)",
+            },
+            {
+                "key": "Ngọc Mai",
+                "account_id": 2,
+                "visual_en": "28-year-old resilient Vietnamese daughter-in-law in a modest cream linen collared blouse, hair tied neatly, sincere expressive eyes",
+                "voice_en": "locked consistent clear warm young Vietnamese female soprano voice, 210Hz, emotional earnest diction, native Northern Vietnamese Hanoi accent (chuẩn giọng Bắc Hà Nội 100%)",
+            },
+            {
+                "key": "Ông Bình",
+                "account_id": 10,
+                "visual_en": "60-year-old upright Vietnamese master artisan father in a neat olive cotton button-up shirt, silver-templed hair, calm compassionate eyes",
+                "voice_en": "locked consistent deep calm elderly Vietnamese male baritone voice, 112Hz, warm authoritative diction, native Northern Vietnamese Hanoi accent (chuẩn giọng Bắc Hà Nội 100%)",
+            },
+        ]
+        location_en = (
+            "Bright high-key modern Vietnamese family living and dining room with warm cream walls, natural wood cabinets, "
+            "polished wooden dining table edge in lower foreground, f/2.0 commercial short-drama softbox daylight"
+        )
+        hook_prop = "Immediately at 0.1s at the foreground wooden table edge, the speaker slides a traditional wrapped family gift box aside with a dismissive hand gesture while confronting the listener."
+        default_caption = f"{clean_topic} — Trong một gia đình, sự tôn trọng đôi khi còn quý giá hơn vạn lời nói ngọt ngào. Theo bạn cách hành xử của Ông Bình và Ngọc Mai có đáng suy ngẫm không?"
+        if not parsed_lines:
+            base_beats = [
+                ("Bà Khuê", f"Cả nhà đang bàn chuyện {clean_topic}, con mang cái hộp đồ thủ công cũ kỹ này đặt lên bàn làm gì cho chật chỗ?"),
+                ("Ngọc Mai", "Thưa mẹ, đây là kỷ vật bố con cặm cụi phục chế suốt cả tháng trời để mừng ngày vui của gia đình mình đấy ạ!"),
+                ("Ông Bình", "Món đồ tuy giản dị nhưng giữ nguyên kỹ thuật ghép mộng cổ truyền, tôi mang sang vì trân quý tình thông gia hai bên!"),
+                ("Bà Khuê", "Thời buổi này người ta nhìn vào giá trị tiền mặt chứ mấy món đồ gỗ quê mùa ấy bán nổi vài đồng mà khoe mãi!"),
+                ("Ngọc Mai", "Mẹ đừng nói vậy làm bố con buồn, chính vị khách quý mẹ đang mong gặp chiều nay lại đang tìm mua đúng mẫu chế tác này!"),
+                ("Ông Bình", "Nếu bà đã chê món quà tấm lòng của gia đình tôi thấp kém, tôi xin phép cất lại mang về chứ không dám làm phiền nữa!"),
+                ("Bà Khuê", "Khoan đã Ông Bình, sao đoàn thẩm định bảo tồn vừa gọi hỏi bức chạm gỗ độc bản có dấu triện của nghệ nhân Bình ở đâu?"),
+                ("Ông Bình", "Dấu triện đó nằm ngay dưới đáy chiếc hộp bà vừa gạt ra mép bàn, nhưng chữ duyên hôm nay có lẽ không còn trọn vẹn!"),
+                ("Ngọc Mai", "Con luôn hết lòng hiếu thảo với nhà chồng, nhưng con cũng mong bố đẻ của mình nhận được sự tôn trọng tối thiểu ạ!"),
+                ("Ông Bình", "Mình về thôi con gái, giữ được cốt cách ngay thẳng thì đi đâu lòng mình cũng thanh thản nhẹ nhàng!"),
+            ]
+            while len(base_beats) < target_cnt:
+                base_beats.extend(base_beats[: max(1, target_cnt - len(base_beats))])
+            parsed_lines = base_beats[:target_cnt]
+    else:
+        default_chars = [
+            {
+                "key": "Bà Tuyền",
+                "account_id": 1,
+                "visual_en": "56-year-old wealthy Vietnamese matriarch in a burgundy tailored silk áo dài and pearl necklace, sharp aristocratic facial structure, high chignon hair",
+                "voice_en": "locked consistent authoritative mature Vietnamese female contralto voice, 180Hz, crisp stern diction, native Northern Vietnamese Hanoi accent (Giọng nữ trưởng bối sắc lạnh, chuẩn giọng Bắc Hà Nội 100%)",
+            },
+            {
+                "key": "Minh Khang",
+                "account_id": 2,
+                "visual_en": "33-year-old upright handsome Vietnamese man in a charcoal-navy tailored blazer over crisp white collared shirt, calm dignified expression",
+                "voice_en": "locked consistent resolute young Vietnamese male tenor voice, 136Hz, clear confident dramatic timbre, native Northern Vietnamese Hanoi accent (Giọng nam trẻ đĩnh đạc, chuẩn giọng Bắc Hà Nội 100%)",
+            },
+            {
+                "key": "Ông Hòa",
+                "account_id": 10,
+                "visual_en": "62-year-old dignified Vietnamese father with silver-streaked hair in a neat plain grey short-sleeve cotton button-down shirt, calm wise eyes",
+                "voice_en": "locked consistent deep dignified elderly Vietnamese male baritone voice, 110Hz, calm paternal authority, native Northern Vietnamese Hanoi accent (Giọng người cha trầm ấm uy nghiêm, chuẩn giọng Bắc Hà Nội 100%)",
+            },
+        ]
+        location_en = (
+            "Bright high-key luxury contemporary Vietnamese banquet living room with warm cream wainscoting walls, "
+            "soft crystal wall sconces, polished marble table edge in lower foreground, f/2.0 commercial ReelShort drama softbox lighting"
+        )
+        hook_prop = "Immediately at 0.1s at the foreground table edge, the speaker sweeps a hand firmly past a rustic woven gift basket on the table edge while confronting the listener."
+        default_caption = f"{clean_topic} — Đừng bao giờ đánh giá thấp giá trị của người thân chỉ qua vẻ bề ngoài. Theo bạn cách xử lý ở cuối phim đã đủ thấm thía chưa?"
+        if not parsed_lines:
+            base_beats = [
+                ("Bà Tuyền", f"Mang thứ quà quê sơ sài này tới buổi tiệc chủ đề {clean_topic}, ông bà định làm mất mặt gia đình tôi trước khách quý sao?"),
+                ("Ông Hòa", "Món quà quê tuy mộc mạc nhưng là công sức cả mùa vụ tôi tự tay chuẩn bị, xin bà đừng vội nhìn bề ngoài mà buông lời cay nghiệt!"),
+                ("Minh Khang", "Mẹ vợ nói quá lời rồi, chính đôi tay cha con đã thức trắng giữ từng tấc nguyên liệu quý cho dự án lớn hôm nay đấy!"),
+                ("Bà Tuyền", "Cậu đừng đem chuyện dự án ra dọa tôi, bản hợp đồng lớn này nhà họ Đặng tự dưng cũng thừa sức ký kết không cần ai giúp!"),
+                ("Ông Hòa", "Nếu nhà bà đã tự tin không cần nguồn nguyên liệu gốc của xưởng tôi, vậy tôi xin thu hồi toàn bộ lô hàng đặc tuyển ngay lúc này!"),
+                ("Minh Khang", "Khi người nắm giữ chìa khóa thật sự quay lưng bước đi vì bị coi thường, theo bạn cái giá cho sự ngạo mạn này sẽ đắt đến mức nào?"),
+                ("Bà Tuyền", "Khoan đã Minh Khang, tại sao bên đối tác thẩm định vừa gọi báo tạm dừng ký kết chỉ vì thiếu chữ ký xác nhận của Ông Hòa?"),
+                ("Ông Hòa", "Chữ ký đó thuộc về người sáng lập xưởng chế tác gốc mà bà vừa đuổi ra cửa, giờ có hối hận e rằng cũng đã muộn rồi!"),
+                ("Minh Khang", "Ba năm qua tôi nhẫn nhịn vì giữ hòa khí gia đình, nhưng ai chạm tới lòng tự trọng của cha mẹ tôi thì tôi tuyệt đối không nhượng bộ!"),
+                ("Ông Hòa", "Đi về thôi con trai, sống ngay thẳng trọng tình nghĩa thì ở đâu mình cũng ngẩng cao đầu, người xem nói thử xem tôi làm vậy đúng không?"),
+            ]
+            while len(base_beats) < target_cnt:
+                base_beats.extend(base_beats[: max(1, target_cnt - len(base_beats))])
+            parsed_lines = base_beats[:target_cnt]
 
     char_map = {c["key"]: c for c in default_chars}
     acc_cycle = [1, 2, 3, 10, 11]
@@ -365,8 +478,16 @@ def build_fallback_plan_from_record(rec: dict) -> dict:
             char_map[spk] = {
                 "key": spk,
                 "account_id": acc_cycle[idx % len(acc_cycle)],
-                "visual_en": f"35-year-old expressive Vietnamese drama character ({spk}) in smart contemporary attire, realistic facial features",
-                "voice_en": "locked consistent clear expressive Vietnamese drama voice, native Northern Vietnamese Hanoi accent (phát âm chuẩn tiếng Việt miền Bắc 100%)",
+                "visual_en": (
+                    f"35-year-old expressive American drama character ({spk}) in smart contemporary attire, realistic facial features"
+                    if is_us
+                    else f"35-year-old expressive Vietnamese drama character ({spk}) in smart contemporary attire, realistic facial features"
+                ),
+                "voice_en": (
+                    "locked consistent clear expressive General American English drama voice"
+                    if is_us
+                    else "locked consistent clear expressive Vietnamese drama voice, native Northern Vietnamese Hanoi accent (phát âm chuẩn tiếng Việt miền Bắc 100%)"
+                ),
             }
 
     char_keys = list(char_map.keys())
@@ -374,8 +495,8 @@ def build_fallback_plan_from_record(rec: dict) -> dict:
     for i, (spk, line) in enumerate(parsed_lines, start=1):
         listener = next((k for k in char_keys if k != spk), spk)
         shot = "punchin_60_to_85" if (i in (1, max(2, len(parsed_lines) // 2))) else ("closeup_85mm" if i % 3 == 0 else "waist_60mm")
-        hook_Clause = (
-            "Immediately at 0.1s at the foreground table edge, the speaker sweeps a hand firmly past a rustic woven gift basket on the table edge while confronting the listener."
+        hook_clause = (
+            hook_prop
             if i == 1
             else f"{spk} on the left turns 3/4 toward {listener} on the right at chest-level eye line and gestures naturally while speaking."
         )
@@ -386,17 +507,17 @@ def build_fallback_plan_from_record(rec: dict) -> dict:
                 "listener": listener,
                 "dialogue": line,
                 "shot_type": shot,
-                "motion_en": f"{hook_Clause} {listener} keeps their lips 100% sealed shut.",
+                "motion_en": f"{hook_clause} {listener} keeps their lips 100% sealed shut.",
             }
         )
 
     return {
         "title": clean_topic,
         "market": market,
-        "location_en": "Bright high-key luxury contemporary Vietnamese banquet living room with warm cream wainscoting walls, soft crystal wall sconces, polished marble table edge in lower foreground, f/2.0 commercial ReelShort drama softbox lighting",
+        "location_en": location_en,
         "characters": list(char_map.values()),
         "scenes": scenes,
-        "caption": f"{clean_topic} — Đừng bao giờ đánh giá thấp giá trị của người thân chỉ qua vẻ bề ngoài. Theo bạn cách xử lý ở cuối phim đã đủ thấm thía chưa?",
+        "caption": default_caption,
     }
 
 
@@ -462,6 +583,9 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
             )
             return
         plan = build_fallback_plan_from_record(rec)
+
+    producer_name = rec.get("producer") or "Hành"
+    set_producer_seat_mode(producer_name, "working")
 
     tool_dir = resolve_muse_tool_dir()
     db_path = os.path.join(tool_dir, "data", "muse_studio.db")
@@ -831,6 +955,7 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
             "durationSec": round(curr_dur, 1),
         },
     )
+    set_producer_seat_mode(producer_name, "auto")
     print(f"[DONE] Completed {rec_id} -> {final_video_path}", flush=True)
 
 
@@ -843,6 +968,13 @@ def main():
     try:
         run_pipeline(args.record_id, allow_fallback=args.allow_fallback)
     except Exception as exc:
+        try:
+            st = get_office_state()
+            r0 = next((r for r in (st.get("records") or []) if r.get("id") == args.record_id), None)
+            if r0 and r0.get("producer"):
+                set_producer_seat_mode(r0["producer"], "auto")
+        except Exception:
+            pass
         report_progress(args.record_id, 0, 0, f"❌ Lỗi sản xuất tự động: {exc}", status="error")
         sys.exit(1)
 

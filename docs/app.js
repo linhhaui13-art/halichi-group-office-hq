@@ -227,6 +227,109 @@ let query = '';
 let busy = false;
 let currentProfile = { name: 'Linh', role: 'CEO · Điều phối', initials: 'LL', roleType: 'ceo', homeRoom: 0 };
 
+const DEFAULT_AI_PROFILES = {
+  linh: {
+    username: 'linh',
+    name: 'Linh',
+    summary: 'CEO Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/linh-ceo-va-key-viet.md',
+    markdown: '',
+  },
+  van: {
+    username: 'van',
+    name: 'Vân',
+    summary: 'Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/van-nghien-cuu-key-ngoai.md',
+    markdown: '',
+  },
+  hanh: {
+    username: 'hanh',
+    name: 'Hành',
+    summary: 'Tổng Đạo diễn Phim Hào môn, Thương trường & Tập chuẩn 10–20 cảnh',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/hanh-dao-dien-video-chinh.md',
+    markdown: '',
+  },
+  tuan: {
+    username: 'tuan',
+    name: 'Tuân',
+    summary: 'Đạo diễn Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/tuan-san-xuat-phim-viet.md',
+    markdown: '',
+  },
+  vu: {
+    username: 'vu',
+    name: 'Vũ',
+    summary: 'Đạo diễn US Family Drama Shorts (Thoại & Phụ đề tiếng Anh Mỹ)',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/vu-san-xuat-phim-ngoai.md',
+    markdown: '',
+  },
+  linhcute: {
+    username: 'linhcute',
+    name: 'Linh Cute',
+    summary: 'Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn Page BKT)',
+    skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'],
+    profileRelPath: '03-van-phong-ao/nhan-su/linh-cute-kiem-duyet-bkt.md',
+    markdown: '',
+  },
+  thuy: {
+    username: 'thuy',
+    name: 'Thủy',
+    summary: 'Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN',
+    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
+    profileRelPath: '03-van-phong-ao/nhan-su/thuy-van-hanh-page-viet.md',
+    markdown: '',
+  },
+  lan: {
+    username: 'lan',
+    name: 'Lan',
+    summary: 'Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ',
+    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
+    profileRelPath: '03-van-phong-ao/nhan-su/lan-van-hanh-page-ngoai.md',
+    markdown: '',
+  },
+  thao: {
+    username: 'thao',
+    name: 'Thảo',
+    summary: 'Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/thao-du-lieu-bao-cao.md',
+    markdown: '',
+  },
+};
+
+let aiProfiles = structuredClone(DEFAULT_AI_PROFILES);
+let aiProfilesLoaded = false;
+
+function staffKeyFromName(nm) {
+  const clean = String(nm || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  return DEFAULT_AI_PROFILES[clean] ? clean : null;
+}
+
 // Pleasant Web Audio two-tone office knock / chime
 function playKnockSound() {
   try {
@@ -730,6 +833,7 @@ function renderMapScene() {
         <span class="ov-pill pose">💻 ${workingSeats} tay trên máy tính · 🪑 ${chillSeats} ngả lưng ra ghế</span>
       </div>
       <div class="tabs">
+        <button type="button" class="primary" data-ai-run-all="1" title="Kích hoạt 9 Nhân sự AI quét xử lý toàn bộ hồ sơ qua các phòng ban">🤖 Chạy Ca Trực 9 Nhân Sự AI</button>
         <button type="button" data-rfilter="all" class="${roomStateFilter === 'all' ? 'sel' : ''}">Tất cả (6)</button>
         <button type="button" data-rfilter="work" class="${roomStateFilter === 'work' ? 'sel' : ''}">Đang làm (${workingRooms})</button>
         <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Đang chơi (${chillRooms})</button>
@@ -775,26 +879,33 @@ function renderPagesView() {
         <table class="kpi-table">
           <thead>
             <tr>
-              <th>Tên Page / Hội nhóm</th>
-              <th>Phân loại</th>
+              <th>Tên Page Phim</th>
+              <th>Thư mục chuẩn trên ổ cứng</th>
               <th>Thị trường</th>
               <th>Phụ trách</th>
-              <th>Trạng thái</th>
-              <th>Số bài gắn kênh</th>
+              <th>Kho phim sạch</th>
+              <th>Số hồ sơ</th>
               <th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
             ${
               pages
+                .filter((pg) => !/tin-nay-nghia-la-gi/i.test((pg.slug || '') + ' ' + (pg.name || '')))
                 .map((pg) => {
                   const postCnt = items.filter((x) => sameName(x.page, pg.name)).length;
+                  const folderRel = pg.folderRel || (pg.slug ? '01-pages/' + pg.slug : 'Tự tạo khi giao bài');
+                  const cWait = pg.choDuyetCount ?? 0;
+                  const cDone = pg.daDangCount ?? 0;
                   return `<tr>
-                    <td><strong>${esc(pg.name)}</strong></td>
-                    <td>${esc(pg.kind)}</td>
+                    <td><strong>${esc(pg.name)}</strong><br><small class="muted">${esc(pg.kind)} · ${esc(pg.status)}</small></td>
+                    <td><code>${esc(folderRel)}/</code></td>
                     <td><span class="chip">${esc(pg.market)}</span></td>
                     <td>👤 ${esc(pg.owner)}</td>
-                    <td><span class="chip work">${esc(pg.status)}</span></td>
+                    <td>
+                      <span class="chip work">🟢 ${cWait} chờ duyệt</span>
+                      <span class="chip" style="margin-left:4px">📁 ${cDone} đã đăng</span>
+                    </td>
                     <td><b>${postCnt}</b> bài</td>
                     <td>
                       ${hyperlink(pg.url, 'Mở kênh ↗')}
@@ -802,7 +913,7 @@ function renderPagesView() {
                     </td>
                   </tr>`;
                 })
-                .join('') || '<tr><td colspan="7" class="empty">Chưa có Page nào.</td></tr>'
+                .join('') || '<tr><td colspan="7" class="empty">Chưa có Page phim nào. Bấm "+ Thêm Page / Nhóm" để tạo tự động!</td></tr>'
             }
           </tbody>
         </table>
@@ -881,7 +992,10 @@ function renderKpiView() {
     <div class="panel">
       <div class="head">
         <h2>${icon(1)} Báo cáo cuối ngày của Đội ngũ (${eodReports.length})</h2>
-        <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
+        <div class="actions" style="margin-top:0">
+          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 9 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">🤖 9 Nhân sự AI tự nộp EOD</button>
+          <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
+        </div>
       </div>
       ${
         eodReports
@@ -1266,7 +1380,8 @@ function draw() {
           <button type="button" data-meet-toggle="${room}">${rmMtg.active ? '⏹ Tắt họp' : '🎙 Bật họp'}</button>
           <button type="button" data-seedroom="${room}" title="Tạo nhanh 1 hồ sơ mẫu đúng chuẩn đầu vào của phòng này để trải nghiệm luồng">⚡ Thử luồng phòng này</button>
           <button type="button" data-staffroom="${room}">👥 Nhân sự (${rmStaff.length})</button>
-          <button type="button" class="primary" data-assist="${room}">${icon(9)} Trợ lý phòng</button>
+          <button type="button" class="primary" data-ai-run-room="${room}" title="Kích hoạt đội Nhân sự AI của phòng này xử lý toàn bộ thẻ Kanban">🤖 Chạy AI Phòng này</button>
+          <button type="button" data-assist="${room}">${icon(9)} Trợ lý phòng</button>
         </div>
       </div>
       <div class="staff-strip">
@@ -1359,6 +1474,76 @@ const sel = (n, l, arr, v) =>
 
 const btn = (s, l, cls = '') => `<button name="action" value="${s}" class="${cls}">${l}</button>`;
 
+const selKv = (n, l, pairs, v) =>
+  `<label>${l}<select name="${n}">${pairs
+    .map(([val, label]) => `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(label)}</option>`)
+    .join('')}</select></label>`;
+
+const FILM_DURATION_OPTS = [
+  ['short_6', 'Ngắn (~30 giây · 6 cảnh · quay ~5 phút)'],
+  ['medium_10', 'Vừa (~1 phút · 10 cảnh · quay ~12 phút)'],
+  ['full_20', 'Tập chuẩn (~2 phút · 20 cảnh · quay ~30 phút)'],
+];
+
+const SCRIPT_MODE_OPTS = [
+  ['antigravity_ai', '🤖 Antigravity AI đạo diễn chuẩn 4 Skill (Khuyên dùng)'],
+  ['instant_auto', '⚡ Tự sinh kịch bản nhanh & chạy thẳng Xưởng Phim ngay'],
+];
+
+function pagePickerField(val = '') {
+  const cleanPages = pages.filter((pg) => !/tin-nay-nghia-la-gi/i.test((pg.slug || '') + ' ' + (pg.name || '')));
+  const opts = cleanPages
+    .map((pg) => `<option value="${esc(pg.name)}">${esc(pg.folderRel || '')} · ${esc(pg.market)}</option>`)
+    .join('');
+  return (
+    `<label>Page nhận phim (chọn hoặc gõ tên Page mới — tự tạo thư mục chuẩn)` +
+    `<input name="page" list="filmPagesDatalist" value="${esc(val || cleanPages[0]?.name || 'VN Phim Gia Đình')}" placeholder="VD: VN Phim Gia Đình">` +
+    `</label><datalist id="filmPagesDatalist">${opts}</datalist>`
+  );
+}
+
+function renderFilmAutoBox(r) {
+  if (r.kind !== 'key' || r.stage !== 2) return '';
+  const pct = Number(r.autoJobPct || 0);
+  const st = r.autoJobStatus || 'idle';
+  const msg = r.autoJobMsg || 'Sẵn sàng kết nối Xưởng Sản Xuất Phim Việt (5 tài khoản Muse).';
+  const barColor = st === 'error' ? '#f87171' : st === 'done' ? '#34d399' : '#38bdf8';
+  return `<div class="note" style="border:1px solid #355070;background:#131f30;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+      <strong>🎬 Xưởng Sản Xuất Phim Việt · Tự động khép kín</strong>
+      <span class="chip ${st === 'running' || st === 'waiting_ai_script' ? 'work' : ''}">${pct}%</span>
+    </div>
+    <div style="height:8px;background:#1e293b;border-radius:99px;overflow:hidden;margin-bottom:8px">
+      <div style="height:100%;width:${Math.max(4, Math.min(100, pct))}%;background:${barColor};transition:width .4s"></div>
+    </div>
+    <div style="font-size:13px;color:#cbd5e1;margin-bottom:8px">${esc(msg)}</div>
+    <div class="actions">
+      <button type="button" class="primary" data-film-trigger="fallback" data-id="${esc(r.id)}">⚡ Quay tự động ngay (Tự sinh kịch bản)</button>
+      <button type="button" data-film-trigger="auto" data-id="${esc(r.id)}">🔄 Chạy từ Kịch bản đã nhập</button>
+    </div>
+  </div>`;
+}
+
+function renderFilmMediaPreview(r) {
+  if (!r || !r.draft) return '';
+  const isMp4 = /\.mp4(\?|$)/i.test(r.draft) || r.draft.includes('/video-chinh.mp4');
+  if (!isMp4) return '';
+  const diskFolder = r.pageSlug && r.itemFolder
+    ? `01-pages/${r.pageSlug}/03-noi-dung/${r.folderState || 'cho-duyet'}/${r.itemFolder}/`
+    : '';
+  return `<div class="panel" style="margin:10px 0 14px;padding:12px;background:#121826;border:1px solid #2dd4bf55">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <strong>🎥 Xem trực tiếp thành phẩm từ Xưởng Phim</strong>
+      <div>
+        <a href="${esc(r.draft)}" download style="margin-right:10px">⬇ Tải MP4</a>
+        ${r.subs ? `<a href="${esc(r.subs)}" target="_blank" rel="noopener">📄 Mở Phụ đề .SRT</a>` : ''}
+      </div>
+    </div>
+    ${diskFolder ? `<p class="muted" style="margin:0 0 8px;font-size:12px">📂 Lưu tại: <code>${esc(diskFolder)}</code></p>` : ''}
+    <video controls playsinline preload="metadata" ${r.thumb ? `poster="${esc(r.thumb)}"` : ''} src="${esc(r.draft)}" style="width:100%;max-height:480px;border-radius:10px;background:#000"></video>
+  </div>`;
+}
+
 function create(kind = 'key', preset = {}) {
   const researchers = (staff[1] || []).map((p) => p.name);
   const defaultResearcher = preset.researcher || researchers[0] || 'Linh';
@@ -1368,20 +1553,24 @@ function create(kind = 'key', preset = {}) {
     `<div class="kicker">HỒ SƠ MỚI</div>
     <h2>Tạo hồ sơ</h2>
     <div class="tabs">
-      <button type="button" data-new="key" class="${kind === 'key' ? 'sel' : ''}">Key nội dung</button>
+      <button type="button" data-new="key" class="${kind === 'key' ? 'sel' : ''}">Key phim mới</button>
       <button type="button" data-new="issue" class="${kind === 'issue' ? 'sel' : ''}">Điều phối CEO</button>
     </div>
     <form id="entry" data-kind="${kind}">
-      ${field('title', kind === 'key' ? 'Tên key' : 'Tên hồ sơ', preset.title || '', 'text', true)}
+      ${field('title', kind === 'key' ? 'Tên key / Ý tưởng tập phim' : 'Tên hồ sơ', preset.title || '', 'text', true)}
       ${
         kind === 'key'
           ? `<div class="pair">
               ${sel('market', 'Thị trường', ['Việt Nam', 'Nước ngoài'], defaultMarket)}
               ${field('researcher', 'Người nghiên cứu', defaultResearcher, 'text', true)}
             </div>
+            <div class="pair">
+              ${pagePickerField(preset.page || '')}
+              ${selKv('filmDuration', 'Thời lượng phim tự động', FILM_DURATION_OPTS, 'short_6')}
+            </div>
             ${field('source', 'Liên kết tham chiếu', '', 'url')}
             ${field('observed', 'Ngày ghi nhận', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }), 'date')}
-            ${ta('notes', 'Nội dung tham chiếu và tín hiệu xu hướng')}`
+            ${ta('notes', 'Tóm tắt cốt truyện / xung đột mở màn 3s đầu')}`
           : `${sel(
               'category',
               'Loại hồ sơ',
@@ -1399,7 +1588,7 @@ function create(kind = 'key', preset = {}) {
 }
 
 const hyperlink = (s, l) =>
-  /^https?:\/\//i.test(s || '') ? `<a href="${esc(s)}" target="_blank" rel="noopener">${l}</a>` : '';
+  /^(https?:\/\/|\/media\/)/i.test(s || '') ? `<a href="${esc(s)}" target="_blank" rel="noopener">${l}</a>` : '';
 
 const steps = [
   ['Nghiên cứu', 'Linh / Vân', 'Ghi nguồn, ngày quan sát, tín hiệu và góc nội dung đề xuất.'],
@@ -1569,30 +1758,45 @@ function detail(id) {
       `</div>`;
   } else if (s === 0) {
     body =
+      `<div class="pair">` +
       field('researcher', 'Người nghiên cứu', r.researcher, 'text', true) +
-      field('source', 'Nguồn tham chiếu', r.source, 'url', true) +
       field('observed', 'Ngày ghi nhận', r.observed, 'date', true) +
-      ta('notes', 'Nội dung tham chiếu và tín hiệu', r.notes) +
+      `</div><div class="pair">` +
+      pagePickerField(r.page || '') +
+      selKv('filmDuration', 'Thời lượng phim tự động', FILM_DURATION_OPTS, r.filmDuration || 'short_6') +
+      `</div>` +
+      field('source', 'Nguồn tham chiếu', r.source, 'url') +
+      ta('notes', 'Tóm tắt cốt truyện và tín hiệu', r.notes) +
       `<div class="actions">` +
       btn('save', 'Lưu nháp') +
-      btn('forward', 'Gửi Linh chốt key', 'primary') +
+      btn('forward', 'Gửi CEO chốt key', 'primary') +
       btn('delete', 'Xóa', 'danger') +
       `</div>`;
   } else if (s === 1) {
     body =
+      `<div class="pair">` +
+      pagePickerField(r.page || '') +
       sel('producer', 'Giao sản xuất cho', producers, r.producer) +
-      ta('feedback', 'Ý kiến của Linh', r.feedback) +
+      `</div><div class="pair">` +
+      selKv('filmDuration', 'Thời lượng phim tự động', FILM_DURATION_OPTS, r.filmDuration || 'short_6') +
+      selKv('scriptMode', 'Chế độ Đạo diễn Kịch bản', SCRIPT_MODE_OPTS, r.scriptMode || 'antigravity_ai') +
+      `</div>` +
+      ta('feedback', 'Định hướng của CEO cho tập phim', r.feedback) +
       `<div class="actions">` +
-      btn('forward', 'Linh duyệt và giao sản xuất', 'primary') +
+      btn('forward', '🎬 Duyệt Key & Tự động sản xuất 100%', 'primary') +
       btn('back', 'Yêu cầu bổ sung') +
       `</div>`;
   } else if (s === 2) {
     body =
+      renderFilmAutoBox(r) +
+      `<div class="pair">` +
+      pagePickerField(r.page || '') +
       sel('producer', 'Người sản xuất', producers, r.producer) +
-      field('muse', 'Link dự án Muse', r.muse, 'url') +
-      field('draft', 'Link bản dựng hoặc ảnh', r.draft, 'url', true) +
-      field('subs', 'Link phụ đề', r.subs, 'url') +
-      ta('script', 'Kịch bản, cảnh quay và prompt', r.script) +
+      `</div>` +
+      field('muse', 'Link cổng Muse', r.muse, 'url') +
+      field('draft', 'Link bản dựng (.mp4)', r.draft, 'url') +
+      field('subs', 'Link phụ đề (.srt)', r.subs, 'url') +
+      ta('script', 'Kịch bản phân cảnh (Cảnh 01 (Tên): Lời thoại...)', r.script) +
       ta('caption', 'Caption bàn giao', r.caption) +
       ta('rights', 'Nguồn tư liệu và quyền sử dụng', r.rights) +
       `<div class="actions">` +
@@ -1656,6 +1860,7 @@ function detail(id) {
     ${r.notes ? `<p class="note">${esc(r.notes)}</p>` : ''}
     ${r.feedback ? `<p>Nhận xét gần nhất · ${esc(r.feedback)}</p>` : ''}
     ${handoff(r)}
+    ${renderFilmMediaPreview(r)}
     <form id="edit" data-id="${esc(id)}">
       <h3>${esc(status(r))}</h3>
       ${r.decision ? `<p class="note">Quyết định của Linh: ${esc(r.decision)}\n${esc(r.direction || '')}</p>` : body}
@@ -1699,6 +1904,45 @@ function openPersonModal(roomIdx, personId) {
   const p = (staff[roomIdx] || []).find((x) => x.id === personId);
   if (!p) return;
   const st = personStatus(roomIdx, p);
+  const sKey = staffKeyFromName(p.name);
+  const aiMeta = (sKey && aiProfiles[sKey]) || null;
+
+  const aiBrainBox = aiMeta
+    ? `<div class="note" style="margin:12px 0;border:1px solid #2dd4bf66;background:#112228">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <strong>🤖 Bộ não Nhân sự AI · Chuỗi Page Phim AI</strong>
+          <span class="chip work">✓ Đã đấu nối API & Hồ sơ</span>
+        </div>
+        <p style="margin:0 0 6px;font-size:13px;color:#e2e8f0">${esc(aiMeta.summary)}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
+          ${(aiMeta.skills || []).map((sk) => `<span class="chip" style="font-size:11.5px">⚡ ${esc(sk)}</span>`).join('')}
+        </div>
+        <small class="muted" style="display:block;margin-bottom:8px">📂 Hồ sơ chuẩn: <code>${esc(aiMeta.profileRelPath)}</code></small>
+        <div class="actions" style="margin-top:4px">
+          <button type="button" class="primary" data-ai-run-person="${esc(sKey)}" data-proom="${roomIdx}" data-pid="${esc(p.id)}">
+            ⚡ Giao AI ${esc(p.name)} xử lý việc ngay
+          </button>
+          ${
+            sKey === 'linh' && roomIdx === 0
+              ? `<button type="button" data-ai-run-person="linh" data-auto-ceo="1" data-proom="0" data-pid="${esc(p.id)}" title="Tự động duyệt các Key đạt chuẩn ở Phòng CEO & giao cho Đạo diễn rảnh ghế">
+                  👑 Duyệt & Giao Sản xuất tự động
+                </button>`
+              : ''
+          }
+          <button type="button" data-ai-eod-person="${esc(sKey)}">📝 ${esc(p.name)} tự nộp EOD</button>
+        </div>
+        ${
+          aiMeta.markdown
+            ? `<details style="margin-top:10px;border-top:1px solid #23424a;padding-top:8px">
+                <summary style="cursor:pointer;font-weight:600;color:#6ee7b7">📄 Đọc toàn văn Hồ sơ & Quyền hạn của ${esc(p.name)} (.md)</summary>
+                <pre style="white-space:pre-wrap;font-size:12.2px;line-height:1.55;color:#cbd5e1;margin:8px 0 0;max-height:280px;overflow:auto">${esc(
+                  aiMeta.markdown
+                )}</pre>
+              </details>`
+            : ''
+        }
+      </div>`
+    : '';
 
   openModal(
     `<div class="kicker">${esc(rooms[roomIdx].toUpperCase())}</div>
@@ -1723,6 +1967,8 @@ function openPersonModal(roomIdx, personId) {
         </p>
       </div>
     </div>
+
+    ${aiBrainBox}
 
     <h3>Chế độ hiển thị tư thế trên văn phòng ảo</h3>
     <div class="actions" style="margin-top:6px">
@@ -2009,6 +2255,10 @@ function localApiFallback(path, body) {
   const now = new Date().toISOString();
   if (path === 'state') return st;
   if (path === 'records') return st.records;
+  if (path === 'ai-staff/profiles') return { ok: true, profiles: DEFAULT_AI_PROFILES };
+  if (path === 'ai-staff/run') {
+    throw Error('Cần chạy server.ps1 trên máy (http://localhost:8787) để kích hoạt Worker Nhân sự AI thực thi thật!');
+  }
   if (path === 'roles') {
     st.roles.reviewer = body.reviewer;
     saveLocalFallback(st);
@@ -2203,6 +2453,13 @@ async function sync() {
       if (Array.isArray(st.notifications)) notifications = st.notifications;
     } else {
       items = await api('records');
+    }
+    if (!aiProfilesLoaded && !staticHostMode) {
+      const profRes = await api('ai-staff/profiles').catch(() => null);
+      if (profRes && profRes.profiles) {
+        aiProfiles = { ...DEFAULT_AI_PROFILES, ...profRes.profiles };
+        aiProfilesLoaded = true;
+      }
     }
   } catch {
     items = await api('records');
@@ -2479,6 +2736,101 @@ document.addEventListener('click', async (e) => {
     await sync();
     openNotifModal();
     toast('Đã đánh dấu đọc toàn bộ thông báo');
+  } else if (d.aiRunPerson) {
+    const sk = d.aiRunPerson;
+    const autoCeo = Boolean(d.autoCeo);
+    const rIdx = d.proom != null ? +d.proom : -1;
+    const pId = d.pid || '';
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ AI đang xử lý công việc…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'person', person: sk, autoCeo });
+      await sync();
+      if (rIdx >= 0 && pId && $('#modal').open) openPersonModal(rIdx, pId);
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🤖 Đã xử lý xong ${cntDone} tác vụ: ${res.actions?.[0]?.detail || ''}`
+          : '✓ Nhân sự hiện không có thẻ Kanban mới cần xử lý thêm'
+      );
+    } catch (err) {
+      toast('Lỗi chạy AI: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiRunRoom != null) {
+    const rmIdx = +d.aiRunRoom;
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ Đang chạy AI…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'room', room: rmIdx });
+      await sync();
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🤖 Đội AI ${short[rmIdx]} đã xử lý ${cntDone} hồ sơ!`
+          : `✓ Phòng ${short[rmIdx]} hiện không còn hồ sơ chờ xử lý tự động`
+      );
+    } catch (err) {
+      toast('Lỗi chạy AI phòng: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiRunAll) {
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ 9 Nhân sự AI đang trực chiến…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'all' });
+      await sync();
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🚀 Ca trực AI hoàn tất: đã xử lý & luân chuyển ${cntDone} hồ sơ qua các phòng!`
+          : '✓ Toàn bộ 6 phòng ban đã được cập nhật chuẩn, không có hồ sơ tồn đọng'
+      );
+    } catch (err) {
+      toast('Lỗi chạy ca trực AI: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiEodPerson) {
+    const who = d.aiEodPerson;
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ Đang tổng hợp EOD…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'eod', person: who });
+      await sync();
+      $('#modal').close();
+      view = 'kpi';
+      draw();
+      toast(`📝 Đã tự động nộp ${res.count || 1} Báo cáo cuối ngày (EOD) lên CEO!`);
+    } catch (err) {
+      toast('Lỗi tạo EOD: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.filmTrigger) {
+    const rid = d.id;
+    const mode = d.filmTrigger;
+    b.disabled = true;
+    try {
+      await api('film-trigger', { id: rid, mode });
+      await sync();
+      detail(rid);
+      toast('🚀 Đã kích hoạt Xưởng Sản Xuất Phim Việt chạy ngầm!');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      b.disabled = false;
+    }
   } else if (d.record) {
     detail(d.record);
   } else if (d.mode) {
@@ -2744,7 +3096,21 @@ draw();
 sync().catch((e) => toast(e.message));
 
 setInterval(() => {
-  if (view !== 'flow' && !$('#modal').open && !document.activeElement?.matches('input,select,textarea')) {
-    sync().catch(() => {});
+  const hasRunningJob = items.some((x) => x.stage === 2 && ['running', 'waiting_ai_script'].includes(x.autoJobStatus));
+  if (view !== 'flow' && !document.activeElement?.matches('input,select,textarea')) {
+    if (!$('#modal').open) {
+      sync().catch(() => {});
+    } else if (hasRunningJob) {
+      const openEdit = $('#edit');
+      const openId = openEdit?.dataset?.id;
+      sync()
+        .then(() => {
+          if (openId && $('#modal').open) {
+            const cur = items.find((x) => x.id === openId);
+            if (cur && (cur.stage === 3 || cur.stage === 2)) detail(openId);
+          }
+        })
+        .catch(() => {});
+    }
   }
-}, 20000);
+}, 6000);

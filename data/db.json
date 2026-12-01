@@ -1,731 +1,879 @@
 {
-    "strictAuth":  false,
-    "roles":  {
-                  "reviewer":  "linhcute@halichi.vn"
-              },
-    "accounts":  [
-                     {
-                         "username":  "linh",
-                         "name":  "Linh",
-                         "role":  "CEO · Điều phối",
-                         "roleType":  "ceo",
-                         "homeRoom":  0,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "van",
-                         "name":  "Vân",
-                         "role":  "Nghiên cứu Key Ngoại",
-                         "roleType":  "member",
-                         "homeRoom":  1,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "hanh",
-                         "name":  "Hành",
-                         "role":  "Sản xuất Video chính",
-                         "roleType":  "member",
-                         "homeRoom":  2,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "tuan",
-                         "name":  "Tuân",
-                         "role":  "Sản xuất Video \u0026 Ảnh",
-                         "roleType":  "member",
-                         "homeRoom":  2,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "vu",
-                         "name":  "Vũ",
-                         "role":  "Sản xuất Video \u0026 Ảnh",
-                         "roleType":  "member",
-                         "homeRoom":  2,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "linhcute",
-                         "name":  "Linh Cute",
-                         "role":  "Kiểm duyệt nội dung",
-                         "roleType":  "reviewer",
-                         "homeRoom":  3,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "thuy",
-                         "name":  "Thủy",
-                         "role":  "Page \u0026 Nhóm Việt",
-                         "roleType":  "member",
-                         "homeRoom":  4,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "lan",
-                         "name":  "Lan",
-                         "role":  "Page \u0026 Nhóm Ngoại",
-                         "roleType":  "member",
-                         "homeRoom":  4,
-                         "pin":  "1234"
-                     },
-                     {
-                         "username":  "thao",
-                         "name":  "Thảo",
-                         "role":  "Dữ liệu \u0026 Báo cáo 24h/72h",
-                         "roleType":  "member",
-                         "homeRoom":  5,
-                         "pin":  "1234"
-                     }
-                 ],
-    "pages":  [
-                  {
-                      "id":  "pg-vn-drama-1",
-                      "name":  "VN Phim Gia Đình",
-                      "slug":  "vn-phim-gia-dinh",
-                      "kind":  "Page BKT",
-                      "market":  "Việt Nam",
-                      "owner":  "Thủy",
-                      "status":  "Đang vận hành",
-                      "url":  "https://facebook.com"
-                  },
-                  {
-                      "id":  "pg-vn-drama-2",
-                      "name":  "VN Rạp Phim Hào Môn",
-                      "slug":  "vn-rap-phim-hao-mon",
-                      "kind":  "Page BKT",
-                      "market":  "Việt Nam",
-                      "owner":  "Thủy",
-                      "status":  "Đang tăng trưởng",
-                      "url":  "https://facebook.com"
-                  },
-                  {
-                      "id":  "pg-us-drama-1",
-                      "name":  "US Family Drama Shorts",
-                      "slug":  "us-family-drama-shorts",
-                      "kind":  "Page BKT",
-                      "market":  "Nước ngoài",
-                      "owner":  "Lan",
-                      "status":  "Đang vận hành",
-                      "url":  "https://facebook.com"
-                  }
-              ],
-    "meetings":  [
-                     {
-                         "room":  0,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-Phong-CEO",
-                         "topic":  "Giao ban điều phối \u0026 tháo gỡ điểm nghẽn",
-                         "lastKnock":  ""
-                     },
-                     {
-                         "room":  1,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-Nghien-Cuu",
-                         "topic":  "Bàn góc triển khai Key Việt \u0026 Ngoại",
-                         "lastKnock":  "2026-12-01T07:26:03.597Z"
-                     },
-                     {
-                         "room":  2,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-San-Xuat",
-                         "topic":  "Rà kịch bản, cảnh dựng \u0026 dự án Muse",
-                         "lastKnock":  ""
-                     },
-                     {
-                         "room":  3,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-Kiem-Duyet",
-                         "topic":  "Đối chiếu phụ đề \u0026 bản quyền tư liệu",
-                         "lastKnock":  ""
-                     },
-                     {
-                         "room":  4,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-Page-Nhom",
-                         "topic":  "Phối hợp lịch đăng giờ vàng \u0026 seeding",
-                         "lastKnock":  ""
-                     },
-                     {
-                         "room":  5,
-                         "active":  false,
-                         "link":  "https://meet.jit.si/Halichi-HQ-Du-Lieu",
-                         "topic":  "Đọc báo cáo 24h/72h \u0026 đề xuất chuỗi bài",
-                         "lastKnock":  ""
-                     }
-                 ],
-    "eodReports":  [
-                       {
-                           "id":  "eod-1",
-                           "author":  "Vân",
-                           "room":  1,
-                           "date":  "2026-11-30",
-                           "done":  "Quét 5 nguồn xu hướng thú cưng thị trường Mỹ, bóc tách tín hiệu cho bài THU-NGOAI-01 và M-103.",
-                           "blockers":  "Cần chốt thêm 1 góc quay thực tế để tránh trùng mở đầu với kênh đối thủ.",
-                           "plan":  "Hoàn tất gửi 2 key ngoại lên bàn Chị Linh trước 11h00 sáng mai.",
-                           "ack":  true,
-                           "t":  "2026-11-30T11:30:00.000Z"
-                       },
-                       {
-                           "id":  "eod-2",
-                           "author":  "Hành",
-                           "room":  2,
-                           "date":  "2026-11-30",
-                           "done":  "Đang dựng bản nháp v1 cho hồ sơ M-102 (Một ngày làm việc tại xưởng), đã xong phần thô 35 giây đầu.",
-                           "blockers":  "Không có vướng mắc.",
-                           "plan":  "Xuất phụ đề, viết caption bàn giao và gửi sang Linh Cute kiểm duyệt.",
-                           "ack":  false,
-                           "t":  "2026-11-30T12:15:00.000Z"
-                       }
-                   ],
-    "docs":  [
-                 {
-                     "id":  "doc-1",
-                     "category":  "Quy chuẩn đặt tên",
-                     "title":  "Quy tắc đặt tên Hồ sơ \u0026 Chuỗi bài theo Thị trường",
-                     "content":  "Định dạng chuẩn: [Việt / Ngoại] | [Video / Reel / Ảnh] | [Tên Key] | [Bài 01..03].\nMỗi hồ sơ theo dõi chính xác 1 link bài đăng thực tế để Thảo đo mốc 24h và 72h không bị lệch số."
-                 },
-                 {
-                     "id":  "doc-2",
-                     "category":  "Sản xuất \u0026 Muse",
-                     "title":  "Checklist bàn giao Sản xuất sang Kiểm duyệt",
-                     "content":  "1. Hook 3 giây đầu đặt câu hỏi hoặc tình huống trực diện.\n2. Đính kèm đủ Link dự án Muse (nếu có), Link bản dựng xem được ngay và Link phụ đề.\n3. Ghi rõ nguồn tư liệu tự quay / AI tạo mới, tuyệt đối không dính watermark nền tảng khác."
-                 },
-                 {
-                     "id":  "doc-3",
-                     "category":  "Kiểm duyệt Page BKT",
-                     "title":  "Tiêu chí duyệt nội dung an toàn cho Page bật kiếm tiền",
-                     "content":  "Linh Cute kiểm tra: (1) Phụ đề khớp lời đọc, không sai chính tả; (2) Hình ảnh/âm thanh nguyên gốc; (3) Nếu trả sửa phải ghi rõ mốc giây cụ thể (VD: 00:08–00:12) để người dựng sửa gọn trong 1 lần."
-                 },
-                 {
-                     "id":  "doc-4",
-                     "category":  "Đo lường 24h / 72h",
-                     "title":  "Quy tắc phân biệt 0 lượt xem và Chưa có số liệu",
-                     "content":  "Khi chưa chạm mốc 24h hoặc 72h tính từ Giờ đăng thực tế, Thảo để trống ô số liệu (null). Chỉ điền số 0 khi đã kiểm tra bài đăng thực tế và kết quả đúng bằng 0 để AI cảnh báo lỗi phân phối Page."
-                 }
-             ],
-    "roomChats":  {
-                      "0":  [
-                                {
-                                    "by":  "Linh",
-                                    "text":  "Mọi người cập nhật tiến độ trực tiếp trên thẻ Kanban từng phòng nhé!",
-                                    "t":  "2026-11-30T02:30:00.000Z"
-                                }
-                            ],
-                      "1":  [
-                                {
-                                    "by":  "Vân",
-                                    "text":  "Em đang bóc tách tín hiệu nhóm bài thú cưng thị trường ngoại.",
-                                    "t":  "2026-11-30T02:45:00.000Z"
-                                }
-                            ],
-                      "2":  [
-                                {
-                                    "by":  "Hành",
-                                    "text":  "Đang dựng bài xưởng nghề M-102, chiều gửi Linh Cute duyệt bản v1.",
-                                    "t":  "2026-11-30T03:00:00.000Z"
-                                }
-                            ],
-                      "3":  [
-
-                            ],
-                      "4":  [
-
-                            ],
-                      "5":  [
-
-                            ]
-                  },
-    "notifications":  [
-                          {
-                              "id":  "nt-de28bcd",
-                              "text":  "🎬 Phim [M-102] Một ngày làm việc tại xưởng đã quay \u0026 dựng xong tự động — chờ Phòng Kiểm duyệt xem duyệt!",
-                              "room":  3,
-                              "read":  false,
-                              "t":  "2026-12-01T09:32:30.448Z"
-                          },
-                          {
-                              "id":  "nt-81aaaa5",
-                              "text":  "🎬 Phim [HL-EA6CBCD1] Test E2E Luồng Tự Động đã quay \u0026 dựng xong tự động — chờ Phòng Kiểm duyệt xem duyệt!",
-                              "room":  3,
-                              "read":  false,
-                              "t":  "2026-12-01T09:08:26.223Z"
-                          },
-                          {
-                              "id":  "nt-fbd383d",
-                              "text":  "🔔 Linh vừa gõ cửa gọi Phòng Nghiên cứu!",
-                              "room":  1,
-                              "read":  false,
-                              "t":  "2026-12-01T07:26:03.597Z"
-                          },
-                          {
-                              "id":  "nt-e414ffc",
-                              "text":  "🔔 Linh vừa gõ cửa gọi Phòng Nghiên cứu!",
-                              "room":  1,
-                              "read":  false,
-                              "t":  "2026-11-30T14:06:41.372Z"
-                          },
-                          {
-                              "id":  "nt-1",
-                              "text":  "Hành đã nộp Báo cáo cuối ngày (Phòng Sản xuất) chờ Linh xem.",
-                              "room":  0,
-                              "read":  false,
-                              "t":  "2026-11-30T12:15:00.000Z"
-                          },
-                          {
-                              "id":  "nt-2",
-                              "text":  "Hồ sơ M-101 (Chuyện nghề qua một bức ảnh) đang chờ Linh chốt key tại Phòng CEO.",
-                              "room":  0,
-                              "read":  false,
-                              "t":  "2026-11-30T02:20:00.000Z"
-                          }
-                      ],
-    "staff":  [
-                  [
-                      {
-                          "id":  "s-ceo-linh",
-                          "name":  "Linh",
-                          "role":  "CEO · Điều phối",
-                          "gender":  "f",
-                          "color":  "#e5c58e",
-                          "mode":  "auto"
-                      }
-                  ],
-                  [
-                      {
-                          "id":  "s-nc-linh",
-                          "name":  "Linh",
-                          "role":  "Key Việt Nam",
-                          "gender":  "f",
-                          "color":  "#cca2fa",
-                          "mode":  "auto"
-                      },
-                      {
-                          "id":  "s-nc-van",
-                          "name":  "Vân",
-                          "role":  "Key Nước ngoài",
-                          "gender":  "f",
-                          "color":  "#83cabc",
-                          "mode":  "auto"
-                      }
-                  ],
-                  [
-                      {
-                          "id":  "s-sx-hanh",
-                          "name":  "Hành",
-                          "role":  "Video chính",
-                          "gender":  "m",
-                          "color":  "#7dd3fc",
-                          "mode":  "auto"
-                      },
-                      {
-                          "id":  "s-sx-tuan",
-                          "name":  "Tuân",
-                          "role":  "Video \u0026 Hình ảnh",
-                          "gender":  "m",
-                          "color":  "#8dcbd0",
-                          "mode":  "auto"
-                      },
-                      {
-                          "id":  "s-sx-vu",
-                          "name":  "Vũ",
-                          "role":  "Video \u0026 Hình ảnh",
-                          "gender":  "m",
-                          "color":  "#c4b5fd",
-                          "mode":  "auto"
-                      }
-                  ],
-                  [
-                      {
-                          "id":  "s-kd-linhcute",
-                          "name":  "Linh Cute",
-                          "role":  "Kiểm duyệt nội dung",
-                          "gender":  "f",
-                          "color":  "#f5a9cb",
-                          "mode":  "auto"
-                      }
-                  ],
-                  [
-                      {
-                          "id":  "s-vh-thuy",
-                          "name":  "Thủy",
-                          "role":  "Page \u0026 Nhóm Việt",
-                          "gender":  "f",
-                          "color":  "#86efac",
-                          "mode":  "auto"
-                      },
-                      {
-                          "id":  "s-vh-lan",
-                          "name":  "Lan",
-                          "role":  "Page \u0026 Nhóm Ngoại",
-                          "gender":  "f",
-                          "color":  "#93c5fd",
-                          "mode":  "auto"
-                      }
-                  ],
-                  [
-                      {
-                          "id":  "s-dl-thao",
-                          "name":  "Thảo",
-                          "role":  "Số liệu 24h / 72h",
-                          "gender":  "f",
-                          "color":  "#fcd34d",
-                          "mode":  "auto"
-                      }
-                  ]
-              ],
-    "records":  [
-                    {
-                        "title":  "LINH XINH ĐẸP",
-                        "notes":  "",
-                        "market":  "Việt Nam",
-                        "researcher":  "Linh",
-                        "observed":  "2026-11-30",
-                        "deadline":  "",
-                        "source":  "",
-                        "id":  "HL-eb9464e2",
-                        "kind":  "key",
-                        "rev":  9,
-                        "stage":  0,
-                        "producer":  "Hành",
-                        "comments":  [
-
-                                     ],
-                        "versions":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:22:55.123Z",
-                                            "msg":  "Tạo hồ sơ"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:11.890Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:15.147Z",
-                                            "msg":  "Chuyển bước trong phòng → Chốt góc nguyên gốc"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:20.347Z",
-                                            "msg":  "Chuyển bước trong phòng → Kiểm chuẩn \u0026 Trình CEO"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:23.235Z",
-                                            "msg":  "Chuyển bước trong phòng → Săn nguồn \u0026 Ghi nhận"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:00.422Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:01.244Z",
-                                            "msg":  "Chuyển bước trong phòng → Chốt góc nguyên gốc"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:01.925Z",
-                                            "msg":  "Chuyển bước trong phòng → Kiểm chuẩn \u0026 Trình CEO"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:02.590Z",
-                                            "msg":  "Chuyển bước trong phòng → Săn nguồn \u0026 Ghi nhận"
-                                        }
-                                    ],
-                        "substep":  0,
-                        "stepName":  "Săn nguồn \u0026 Ghi nhận"
-                    },
-                    {
-                        "id":  "THU-NGOAI-01",
-                        "sample":  true,
-                        "kind":  "key",
-                        "rev":  8,
-                        "stage":  0,
-                        "title":  "Ngoại | Video | Nhật ký chăm sóc thú cưng | Bài 01",
-                        "market":  "Nước ngoài",
-                        "researcher":  "Vân",
-                        "producer":  "Hành",
-                        "notes":  "Bài chạy thử. Vân bổ sung nguồn, thị trường mục tiêu và góc kể nguyên gốc.",
-                        "observed":  "2026-11-29",
-                        "comments":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:19:27.668Z",
-                                            "msg":  "Mở luồng chạy thử tại phòng Nghiên cứu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:42.646Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:43.112Z",
-                                            "msg":  "Chuyển bước trong phòng → Chốt góc nguyên gốc"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:27:43.470Z",
-                                            "msg":  "Chuyển bước trong phòng → Kiểm chuẩn \u0026 Trình CEO"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:09.412Z",
-                                            "msg":  "Chuyển bước trong phòng → Săn nguồn \u0026 Ghi nhận"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:09.813Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:10.152Z",
-                                            "msg":  "Chuyển bước trong phòng → Chốt góc nguyên gốc"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:10.459Z",
-                                            "msg":  "Chuyển bước trong phòng → Kiểm chuẩn \u0026 Trình CEO"
-                                        }
-                                    ],
-                        "versions":  [
-
-                                     ],
-                        "substep":  3,
-                        "stepName":  "Kiểm chuẩn \u0026 Trình CEO"
-                    },
-                    {
-                        "id":  "THU-VIET-01",
-                        "sample":  true,
-                        "kind":  "key",
-                        "rev":  4,
-                        "stage":  0,
-                        "title":  "Việt | Video | Một ngày ở làng nghề | Bài 01",
-                        "market":  "Việt Nam",
-                        "researcher":  "Linh",
-                        "producer":  "Hành",
-                        "notes":  "Bài chạy thử. Linh bổ sung liên kết nguồn, tín hiệu quan tâm và góc kể bằng tư liệu tự quay.",
-                        "observed":  "2026-11-29",
-                        "comments":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:19:27.668Z",
-                                            "msg":  "Mở luồng chạy thử tại phòng Nghiên cứu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:36.791Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:38.282Z",
-                                            "msg":  "Chuyển bước trong phòng → Chốt góc nguyên gốc"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T07:28:41.477Z",
-                                            "msg":  "Chuyển bước trong phòng → Kiểm chuẩn \u0026 Trình CEO"
-                                        }
-                                    ],
-                        "versions":  [
-
-                                     ],
-                        "substep":  3,
-                        "stepName":  "Kiểm chuẩn \u0026 Trình CEO"
-                    },
-                    {
-                        "id":  "M-103",
-                        "sample":  true,
-                        "kind":  "key",
-                        "rev":  2,
-                        "stage":  0,
-                        "substep":  1,
-                        "stepName":  "Bóc tách tín hiệu",
-                        "title":  "Nhật ký chăm sóc thú cưng",
-                        "market":  "Nước ngoài",
-                        "researcher":  "Vân",
-                        "producer":  "Hành",
-                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
-                        "observed":  "2026-11-29",
-                        "comments":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:07:30.603Z",
-                                            "msg":  "Khởi tạo hồ sơ mẫu"
-                                        },
-                                        {
-                                            "t":  "2026-11-30T13:49:55.366Z",
-                                            "msg":  "Chuyển bước trong phòng → Bóc tách tín hiệu"
-                                        }
-                                    ],
-                        "versions":  [
-
-                                     ]
-                    },
-                    {
-                        "id":  "M-102",
-                        "sample":  true,
-                        "kind":  "key",
-                        "rev":  5,
-                        "stage":  3,
-                        "title":  "Một ngày làm việc tại xưởng",
-                        "market":  "Việt Nam",
-                        "researcher":  "Linh",
-                        "producer":  "Hành",
-                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
-                        "observed":  "2026-11-29",
-                        "comments":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:07:30.603Z",
-                                            "msg":  "Khởi tạo hồ sơ mẫu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T09:18:10.261Z",
-                                            "msg":  "Antigravity AI hoàn tất kịch bản phân cảnh \u0026 kích hoạt Xưởng Phim Muse"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T09:20:37.875Z",
-                                            "msg":  "Chuyển bước trong phòng → Phụ đề, Caption \u0026 Tư liệu"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T09:25:45.880Z",
-                                            "msg":  "Antigravity AI hoàn tất kịch bản phân cảnh \u0026 kích hoạt Xưởng Phim Muse"
-                                        },
-                                        {
-                                            "t":  "2026-12-01T09:32:30.448Z",
-                                            "msg":  "🎬 Xưởng Phim hoàn tất bản dựng v1 (29.2s) → Lưu vào 01-pages/vn-phim-gia-dinh/03-noi-dung/cho-duyet/ \u0026 tự đẩy sang Kiểm duyệt"
-                                        }
-                                    ],
-                        "versions":  [
-                                         {
-                                             "t":  "2026-12-01T09:32:30.448Z",
-                                             "producer":  "Hành",
-                                             "muse":  "http://127.0.0.1:49686",
-                                             "draft":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/video-chinh.mp4",
-                                             "subs":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/phu-de.srt",
-                                             "thumb":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/anh-bia.png",
-                                             "caption":  "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước.",
-                                             "rights":  "Sản xuất tự động nguyên gốc 100% qua Xưởng Sản Xuất Phim Việt (6 cảnh · 29.2s)"
-                                         }
-                                     ],
-                        "filmPlan":  {
-                                         "title":  "Một ngày làm việc tại xưởng",
-                                         "market":  "Việt Nam",
-                                         "location_en":  "Bright high-key modern Vietnamese artisan craft workshop interior with warm cream walls, neatly arranged wooden worktables, natural daylight mixed with softbox studio lighting, polished wood workbench edge in lower foreground, f/2.0 commercial short-drama look",
-                                         "characters":  [
-                                                            {
-                                                                "key":  "Chú Hùng",
-                                                                "account_id":  1,
-                                                                "visual_en":  "55-year-old seasoned Vietnamese master craftsman in a neat dark olive short-sleeve linen work shirt, calm steady eyes, weathered capable hands",
-                                                                "voice_en":  "locked consistent deep dignified mature Vietnamese male baritone voice, 115Hz, calm authoritative diction, native Northern Vietnamese Hanoi accent"
-                                                            },
-                                                            {
-                                                                "key":  "Minh Anh",
-                                                                "account_id":  2,
-                                                                "visual_en":  "26-year-old focused young Vietnamese female apprentice in a crisp beige cotton apron over a white t-shirt, hair tied neatly back, earnest expression",
-                                                                "voice_en":  "locked consistent clear bright young Vietnamese female voice, 205Hz, expressive earnest diction, native Northern Vietnamese Hanoi accent"
-                                                            },
-                                                            {
-                                                                "key":  "Khách Đặt Hàng",
-                                                                "account_id":  10,
-                                                                "visual_en":  "38-year-old sharp Vietnamese corporate buyer in a tailored navy blazer over a white shirt, confident posture",
-                                                                "voice_en":  "locked consistent crisp confident Vietnamese male tenor voice, 138Hz, direct businesslike diction, native Northern Vietnamese Hanoi accent"
-                                                            }
-                                                        ],
-                                         "scenes":  [
-                                                        {
-                                                            "idx":  1,
-                                                            "speaker":  "Khách Đặt Hàng",
-                                                            "listener":  "Chú Hùng",
-                                                            "dialogue":  "Đơn hàng năm trăm chiếc này mà trễ một giờ thôi, bên tôi hủy hợp đồng ngay tại xưởng!",
-                                                            "shot_type":  "punchin_60_to_85",
-                                                            "motion_en":  "Immediately at 0.1s at the foreground workbench edge, Khách Đặt Hàng taps a folder firmly on the table while confronting Chú Hùng. Chú Hùng keeps his lips 100% sealed shut."
-                                                        },
-                                                        {
-                                                            "idx":  2,
-                                                            "speaker":  "Minh Anh",
-                                                            "listener":  "Chú Hùng",
-                                                            "dialogue":  "Chú ơi, máy đánh bóng vừa kẹt trục rồi, giờ mình làm sao kịp giao trước trưa ạ?",
-                                                            "shot_type":  "waist_60mm",
-                                                            "motion_en":  "Minh Anh on the left turns 3/4 toward Chú Hùng on the right with an anxious glance and natural hand gesture while speaking. Chú Hùng keeps his lips 100% sealed shut."
-                                                        },
-                                                        {
-                                                            "idx":  3,
-                                                            "speaker":  "Chú Hùng",
-                                                            "listener":  "Minh Anh",
-                                                            "dialogue":  "Bình tĩnh nào cháu, lấy bộ giũa tay trong ngăn tủ ra làm cùng chú ngay bây giờ!",
-                                                            "shot_type":  "closeup_85mm",
-                                                            "motion_en":  "Chú Hùng on the left turns 3/4 toward Minh Anh on the right with calm steady determination, nodding once while speaking. Minh Anh keeps her lips 100% sealed shut."
-                                                        },
-                                                        {
-                                                            "idx":  4,
-                                                            "speaker":  "Minh Anh",
-                                                            "listener":  "Chú Hùng",
-                                                            "dialogue":  "Cháu theo kịp nhịp của chú rồi, từng đường vân gỗ lên bóng đẹp không thua gì máy luôn!",
-                                                            "shot_type":  "punchin_60_to_85",
-                                                            "motion_en":  "Minh Anh on the left smiles with focused pride while holding up a finished wooden piece toward Chú Hùng on the right. Chú Hùng keeps his lips 100% sealed shut."
-                                                        },
-                                                        {
-                                                            "idx":  5,
-                                                            "speaker":  "Khách Đặt Hàng",
-                                                            "listener":  "Chú Hùng",
-                                                            "dialogue":  "Không ngờ giữa sự cố mà xưởng chú vẫn giao đủ hàng chuẩn từng milimet thế này!",
-                                                            "shot_type":  "waist_60mm",
-                                                            "motion_en":  "Khách Đặt Hàng on the left inspects the finished piece in hand and looks at Chú Hùng on the right with genuine respect. Chú Hùng keeps his lips 100% sealed shut."
-                                                        },
-                                                        {
-                                                            "idx":  6,
-                                                            "speaker":  "Chú Hùng",
-                                                            "listener":  "Minh Anh",
-                                                            "dialogue":  "Nghề thủ công sống bằng chữ tín, máy móc có thể hỏng chứ đôi tay người thợ thì không!",
-                                                            "shot_type":  "closeup_85mm",
-                                                            "motion_en":  "Chú Hùng on the left speaks with warm pride to Minh Anh on the right at chest-level eye line. Minh Anh keeps her lips 100% sealed shut."
-                                                        }
-                                                    ],
-                                         "caption":  "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước."
-                                     },
-                        "caption":  "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước.",
-                        "script":  "Cảnh 01 (Khách Đặt Hàng): Đơn hàng năm trăm chiếc này mà trễ một giờ thôi, bên tôi hủy hợp đồng ngay tại xưởng!\nCảnh 02 (Minh Anh): Chú ơi, máy đánh bóng vừa kẹt trục rồi, giờ mình làm sao kịp giao trước trưa ạ?\nCảnh 03 (Chú Hùng): Bình tĩnh nào cháu, lấy bộ giũa tay trong ngăn tủ ra làm cùng chú ngay bây giờ!\nCảnh 04 (Minh Anh): Cháu theo kịp nhịp của chú rồi, từng đường vân gỗ lên bóng đẹp không thua gì máy luôn!\nCảnh 05 (Khách Đặt Hàng): Không ngờ giữa sự cố mà xưởng chú vẫn giao đủ hàng chuẩn từng milimet thế này!\nCảnh 06 (Chú Hùng): Nghề thủ công sống bằng chữ tín, máy móc có thể hỏng chứ đôi tay người thợ thì không!",
-                        "substep":  0,
-                        "autoJobStatus":  "done",
-                        "autoJobPct":  100,
-                        "autoJobMsg":  "✅ Đã xuất bộ 4 file sạch vào 01-pages/vn-phim-gia-dinh/03-noi-dung/cho-duyet/ \u0026 chuyển thẳng sang Phòng Kiểm duyệt!",
-                        "stepName":  "Phụ đề, Caption \u0026 Tư liệu",
-                        "pageSlug":  "vn-phim-gia-dinh",
-                        "itemFolder":  "2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong",
-                        "folderState":  "cho-duyet",
-                        "draft":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/video-chinh.mp4",
-                        "subs":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/phu-de.srt",
-                        "thumb":  "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/anh-bia.png",
-                        "muse":  "http://127.0.0.1:49686",
-                        "rights":  "Sản xuất tự động nguyên gốc 100% qua Xưởng Sản Xuất Phim Việt (6 cảnh · 29.2s)",
-                        "format":  "Video",
-                        "returned":  false
-                    },
-                    {
-                        "id":  "M-101",
-                        "sample":  true,
-                        "kind":  "key",
-                        "rev":  1,
-                        "stage":  1,
-                        "title":  "Chuyện nghề qua một bức ảnh",
-                        "market":  "Việt Nam",
-                        "researcher":  "Linh",
-                        "producer":  "Hành",
-                        "notes":  "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
-                        "observed":  "2026-11-29",
-                        "comments":  [
-
-                                     ],
-                        "history":  [
-                                        {
-                                            "t":  "2026-11-29T19:07:30.603Z",
-                                            "msg":  "Khởi tạo hồ sơ mẫu"
-                                        }
-                                    ],
-                        "versions":  [
-
-                                     ]
-                    }
-                ]
+  "strictAuth": false,
+  "roles": {
+    "reviewer": "linhcute@halichi.vn"
+  },
+  "accounts": [
+    {
+      "username": "linh",
+      "name": "Linh",
+      "role": "CEO · Điều phối",
+      "roleType": "ceo",
+      "homeRoom": 0,
+      "pin": "1234"
+    },
+    {
+      "username": "van",
+      "name": "Vân",
+      "role": "Nghiên cứu Key Ngoại",
+      "roleType": "member",
+      "homeRoom": 1,
+      "pin": "1234"
+    },
+    {
+      "username": "hanh",
+      "name": "Hành",
+      "role": "Sản xuất Video chính",
+      "roleType": "member",
+      "homeRoom": 2,
+      "pin": "1234"
+    },
+    {
+      "username": "tuan",
+      "name": "Tuân",
+      "role": "Sản xuất Video & Ảnh",
+      "roleType": "member",
+      "homeRoom": 2,
+      "pin": "1234"
+    },
+    {
+      "username": "vu",
+      "name": "Vũ",
+      "role": "Sản xuất Video & Ảnh",
+      "roleType": "member",
+      "homeRoom": 2,
+      "pin": "1234"
+    },
+    {
+      "username": "linhcute",
+      "name": "Linh Cute",
+      "role": "Kiểm duyệt nội dung",
+      "roleType": "reviewer",
+      "homeRoom": 3,
+      "pin": "1234"
+    },
+    {
+      "username": "thuy",
+      "name": "Thủy",
+      "role": "Page & Nhóm Việt",
+      "roleType": "member",
+      "homeRoom": 4,
+      "pin": "1234"
+    },
+    {
+      "username": "lan",
+      "name": "Lan",
+      "role": "Page & Nhóm Ngoại",
+      "roleType": "member",
+      "homeRoom": 4,
+      "pin": "1234"
+    },
+    {
+      "username": "thao",
+      "name": "Thảo",
+      "role": "Dữ liệu & Báo cáo 24h/72h",
+      "roleType": "member",
+      "homeRoom": 5,
+      "pin": "1234"
+    }
+  ],
+  "pages": [
+    {
+      "id": "pg-vn-drama-1",
+      "name": "VN Phim Gia Đình",
+      "slug": "vn-phim-gia-dinh",
+      "kind": "Page BKT",
+      "market": "Việt Nam",
+      "owner": "Thủy",
+      "status": "Đang vận hành",
+      "url": "https://facebook.com"
+    },
+    {
+      "id": "pg-vn-drama-2",
+      "name": "VN Rạp Phim Hào Môn",
+      "slug": "vn-rap-phim-hao-mon",
+      "kind": "Page BKT",
+      "market": "Việt Nam",
+      "owner": "Thủy",
+      "status": "Đang tăng trưởng",
+      "url": "https://facebook.com"
+    },
+    {
+      "id": "pg-us-drama-1",
+      "name": "US Family Drama Shorts",
+      "slug": "us-family-drama-shorts",
+      "kind": "Page BKT",
+      "market": "Nước ngoài",
+      "owner": "Lan",
+      "status": "Đang vận hành",
+      "url": "https://facebook.com"
+    }
+  ],
+  "meetings": [
+    {
+      "room": 0,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-Phong-CEO",
+      "topic": "Giao ban điều phối & tháo gỡ điểm nghẽn",
+      "lastKnock": ""
+    },
+    {
+      "room": 1,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-Nghien-Cuu",
+      "topic": "Bàn góc triển khai Key Việt & Ngoại",
+      "lastKnock": "2026-12-01T07:26:03.597Z"
+    },
+    {
+      "room": 2,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-San-Xuat",
+      "topic": "Rà kịch bản, cảnh dựng & dự án Muse",
+      "lastKnock": ""
+    },
+    {
+      "room": 3,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-Kiem-Duyet",
+      "topic": "Đối chiếu phụ đề & bản quyền tư liệu",
+      "lastKnock": ""
+    },
+    {
+      "room": 4,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-Page-Nhom",
+      "topic": "Phối hợp lịch đăng giờ vàng & seeding",
+      "lastKnock": ""
+    },
+    {
+      "room": 5,
+      "active": false,
+      "link": "https://meet.jit.si/Halichi-HQ-Du-Lieu",
+      "topic": "Đọc báo cáo 24h/72h & đề xuất chuỗi bài",
+      "lastKnock": ""
+    }
+  ],
+  "eodReports": [
+    {
+      "id": "eod-1",
+      "author": "Vân",
+      "room": 1,
+      "date": "2026-11-30",
+      "done": "Quét 5 nguồn xu hướng thú cưng thị trường Mỹ, bóc tách tín hiệu cho bài THU-NGOAI-01 và M-103.",
+      "blockers": "Cần chốt thêm 1 góc quay thực tế để tránh trùng mở đầu với kênh đối thủ.",
+      "plan": "Hoàn tất gửi 2 key ngoại lên bàn Chị Linh trước 11h00 sáng mai.",
+      "ack": true,
+      "t": "2026-11-30T11:30:00.000Z"
+    },
+    {
+      "id": "eod-2",
+      "author": "Hành",
+      "room": 2,
+      "date": "2026-11-30",
+      "done": "Đang dựng bản nháp v1 cho hồ sơ M-102 (Một ngày làm việc tại xưởng), đã xong phần thô 35 giây đầu.",
+      "blockers": "Không có vướng mắc.",
+      "plan": "Xuất phụ đề, viết caption bàn giao và gửi sang Linh Cute kiểm duyệt.",
+      "ack": false,
+      "t": "2026-11-30T12:15:00.000Z"
+    }
+  ],
+  "docs": [
+    {
+      "id": "doc-1",
+      "category": "Quy chuẩn đặt tên",
+      "title": "Quy tắc đặt tên Hồ sơ & Chuỗi bài theo Thị trường",
+      "content": "Định dạng chuẩn: [Việt / Ngoại] | [Video / Reel / Ảnh] | [Tên Key] | [Bài 01..03].\nMỗi hồ sơ theo dõi chính xác 1 link bài đăng thực tế để Thảo đo mốc 24h và 72h không bị lệch số."
+    },
+    {
+      "id": "doc-2",
+      "category": "Sản xuất & Muse",
+      "title": "Checklist bàn giao Sản xuất sang Kiểm duyệt",
+      "content": "1. Hook 3 giây đầu đặt câu hỏi hoặc tình huống trực diện.\n2. Đính kèm đủ Link dự án Muse (nếu có), Link bản dựng xem được ngay và Link phụ đề.\n3. Ghi rõ nguồn tư liệu tự quay / AI tạo mới, tuyệt đối không dính watermark nền tảng khác."
+    },
+    {
+      "id": "doc-3",
+      "category": "Kiểm duyệt Page BKT",
+      "title": "Tiêu chí duyệt nội dung an toàn cho Page bật kiếm tiền",
+      "content": "Linh Cute kiểm tra: (1) Phụ đề khớp lời đọc, không sai chính tả; (2) Hình ảnh/âm thanh nguyên gốc; (3) Nếu trả sửa phải ghi rõ mốc giây cụ thể (VD: 00:08–00:12) để người dựng sửa gọn trong 1 lần."
+    },
+    {
+      "id": "doc-4",
+      "category": "Đo lường 24h / 72h",
+      "title": "Quy tắc phân biệt 0 lượt xem và Chưa có số liệu",
+      "content": "Khi chưa chạm mốc 24h hoặc 72h tính từ Giờ đăng thực tế, Thảo để trống ô số liệu (null). Chỉ điền số 0 khi đã kiểm tra bài đăng thực tế và kết quả đúng bằng 0 để AI cảnh báo lỗi phân phối Page."
+    }
+  ],
+  "roomChats": {
+    "0": [
+      {
+        "by": "Linh",
+        "text": "Mọi người cập nhật tiến độ trực tiếp trên thẻ Kanban từng phòng nhé!",
+        "t": "2026-11-30T02:30:00.000Z"
+      }
+    ],
+    "1": [
+      {
+        "by": "Vân",
+        "text": "Em đang bóc tách tín hiệu nhóm bài thú cưng thị trường ngoại.",
+        "t": "2026-11-30T02:45:00.000Z"
+      },
+      {
+        "by": "Linh",
+        "text": "Đang bóc tách tín hiệu 14 yếu tố & chuẩn hóa 2 hồ sơ Key Việt Nam...",
+        "t": "2026-12-01T10:20:13.328Z"
+      },
+      {
+        "by": "Vân",
+        "text": "Đang bóc tách tín hiệu 14 yếu tố & chuẩn hóa 2 hồ sơ Key Nước ngoài...",
+        "t": "2026-12-01T10:20:13.544Z"
+      }
+    ],
+    "2": [
+      {
+        "by": "Hành",
+        "text": "Đang dựng bài xưởng nghề M-102, chiều gửi Linh Cute duyệt bản v1.",
+        "t": "2026-11-30T03:00:00.000Z"
+      }
+    ],
+    "3": [
+      {
+        "by": "Linh Cute",
+        "text": "Đã duyệt PASS hồ sơ [M-102] (29.2s) chuyển sang Phòng Vận hành Page.",
+        "t": "2026-12-01T10:20:14.451Z"
+      }
+    ],
+    "4": [],
+    "5": []
+  },
+  "notifications": [
+    {
+      "id": "nt-de28bcd",
+      "text": "🎬 Phim [M-102] Một ngày làm việc tại xưởng đã quay & dựng xong tự động — chờ Phòng Kiểm duyệt xem duyệt!",
+      "room": 3,
+      "read": false,
+      "t": "2026-12-01T09:32:30.448Z"
+    },
+    {
+      "id": "nt-81aaaa5",
+      "text": "🎬 Phim [HL-EA6CBCD1] Test E2E Luồng Tự Động đã quay & dựng xong tự động — chờ Phòng Kiểm duyệt xem duyệt!",
+      "room": 3,
+      "read": false,
+      "t": "2026-12-01T09:08:26.223Z"
+    },
+    {
+      "id": "nt-fbd383d",
+      "text": "🔔 Linh vừa gõ cửa gọi Phòng Nghiên cứu!",
+      "room": 1,
+      "read": false,
+      "t": "2026-12-01T07:26:03.597Z"
+    },
+    {
+      "id": "nt-e414ffc",
+      "text": "🔔 Linh vừa gõ cửa gọi Phòng Nghiên cứu!",
+      "room": 1,
+      "read": false,
+      "t": "2026-11-30T14:06:41.372Z"
+    },
+    {
+      "id": "nt-1",
+      "text": "Hành đã nộp Báo cáo cuối ngày (Phòng Sản xuất) chờ Linh xem.",
+      "room": 0,
+      "read": false,
+      "t": "2026-11-30T12:15:00.000Z"
+    },
+    {
+      "id": "nt-2",
+      "text": "Hồ sơ M-101 (Chuyện nghề qua một bức ảnh) đang chờ Linh chốt key tại Phòng CEO.",
+      "room": 0,
+      "read": false,
+      "t": "2026-11-30T02:20:00.000Z"
+    }
+  ],
+  "staff": [
+    [
+      {
+        "id": "s-ceo-linh",
+        "name": "Linh",
+        "role": "CEO · Điều phối",
+        "gender": "f",
+        "color": "#e5c58e",
+        "mode": "auto"
+      }
+    ],
+    [
+      {
+        "id": "s-nc-linh",
+        "name": "Linh",
+        "role": "Key Việt Nam",
+        "gender": "f",
+        "color": "#cca2fa",
+        "mode": "auto"
+      },
+      {
+        "id": "s-nc-van",
+        "name": "Vân",
+        "role": "Key Nước ngoài",
+        "gender": "f",
+        "color": "#83cabc",
+        "mode": "auto"
+      }
+    ],
+    [
+      {
+        "id": "s-sx-hanh",
+        "name": "Hành",
+        "role": "Video chính",
+        "gender": "m",
+        "color": "#7dd3fc",
+        "mode": "auto"
+      },
+      {
+        "id": "s-sx-tuan",
+        "name": "Tuân",
+        "role": "Video & Hình ảnh",
+        "gender": "m",
+        "color": "#8dcbd0",
+        "mode": "auto"
+      },
+      {
+        "id": "s-sx-vu",
+        "name": "Vũ",
+        "role": "Video & Hình ảnh",
+        "gender": "m",
+        "color": "#c4b5fd",
+        "mode": "auto"
+      }
+    ],
+    [
+      {
+        "id": "s-kd-linhcute",
+        "name": "Linh Cute",
+        "role": "Kiểm duyệt nội dung",
+        "gender": "f",
+        "color": "#f5a9cb",
+        "mode": "auto"
+      }
+    ],
+    [
+      {
+        "id": "s-vh-thuy",
+        "name": "Thủy",
+        "role": "Page & Nhóm Việt",
+        "gender": "f",
+        "color": "#86efac",
+        "mode": "auto"
+      },
+      {
+        "id": "s-vh-lan",
+        "name": "Lan",
+        "role": "Page & Nhóm Ngoại",
+        "gender": "f",
+        "color": "#93c5fd",
+        "mode": "auto"
+      }
+    ],
+    [
+      {
+        "id": "s-dl-thao",
+        "name": "Thảo",
+        "role": "Số liệu 24h / 72h",
+        "gender": "f",
+        "color": "#fcd34d",
+        "mode": "auto"
+      }
+    ]
+  ],
+  "records": [
+    {
+      "title": "Việt | Phim ngắn | LINH XINH ĐẸP | Tập 01",
+      "notes": "[Giải phẫu 14 Yếu tố · Linh AI] Chủ đề gốc: LINH XINH ĐẸP.\n• Tín hiệu thắng (Hormone): Adrenaline (chèn ép lễ nghĩa/tay nghề ở Cảnh 01) → Oxytocin & Dopamine (bảo vệ cha mẹ + phản đòn chuyên môn thuyết phục).\n• Hook 0.0s–3.0s: Khung trung cảnh 60mm High-Key, đạo cụ mỏ neo đặt sát mép bàn tiền cảnh bị đẩy gạt ngay tại 0.1s mở màn.\n• Góc tái tạo Original 100% (VN): Xây dựng bộ 3 nhân vật hoàn toàn mới, khóa chuẩn giọng Bắc Hà Nội, mỗi cảnh đúng 1 người nói 1 câu móc xích Nhân-Quả, 0% chữ rác trên hình. [Khả năng cao]",
+      "market": "Việt Nam",
+      "researcher": "Linh",
+      "observed": "2026-11-30",
+      "deadline": "",
+      "source": "https://www.facebook.com/reels/search/?q=viet-phim-ngan-linh-xinh-dep-tap-01",
+      "id": "HL-eb9464e2",
+      "kind": "key",
+      "rev": 12,
+      "stage": 1,
+      "producer": "Tuân",
+      "comments": [
+        {
+          "by": "Linh",
+          "text": "✅ Đã hoàn tất 4 bước Nghiên cứu, lưu phiếu phân tích tại 01-pages/vn-phim-gia-dinh/02-market-audit/key-hl-eb9464e2.md và trình CEO Linh duyệt.",
+          "t": "2026-12-01T10:20:13.387Z"
+        },
+        {
+          "by": "Linh",
+          "text": "[CEO Co-Pilot · Đã thẩm định] Đề xuất giao Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)), Page 'VN Phim Gia Đình'. Hồ sơ đã gán sẵn thông số, Chủ dự án Ethan chỉ cần bấm '🎬 Duyệt Key & Tự động sản xuất 100%'.",
+          "t": "2026-12-01T10:20:13.822Z"
+        }
+      ],
+      "versions": [],
+      "history": [
+        {
+          "t": "2026-11-29T19:22:55.123Z",
+          "msg": "Tạo hồ sơ"
+        },
+        {
+          "t": "2026-12-01T07:27:11.890Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T07:27:15.147Z",
+          "msg": "Chuyển bước trong phòng → Chốt góc nguyên gốc"
+        },
+        {
+          "t": "2026-12-01T07:27:20.347Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T07:27:23.235Z",
+          "msg": "Chuyển bước trong phòng → Săn nguồn & Ghi nhận"
+        },
+        {
+          "t": "2026-12-01T07:28:00.422Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T07:28:01.244Z",
+          "msg": "Chuyển bước trong phòng → Chốt góc nguyên gốc"
+        },
+        {
+          "t": "2026-12-01T07:28:01.925Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T07:28:02.590Z",
+          "msg": "Chuyển bước trong phòng → Săn nguồn & Ghi nhận"
+        },
+        {
+          "t": "2026-12-01T10:20:13.348Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.367Z",
+          "msg": "Linh gửi CEO chốt key"
+        },
+        {
+          "t": "2026-12-01T10:20:13.795Z",
+          "msg": "Cập nhật hồ sơ"
+        }
+      ],
+      "substep": 0,
+      "stepName": "Kiểm chuẩn & Trình CEO",
+      "page": "VN Phim Gia Đình",
+      "filmDuration": "short_6",
+      "pageSlug": "vn-phim-gia-dinh",
+      "returned": false,
+      "scriptMode": "antigravity_ai",
+      "feedback": "[Định hướng CEO Linh] Phân công: Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)) · Page đích: VN Phim Gia Đình. Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+    },
+    {
+      "id": "THU-NGOAI-01",
+      "sample": true,
+      "kind": "key",
+      "rev": 11,
+      "stage": 1,
+      "title": "Ngoại | Drama | Nhật ký chăm sóc thú cưng | Tập 01",
+      "market": "Nước ngoài",
+      "researcher": "Vân",
+      "producer": "Vũ",
+      "notes": "[Giải phẫu 14 Yếu tố · Vân AI] Chủ đề gốc: Nhật ký chăm sóc thú cưng.\n• Tín hiệu thắng (Hormone): Adrenaline (coi thường xuất thân 3s đầu) → Dopamine (lật thế cờ bằng bằng sáng chế/chữ ký quyết định).\n• Hook 0.0s–3.0s: Cận mặt bàn đá cẩm thạch, tay phản diện gạt mạnh chiếc hộp gỗ thủ công ra sát mép bàn kèm lời miệt thị trực diện.\n• Góc tái tạo Original 100% (US): Đổi mới hoàn toàn sang bối cảnh gia đình thượng lưu Mỹ (Victoria – Liam – Arthur), lời thoại tiếng Anh nhịp nhanh 15 chữ/cảnh, an toàn tuyệt đối cho Page BKT. [Khả năng cao]",
+      "observed": "2026-11-29",
+      "comments": [
+        {
+          "by": "Vân",
+          "text": "✅ Đã hoàn tất 4 bước Nghiên cứu, lưu phiếu phân tích tại 01-pages/us-family-drama-shorts/02-market-audit/key-thu-ngoai-01.md và trình CEO Linh duyệt.",
+          "t": "2026-12-01T10:20:13.636Z"
+        },
+        {
+          "by": "Linh",
+          "text": "[CEO Co-Pilot · Đã thẩm định] Đề xuất giao Vũ (Chuyên môn US Family Drama tiếng Anh (Vũ đang rảnh ghế)), Page 'US Family Drama Shorts'. Hồ sơ đã gán sẵn thông số, Chủ dự án Ethan chỉ cần bấm '🎬 Duyệt Key & Tự động sản xuất 100%'.",
+          "t": "2026-12-01T10:20:13.886Z"
+        }
+      ],
+      "history": [
+        {
+          "t": "2026-11-29T19:19:27.668Z",
+          "msg": "Mở luồng chạy thử tại phòng Nghiên cứu"
+        },
+        {
+          "t": "2026-12-01T07:27:42.646Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T07:27:43.112Z",
+          "msg": "Chuyển bước trong phòng → Chốt góc nguyên gốc"
+        },
+        {
+          "t": "2026-12-01T07:27:43.470Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T07:28:09.412Z",
+          "msg": "Chuyển bước trong phòng → Săn nguồn & Ghi nhận"
+        },
+        {
+          "t": "2026-12-01T07:28:09.813Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T07:28:10.152Z",
+          "msg": "Chuyển bước trong phòng → Chốt góc nguyên gốc"
+        },
+        {
+          "t": "2026-12-01T07:28:10.459Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.573Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.609Z",
+          "msg": "Vân gửi CEO chốt key"
+        },
+        {
+          "t": "2026-12-01T10:20:13.852Z",
+          "msg": "Cập nhật hồ sơ"
+        }
+      ],
+      "versions": [],
+      "substep": 0,
+      "stepName": "Kiểm chuẩn & Trình CEO",
+      "page": "US Family Drama Shorts",
+      "filmDuration": "short_6",
+      "source": "https://www.facebook.com/reels/search/?q=ngoai-drama-nhat-ky-cham-soc-thu-cung-tap-01",
+      "pageSlug": "us-family-drama-shorts",
+      "returned": false,
+      "scriptMode": "antigravity_ai",
+      "feedback": "[Định hướng CEO Linh] Phân công: Vũ (Chuyên môn US Family Drama tiếng Anh (Vũ đang rảnh ghế)) · Page đích: US Family Drama Shorts. Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+    },
+    {
+      "id": "THU-VIET-01",
+      "sample": true,
+      "kind": "key",
+      "rev": 7,
+      "stage": 1,
+      "title": "Việt | Phim ngắn | Một ngày ở làng nghề | Tập 01",
+      "market": "Việt Nam",
+      "researcher": "Linh",
+      "producer": "Tuân",
+      "notes": "[Giải phẫu 14 Yếu tố · Linh AI] Chủ đề gốc: Một ngày ở làng nghề.\n• Tín hiệu thắng (Hormone): Adrenaline (chèn ép lễ nghĩa/tay nghề ở Cảnh 01) → Oxytocin & Dopamine (bảo vệ cha mẹ + phản đòn chuyên môn thuyết phục).\n• Hook 0.0s–3.0s: Khung trung cảnh 60mm High-Key, đạo cụ mỏ neo đặt sát mép bàn tiền cảnh bị đẩy gạt ngay tại 0.1s mở màn.\n• Góc tái tạo Original 100% (VN): Xây dựng bộ 3 nhân vật hoàn toàn mới, khóa chuẩn giọng Bắc Hà Nội, mỗi cảnh đúng 1 người nói 1 câu móc xích Nhân-Quả, 0% chữ rác trên hình. [Khả năng cao]",
+      "observed": "2026-11-29",
+      "comments": [
+        {
+          "by": "Linh",
+          "text": "✅ Đã hoàn tất 4 bước Nghiên cứu, lưu phiếu phân tích tại 01-pages/vn-phim-gia-dinh/02-market-audit/key-thu-viet-01.md và trình CEO Linh duyệt.",
+          "t": "2026-12-01T10:20:13.482Z"
+        },
+        {
+          "by": "Linh",
+          "text": "[CEO Co-Pilot · Đã thẩm định] Đề xuất giao Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)), Page 'VN Phim Gia Đình'. Hồ sơ đã gán sẵn thông số, Chủ dự án Ethan chỉ cần bấm '🎬 Duyệt Key & Tự động sản xuất 100%'.",
+          "t": "2026-12-01T10:20:13.944Z"
+        }
+      ],
+      "history": [
+        {
+          "t": "2026-11-29T19:19:27.668Z",
+          "msg": "Mở luồng chạy thử tại phòng Nghiên cứu"
+        },
+        {
+          "t": "2026-12-01T07:28:36.791Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T07:28:38.282Z",
+          "msg": "Chuyển bước trong phòng → Chốt góc nguyên gốc"
+        },
+        {
+          "t": "2026-12-01T07:28:41.477Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.420Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.457Z",
+          "msg": "Linh gửi CEO chốt key"
+        },
+        {
+          "t": "2026-12-01T10:20:13.912Z",
+          "msg": "Cập nhật hồ sơ"
+        }
+      ],
+      "versions": [],
+      "substep": 0,
+      "stepName": "Kiểm chuẩn & Trình CEO",
+      "page": "VN Phim Gia Đình",
+      "filmDuration": "short_6",
+      "source": "https://www.facebook.com/reels/search/?q=viet-phim-ngan-mot-ngay-o-lang-nghe-tap-01",
+      "pageSlug": "vn-phim-gia-dinh",
+      "returned": false,
+      "scriptMode": "antigravity_ai",
+      "feedback": "[Định hướng CEO Linh] Phân công: Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)) · Page đích: VN Phim Gia Đình. Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+    },
+    {
+      "id": "M-103",
+      "sample": true,
+      "kind": "key",
+      "rev": 5,
+      "stage": 1,
+      "substep": 0,
+      "stepName": "Kiểm chuẩn & Trình CEO",
+      "title": "Ngoại | Drama | Nhật ký chăm sóc thú cưng | Tập 01",
+      "market": "Nước ngoài",
+      "researcher": "Vân",
+      "producer": "Vũ",
+      "notes": "[Giải phẫu 14 Yếu tố · Vân AI] Chủ đề gốc: Nhật ký chăm sóc thú cưng.\n• Tín hiệu thắng (Hormone): Adrenaline (coi thường xuất thân 3s đầu) → Dopamine (lật thế cờ bằng bằng sáng chế/chữ ký quyết định).\n• Hook 0.0s–3.0s: Cận mặt bàn đá cẩm thạch, tay phản diện gạt mạnh chiếc hộp gỗ thủ công ra sát mép bàn kèm lời miệt thị trực diện.\n• Góc tái tạo Original 100% (US): Đổi mới hoàn toàn sang bối cảnh gia đình thượng lưu Mỹ (Victoria – Liam – Arthur), lời thoại tiếng Anh nhịp nhanh 15 chữ/cảnh, an toàn tuyệt đối cho Page BKT. [Khả năng cao]",
+      "observed": "2026-11-29",
+      "comments": [
+        {
+          "by": "Vân",
+          "text": "✅ Đã hoàn tất 4 bước Nghiên cứu, lưu phiếu phân tích tại 01-pages/us-family-drama-shorts/02-market-audit/key-m-103.md và trình CEO Linh duyệt.",
+          "t": "2026-12-01T10:20:13.700Z"
+        },
+        {
+          "by": "Linh",
+          "text": "[CEO Co-Pilot · Đã thẩm định] Đề xuất giao Vũ (Chuyên môn US Family Drama tiếng Anh (Vũ đang rảnh ghế)), Page 'US Family Drama Shorts'. Hồ sơ đã gán sẵn thông số, Chủ dự án Ethan chỉ cần bấm '🎬 Duyệt Key & Tự động sản xuất 100%'.",
+          "t": "2026-12-01T10:20:14.006Z"
+        }
+      ],
+      "history": [
+        {
+          "t": "2026-11-29T19:07:30.603Z",
+          "msg": "Khởi tạo hồ sơ mẫu"
+        },
+        {
+          "t": "2026-11-30T13:49:55.366Z",
+          "msg": "Chuyển bước trong phòng → Bóc tách tín hiệu"
+        },
+        {
+          "t": "2026-12-01T10:20:13.661Z",
+          "msg": "Chuyển bước trong phòng → Kiểm chuẩn & Trình CEO"
+        },
+        {
+          "t": "2026-12-01T10:20:13.683Z",
+          "msg": "Vân gửi CEO chốt key"
+        },
+        {
+          "t": "2026-12-01T10:20:13.977Z",
+          "msg": "Cập nhật hồ sơ"
+        }
+      ],
+      "versions": [],
+      "page": "US Family Drama Shorts",
+      "filmDuration": "short_6",
+      "source": "https://www.facebook.com/reels/search/?q=ngoai-drama-nhat-ky-cham-soc-thu-cung-tap-01",
+      "pageSlug": "us-family-drama-shorts",
+      "returned": false,
+      "scriptMode": "antigravity_ai",
+      "feedback": "[Định hướng CEO Linh] Phân công: Vũ (Chuyên môn US Family Drama tiếng Anh (Vũ đang rảnh ghế)) · Page đích: US Family Drama Shorts. Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+    },
+    {
+      "id": "M-102",
+      "sample": true,
+      "kind": "key",
+      "rev": 8,
+      "stage": 4,
+      "title": "Một ngày làm việc tại xưởng",
+      "market": "Việt Nam",
+      "researcher": "Linh",
+      "producer": "Hành",
+      "notes": "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
+      "observed": "2026-11-29",
+      "comments": [
+        {
+          "by": "Linh Cute",
+          "text": "✅ [QA PASS 4/4 · Linh Cute AI] Đạt chuẩn Page BKT: Video 720x1280 (29.2s, Audio Peak RMS=6106) · Phụ đề 6 câu khớp chuẩn · Ảnh bìa & Caption sạch chính sách. [Chắc] → Đã chuyển sang Phòng Page lên lịch Giờ vàng!",
+          "t": "2026-12-01T10:20:14.427Z"
+        },
+        {
+          "by": "Thủy",
+          "text": "[Thủy AI · Đã xếp lịch Giờ vàng] Đã khóa khung giờ vàng 2026-12-01T19:30 (GMT+7) trên 'VN Phim Gia Đình' và chuẩn hóa Caption + Hashtag. Gói 4 file sẵn sàng tại `01-pages/vn-phim-gia-dinh/03-noi-dung/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/`. Sau khi đăng lên Facebook, dán URL thật vào ô 'Link bài đã đăng' và bấm Xác nhận!",
+          "t": "2026-12-01T10:20:14.563Z"
+        }
+      ],
+      "history": [
+        {
+          "t": "2026-11-29T19:07:30.603Z",
+          "msg": "Khởi tạo hồ sơ mẫu"
+        },
+        {
+          "t": "2026-12-01T09:18:10.261Z",
+          "msg": "Antigravity AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse"
+        },
+        {
+          "t": "2026-12-01T09:20:37.875Z",
+          "msg": "Chuyển bước trong phòng → Phụ đề, Caption & Tư liệu"
+        },
+        {
+          "t": "2026-12-01T09:25:45.880Z",
+          "msg": "Antigravity AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse"
+        },
+        {
+          "t": "2026-12-01T09:32:30.448Z",
+          "msg": "🎬 Xưởng Phim hoàn tất bản dựng v1 (29.2s) → Lưu vào 01-pages/vn-phim-gia-dinh/03-noi-dung/cho-duyet/ & tự đẩy sang Kiểm duyệt"
+        },
+        {
+          "t": "2026-12-01T10:20:14.406Z",
+          "msg": "Linh Cute kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
+        },
+        {
+          "t": "2026-12-01T10:20:14.523Z",
+          "msg": "Chuyển bước trong phòng → Xuất bản & Phân phối nhóm"
+        },
+        {
+          "t": "2026-12-01T10:20:42.705Z",
+          "msg": "Chuyển bước trong phòng → Xuất bản & Phân phối nhóm"
+        }
+      ],
+      "versions": [
+        {
+          "t": "2026-12-01T09:32:30.448Z",
+          "producer": "Hành",
+          "muse": "http://127.0.0.1:49686",
+          "draft": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/video-chinh.mp4",
+          "subs": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/phu-de.srt",
+          "thumb": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/anh-bia.png",
+          "caption": "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước.",
+          "rights": "Sản xuất tự động nguyên gốc 100% qua Xưởng Sản Xuất Phim Việt (6 cảnh · 29.2s)"
+        }
+      ],
+      "filmPlan": {
+        "title": "Một ngày làm việc tại xưởng",
+        "market": "Việt Nam",
+        "location_en": "Bright high-key modern Vietnamese artisan craft workshop interior with warm cream walls, neatly arranged wooden worktables, natural daylight mixed with softbox studio lighting, polished wood workbench edge in lower foreground, f/2.0 commercial short-drama look",
+        "characters": [
+          {
+            "key": "Chú Hùng",
+            "account_id": 1,
+            "visual_en": "55-year-old seasoned Vietnamese master craftsman in a neat dark olive short-sleeve linen work shirt, calm steady eyes, weathered capable hands",
+            "voice_en": "locked consistent deep dignified mature Vietnamese male baritone voice, 115Hz, calm authoritative diction, native Northern Vietnamese Hanoi accent"
+          },
+          {
+            "key": "Minh Anh",
+            "account_id": 2,
+            "visual_en": "26-year-old focused young Vietnamese female apprentice in a crisp beige cotton apron over a white t-shirt, hair tied neatly back, earnest expression",
+            "voice_en": "locked consistent clear bright young Vietnamese female voice, 205Hz, expressive earnest diction, native Northern Vietnamese Hanoi accent"
+          },
+          {
+            "key": "Khách Đặt Hàng",
+            "account_id": 10,
+            "visual_en": "38-year-old sharp Vietnamese corporate buyer in a tailored navy blazer over a white shirt, confident posture",
+            "voice_en": "locked consistent crisp confident Vietnamese male tenor voice, 138Hz, direct businesslike diction, native Northern Vietnamese Hanoi accent"
+          }
+        ],
+        "scenes": [
+          {
+            "idx": 1,
+            "speaker": "Khách Đặt Hàng",
+            "listener": "Chú Hùng",
+            "dialogue": "Đơn hàng năm trăm chiếc này mà trễ một giờ thôi, bên tôi hủy hợp đồng ngay tại xưởng!",
+            "shot_type": "punchin_60_to_85",
+            "motion_en": "Immediately at 0.1s at the foreground workbench edge, Khách Đặt Hàng taps a folder firmly on the table while confronting Chú Hùng. Chú Hùng keeps his lips 100% sealed shut."
+          },
+          {
+            "idx": 2,
+            "speaker": "Minh Anh",
+            "listener": "Chú Hùng",
+            "dialogue": "Chú ơi, máy đánh bóng vừa kẹt trục rồi, giờ mình làm sao kịp giao trước trưa ạ?",
+            "shot_type": "waist_60mm",
+            "motion_en": "Minh Anh on the left turns 3/4 toward Chú Hùng on the right with an anxious glance and natural hand gesture while speaking. Chú Hùng keeps his lips 100% sealed shut."
+          },
+          {
+            "idx": 3,
+            "speaker": "Chú Hùng",
+            "listener": "Minh Anh",
+            "dialogue": "Bình tĩnh nào cháu, lấy bộ giũa tay trong ngăn tủ ra làm cùng chú ngay bây giờ!",
+            "shot_type": "closeup_85mm",
+            "motion_en": "Chú Hùng on the left turns 3/4 toward Minh Anh on the right with calm steady determination, nodding once while speaking. Minh Anh keeps her lips 100% sealed shut."
+          },
+          {
+            "idx": 4,
+            "speaker": "Minh Anh",
+            "listener": "Chú Hùng",
+            "dialogue": "Cháu theo kịp nhịp của chú rồi, từng đường vân gỗ lên bóng đẹp không thua gì máy luôn!",
+            "shot_type": "punchin_60_to_85",
+            "motion_en": "Minh Anh on the left smiles with focused pride while holding up a finished wooden piece toward Chú Hùng on the right. Chú Hùng keeps his lips 100% sealed shut."
+          },
+          {
+            "idx": 5,
+            "speaker": "Khách Đặt Hàng",
+            "listener": "Chú Hùng",
+            "dialogue": "Không ngờ giữa sự cố mà xưởng chú vẫn giao đủ hàng chuẩn từng milimet thế này!",
+            "shot_type": "waist_60mm",
+            "motion_en": "Khách Đặt Hàng on the left inspects the finished piece in hand and looks at Chú Hùng on the right with genuine respect. Chú Hùng keeps his lips 100% sealed shut."
+          },
+          {
+            "idx": 6,
+            "speaker": "Chú Hùng",
+            "listener": "Minh Anh",
+            "dialogue": "Nghề thủ công sống bằng chữ tín, máy móc có thể hỏng chứ đôi tay người thợ thì không!",
+            "shot_type": "closeup_85mm",
+            "motion_en": "Chú Hùng on the left speaks with warm pride to Minh Anh on the right at chest-level eye line. Minh Anh keeps her lips 100% sealed shut."
+          }
+        ],
+        "caption": "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước."
+      },
+      "caption": "Một ngày làm việc tại xưởng — Máy móc có thể gặp sự cố, nhưng tay nghề và chữ tín của người thợ thì không bao giờ lùi bước. — Theo bạn cách xử lý này đã hợp tình hợp lý chưa?\n\n#PhimGiaDinh #PhimNganViet #ChuyenNhaMinh #TinhThan",
+      "script": "Cảnh 01 (Khách Đặt Hàng): Đơn hàng năm trăm chiếc này mà trễ một giờ thôi, bên tôi hủy hợp đồng ngay tại xưởng!\nCảnh 02 (Minh Anh): Chú ơi, máy đánh bóng vừa kẹt trục rồi, giờ mình làm sao kịp giao trước trưa ạ?\nCảnh 03 (Chú Hùng): Bình tĩnh nào cháu, lấy bộ giũa tay trong ngăn tủ ra làm cùng chú ngay bây giờ!\nCảnh 04 (Minh Anh): Cháu theo kịp nhịp của chú rồi, từng đường vân gỗ lên bóng đẹp không thua gì máy luôn!\nCảnh 05 (Khách Đặt Hàng): Không ngờ giữa sự cố mà xưởng chú vẫn giao đủ hàng chuẩn từng milimet thế này!\nCảnh 06 (Chú Hùng): Nghề thủ công sống bằng chữ tín, máy móc có thể hỏng chứ đôi tay người thợ thì không!",
+      "substep": 2,
+      "autoJobStatus": "done",
+      "autoJobPct": 100,
+      "autoJobMsg": "✅ Đã xuất bộ 4 file sạch vào 01-pages/vn-phim-gia-dinh/03-noi-dung/cho-duyet/ & chuyển thẳng sang Phòng Kiểm duyệt!",
+      "stepName": "Xuất bản & Phân phối nhóm",
+      "pageSlug": "vn-phim-gia-dinh",
+      "itemFolder": "2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong",
+      "folderState": "cho-duyet",
+      "draft": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/video-chinh.mp4",
+      "subs": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/phu-de.srt",
+      "thumb": "http://localhost:8787/media/pages/vn-phim-gia-dinh/cho-duyet/2026-12-01_M-102_mot-ngay-lam-viec-tai-xuong/anh-bia.png",
+      "muse": "http://127.0.0.1:49686",
+      "rights": "Sản xuất tự động nguyên gốc 100% qua Xưởng Sản Xuất Phim Việt (6 cảnh · 29.2s)",
+      "format": "Reel",
+      "returned": false,
+      "feedback": "[QA PASS 4/4 · Linh Cute AI] Đạt chuẩn Page BKT: Video 720x1280 (29.2s, Audio Peak RMS=6106) · Phụ đề 6 câu khớp chuẩn · Ảnh bìa & Caption sạch chính sách. [Chắc]",
+      "page": "VN Phim Gia Đình",
+      "scheduled": "2026-12-01T19:30"
+    },
+    {
+      "id": "M-101",
+      "sample": true,
+      "kind": "key",
+      "rev": 2,
+      "stage": 1,
+      "title": "Chuyện nghề qua một bức ảnh",
+      "market": "Việt Nam",
+      "researcher": "Linh",
+      "producer": "Tuân",
+      "notes": "Hồ sơ mẫu để trải nghiệm quy trình bàn giao.",
+      "observed": "2026-11-29",
+      "comments": [
+        {
+          "by": "Linh",
+          "text": "[CEO Co-Pilot · Đã thẩm định] Đề xuất giao Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)), Page 'VN Phim Gia Đình'. Hồ sơ đã gán sẵn thông số, Chủ dự án Ethan chỉ cần bấm '🎬 Duyệt Key & Tự động sản xuất 100%'.",
+          "t": "2026-12-01T10:20:14.070Z"
+        }
+      ],
+      "history": [
+        {
+          "t": "2026-11-29T19:07:30.603Z",
+          "msg": "Khởi tạo hồ sơ mẫu"
+        },
+        {
+          "t": "2026-12-01T10:20:14.038Z",
+          "msg": "Cập nhật hồ sơ"
+        }
+      ],
+      "versions": [],
+      "page": "VN Phim Gia Đình",
+      "filmDuration": "short_6",
+      "scriptMode": "antigravity_ai",
+      "feedback": "[Định hướng CEO Linh] Phân công: Tuân (Chuyên môn Phim Gia đình & Đời thực Việt (Tuân đang rảnh ghế)) · Page đích: VN Phim Gia Đình. Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình.",
+      "pageSlug": "vn-phim-gia-dinh"
+    }
+  ]
 }

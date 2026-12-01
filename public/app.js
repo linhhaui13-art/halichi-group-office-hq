@@ -227,6 +227,109 @@ let query = '';
 let busy = false;
 let currentProfile = { name: 'Linh', role: 'CEO · Điều phối', initials: 'LL', roleType: 'ceo', homeRoom: 0 };
 
+const DEFAULT_AI_PROFILES = {
+  linh: {
+    username: 'linh',
+    name: 'Linh',
+    summary: 'CEO Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/linh-ceo-va-key-viet.md',
+    markdown: '',
+  },
+  van: {
+    username: 'van',
+    name: 'Vân',
+    summary: 'Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/van-nghien-cuu-key-ngoai.md',
+    markdown: '',
+  },
+  hanh: {
+    username: 'hanh',
+    name: 'Hành',
+    summary: 'Tổng Đạo diễn Phim Hào môn, Thương trường & Tập chuẩn 10–20 cảnh',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/hanh-dao-dien-video-chinh.md',
+    markdown: '',
+  },
+  tuan: {
+    username: 'tuan',
+    name: 'Tuân',
+    summary: 'Đạo diễn Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/tuan-san-xuat-phim-viet.md',
+    markdown: '',
+  },
+  vu: {
+    username: 'vu',
+    name: 'Vũ',
+    summary: 'Đạo diễn US Family Drama Shorts (Thoại & Phụ đề tiếng Anh Mỹ)',
+    skills: [
+      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
+      'xay-dung-kich-ban-phim-ngan-trieu-view',
+      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
+      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
+    ],
+    profileRelPath: '03-van-phong-ao/nhan-su/vu-san-xuat-phim-ngoai.md',
+    markdown: '',
+  },
+  linhcute: {
+    username: 'linhcute',
+    name: 'Linh Cute',
+    summary: 'Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn Page BKT)',
+    skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'],
+    profileRelPath: '03-van-phong-ao/nhan-su/linh-cute-kiem-duyet-bkt.md',
+    markdown: '',
+  },
+  thuy: {
+    username: 'thuy',
+    name: 'Thủy',
+    summary: 'Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN',
+    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
+    profileRelPath: '03-van-phong-ao/nhan-su/thuy-van-hanh-page-viet.md',
+    markdown: '',
+  },
+  lan: {
+    username: 'lan',
+    name: 'Lan',
+    summary: 'Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ',
+    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
+    profileRelPath: '03-van-phong-ao/nhan-su/lan-van-hanh-page-ngoai.md',
+    markdown: '',
+  },
+  thao: {
+    username: 'thao',
+    name: 'Thảo',
+    summary: 'Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series',
+    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
+    profileRelPath: '03-van-phong-ao/nhan-su/thao-du-lieu-bao-cao.md',
+    markdown: '',
+  },
+};
+
+let aiProfiles = structuredClone(DEFAULT_AI_PROFILES);
+let aiProfilesLoaded = false;
+
+function staffKeyFromName(nm) {
+  const clean = String(nm || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  return DEFAULT_AI_PROFILES[clean] ? clean : null;
+}
+
 // Pleasant Web Audio two-tone office knock / chime
 function playKnockSound() {
   try {
@@ -730,6 +833,7 @@ function renderMapScene() {
         <span class="ov-pill pose">💻 ${workingSeats} tay trên máy tính · 🪑 ${chillSeats} ngả lưng ra ghế</span>
       </div>
       <div class="tabs">
+        <button type="button" class="primary" data-ai-run-all="1" title="Kích hoạt 9 Nhân sự AI quét xử lý toàn bộ hồ sơ qua các phòng ban">🤖 Chạy Ca Trực 9 Nhân Sự AI</button>
         <button type="button" data-rfilter="all" class="${roomStateFilter === 'all' ? 'sel' : ''}">Tất cả (6)</button>
         <button type="button" data-rfilter="work" class="${roomStateFilter === 'work' ? 'sel' : ''}">Đang làm (${workingRooms})</button>
         <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Đang chơi (${chillRooms})</button>
@@ -888,7 +992,10 @@ function renderKpiView() {
     <div class="panel">
       <div class="head">
         <h2>${icon(1)} Báo cáo cuối ngày của Đội ngũ (${eodReports.length})</h2>
-        <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
+        <div class="actions" style="margin-top:0">
+          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 9 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">🤖 9 Nhân sự AI tự nộp EOD</button>
+          <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
+        </div>
       </div>
       ${
         eodReports
@@ -1273,7 +1380,8 @@ function draw() {
           <button type="button" data-meet-toggle="${room}">${rmMtg.active ? '⏹ Tắt họp' : '🎙 Bật họp'}</button>
           <button type="button" data-seedroom="${room}" title="Tạo nhanh 1 hồ sơ mẫu đúng chuẩn đầu vào của phòng này để trải nghiệm luồng">⚡ Thử luồng phòng này</button>
           <button type="button" data-staffroom="${room}">👥 Nhân sự (${rmStaff.length})</button>
-          <button type="button" class="primary" data-assist="${room}">${icon(9)} Trợ lý phòng</button>
+          <button type="button" class="primary" data-ai-run-room="${room}" title="Kích hoạt đội Nhân sự AI của phòng này xử lý toàn bộ thẻ Kanban">🤖 Chạy AI Phòng này</button>
+          <button type="button" data-assist="${room}">${icon(9)} Trợ lý phòng</button>
         </div>
       </div>
       <div class="staff-strip">
@@ -1796,6 +1904,45 @@ function openPersonModal(roomIdx, personId) {
   const p = (staff[roomIdx] || []).find((x) => x.id === personId);
   if (!p) return;
   const st = personStatus(roomIdx, p);
+  const sKey = staffKeyFromName(p.name);
+  const aiMeta = (sKey && aiProfiles[sKey]) || null;
+
+  const aiBrainBox = aiMeta
+    ? `<div class="note" style="margin:12px 0;border:1px solid #2dd4bf66;background:#112228">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <strong>🤖 Bộ não Nhân sự AI · Chuỗi Page Phim AI</strong>
+          <span class="chip work">✓ Đã đấu nối API & Hồ sơ</span>
+        </div>
+        <p style="margin:0 0 6px;font-size:13px;color:#e2e8f0">${esc(aiMeta.summary)}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
+          ${(aiMeta.skills || []).map((sk) => `<span class="chip" style="font-size:11.5px">⚡ ${esc(sk)}</span>`).join('')}
+        </div>
+        <small class="muted" style="display:block;margin-bottom:8px">📂 Hồ sơ chuẩn: <code>${esc(aiMeta.profileRelPath)}</code></small>
+        <div class="actions" style="margin-top:4px">
+          <button type="button" class="primary" data-ai-run-person="${esc(sKey)}" data-proom="${roomIdx}" data-pid="${esc(p.id)}">
+            ⚡ Giao AI ${esc(p.name)} xử lý việc ngay
+          </button>
+          ${
+            sKey === 'linh' && roomIdx === 0
+              ? `<button type="button" data-ai-run-person="linh" data-auto-ceo="1" data-proom="0" data-pid="${esc(p.id)}" title="Tự động duyệt các Key đạt chuẩn ở Phòng CEO & giao cho Đạo diễn rảnh ghế">
+                  👑 Duyệt & Giao Sản xuất tự động
+                </button>`
+              : ''
+          }
+          <button type="button" data-ai-eod-person="${esc(sKey)}">📝 ${esc(p.name)} tự nộp EOD</button>
+        </div>
+        ${
+          aiMeta.markdown
+            ? `<details style="margin-top:10px;border-top:1px solid #23424a;padding-top:8px">
+                <summary style="cursor:pointer;font-weight:600;color:#6ee7b7">📄 Đọc toàn văn Hồ sơ & Quyền hạn của ${esc(p.name)} (.md)</summary>
+                <pre style="white-space:pre-wrap;font-size:12.2px;line-height:1.55;color:#cbd5e1;margin:8px 0 0;max-height:280px;overflow:auto">${esc(
+                  aiMeta.markdown
+                )}</pre>
+              </details>`
+            : ''
+        }
+      </div>`
+    : '';
 
   openModal(
     `<div class="kicker">${esc(rooms[roomIdx].toUpperCase())}</div>
@@ -1820,6 +1967,8 @@ function openPersonModal(roomIdx, personId) {
         </p>
       </div>
     </div>
+
+    ${aiBrainBox}
 
     <h3>Chế độ hiển thị tư thế trên văn phòng ảo</h3>
     <div class="actions" style="margin-top:6px">
@@ -2106,6 +2255,10 @@ function localApiFallback(path, body) {
   const now = new Date().toISOString();
   if (path === 'state') return st;
   if (path === 'records') return st.records;
+  if (path === 'ai-staff/profiles') return { ok: true, profiles: DEFAULT_AI_PROFILES };
+  if (path === 'ai-staff/run') {
+    throw Error('Cần chạy server.ps1 trên máy (http://localhost:8787) để kích hoạt Worker Nhân sự AI thực thi thật!');
+  }
   if (path === 'roles') {
     st.roles.reviewer = body.reviewer;
     saveLocalFallback(st);
@@ -2300,6 +2453,13 @@ async function sync() {
       if (Array.isArray(st.notifications)) notifications = st.notifications;
     } else {
       items = await api('records');
+    }
+    if (!aiProfilesLoaded && !staticHostMode) {
+      const profRes = await api('ai-staff/profiles').catch(() => null);
+      if (profRes && profRes.profiles) {
+        aiProfiles = { ...DEFAULT_AI_PROFILES, ...profRes.profiles };
+        aiProfilesLoaded = true;
+      }
     }
   } catch {
     items = await api('records');
@@ -2576,6 +2736,87 @@ document.addEventListener('click', async (e) => {
     await sync();
     openNotifModal();
     toast('Đã đánh dấu đọc toàn bộ thông báo');
+  } else if (d.aiRunPerson) {
+    const sk = d.aiRunPerson;
+    const autoCeo = Boolean(d.autoCeo);
+    const rIdx = d.proom != null ? +d.proom : -1;
+    const pId = d.pid || '';
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ AI đang xử lý công việc…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'person', person: sk, autoCeo });
+      await sync();
+      if (rIdx >= 0 && pId && $('#modal').open) openPersonModal(rIdx, pId);
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🤖 Đã xử lý xong ${cntDone} tác vụ: ${res.actions?.[0]?.detail || ''}`
+          : '✓ Nhân sự hiện không có thẻ Kanban mới cần xử lý thêm'
+      );
+    } catch (err) {
+      toast('Lỗi chạy AI: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiRunRoom != null) {
+    const rmIdx = +d.aiRunRoom;
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ Đang chạy AI…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'room', room: rmIdx });
+      await sync();
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🤖 Đội AI ${short[rmIdx]} đã xử lý ${cntDone} hồ sơ!`
+          : `✓ Phòng ${short[rmIdx]} hiện không còn hồ sơ chờ xử lý tự động`
+      );
+    } catch (err) {
+      toast('Lỗi chạy AI phòng: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiRunAll) {
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ 9 Nhân sự AI đang trực chiến…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'all' });
+      await sync();
+      const cntDone = Number(res.executedCount || 0);
+      toast(
+        cntDone > 0
+          ? `🚀 Ca trực AI hoàn tất: đã xử lý & luân chuyển ${cntDone} hồ sơ qua các phòng!`
+          : '✓ Toàn bộ 6 phòng ban đã được cập nhật chuẩn, không có hồ sơ tồn đọng'
+      );
+    } catch (err) {
+      toast('Lỗi chạy ca trực AI: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.aiEodPerson) {
+    const who = d.aiEodPerson;
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = '⏳ Đang tổng hợp EOD…';
+    try {
+      const res = await api('ai-staff/run', { mode: 'eod', person: who });
+      await sync();
+      $('#modal').close();
+      view = 'kpi';
+      draw();
+      toast(`📝 Đã tự động nộp ${res.count || 1} Báo cáo cuối ngày (EOD) lên CEO!`);
+    } catch (err) {
+      toast('Lỗi tạo EOD: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
   } else if (d.filmTrigger) {
     const rid = d.id;
     const mode = d.filmTrigger;
