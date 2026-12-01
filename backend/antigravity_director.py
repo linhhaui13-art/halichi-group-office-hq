@@ -1,4 +1,4 @@
-# language: Python 3.11, file: antigravity_director.py, target: Windows 11
+# language: Python 3.11, file: backend/antigravity_director.py, target: Windows 11
 # Helper CLI for Antigravity AI to fetch waiting film keys and push AI-authored filmPlan JSON
 import argparse
 import json

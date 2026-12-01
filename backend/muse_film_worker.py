@@ -1,4 +1,4 @@
-# language: Python 3.11, file: muse_film_worker.py, target: Windows 11
+# language: Python 3.11, file: backend/muse_film_worker.py, target: Windows 11
 # Automated bridge: Virtual Office HQ (localhost:8787) <-> HaHanhNhi-XuongSanXuatFilmViet (Muse Studio 127.0.0.1:28790)
 import argparse
 import glob
@@ -24,7 +24,8 @@ sys.stderr.reconfigure(encoding="utf-8")
 OFFICE_API = "http://localhost:8787"
 MUSE_PORT = 28790
 MUSE_BASE_URL = f"http://127.0.0.1:{MUSE_PORT}"
-HQ_DIR = os.path.dirname(os.path.abspath(__file__))
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+HQ_DIR = os.path.dirname(BACKEND_DIR)
 LOCAL_CONFIG_PATH = os.path.join(HQ_DIR, "config.local.json")
 
 
@@ -65,9 +66,10 @@ def resolve_pages_root() -> str:
     cfg_val = (LOCAL_CFG.get("pagesRoot") or "").strip()
     if cfg_val:
         return cfg_val
-    parent_pages = os.path.abspath(os.path.join(HQ_DIR, "..", "..", "01-pages"))
-    if os.path.isdir(parent_pages):
-        return parent_pages
+    for rel in (("..", "01-pages"), ("..", "..", "01-pages")):
+        cand = os.path.abspath(os.path.join(HQ_DIR, *rel))
+        if os.path.isdir(cand):
+            return cand
     local_pages = os.path.join(HQ_DIR, "output", "01-pages")
     os.makedirs(local_pages, exist_ok=True)
     return local_pages

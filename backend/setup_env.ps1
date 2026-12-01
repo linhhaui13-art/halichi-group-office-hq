@@ -1,10 +1,11 @@
-# language: PowerShell, file: setup_env.ps1, target: Windows 11
+﻿# language: PowerShell, file: backend/setup_env.ps1, target: Windows 11
 # One-click environment setup for HALICHI GROUP Virtual Office HQ (team machines)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$CfgPath = Join-Path $RootDir "config.local.json"
+$BackendDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RootDir    = Split-Path -Parent $BackendDir
+$CfgPath    = Join-Path $RootDir "config.local.json"
 
 Write-Host "=====================================================" -ForegroundColor Cyan
 Write-Host " HALICHI GROUP - CAI DAT MOI TRUONG VAN PHONG AO HQ  " -ForegroundColor Cyan

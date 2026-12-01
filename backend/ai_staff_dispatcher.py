@@ -1,4 +1,4 @@
-# language: Python 3.11, file: ai_staff_dispatcher.py, target: Windows 11
+# language: Python 3.11, file: backend/ai_staff_dispatcher.py, target: Windows 11
 # Full-stack AI Staff Dispatcher for HALICHI GROUP Virtual Office HQ (Page Phim AI Pipeline)
 import argparse
 import json
@@ -18,10 +18,10 @@ from datetime import datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-HQ_DIR = os.path.dirname(os.path.abspath(__file__))
-VAN_PHONG_DIR = os.path.dirname(HQ_DIR)
-PROJECT_ROOT = os.path.dirname(VAN_PHONG_DIR)
-NHAN_SU_DIR = os.path.join(VAN_PHONG_DIR, "nhan-su")
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+HQ_DIR = os.path.dirname(BACKEND_DIR)
+PROJECT_ROOT = os.path.dirname(HQ_DIR)
+NHAN_SU_DIR = os.path.join(HQ_DIR, "nhan-su")
 LOCAL_CONFIG_PATH = os.path.join(HQ_DIR, "config.local.json")
 
 
@@ -62,9 +62,10 @@ def _resolve_pages_root() -> str:
     cfg_val = (_LOCAL_CFG.get("pagesRoot") or "").strip()
     if cfg_val:
         return cfg_val
-    parent_pages = os.path.join(PROJECT_ROOT, "01-pages")
-    if os.path.isdir(parent_pages):
-        return parent_pages
+    for rel in (("..", "01-pages"), ("..", "..", "01-pages")):
+        cand = os.path.abspath(os.path.join(HQ_DIR, *rel))
+        if os.path.isdir(cand):
+            return cand
     local_pages = os.path.join(HQ_DIR, "output", "01-pages")
     os.makedirs(local_pages, exist_ok=True)
     return local_pages
@@ -264,7 +265,7 @@ def resolve_staff_key(token: str) -> str | None:
 
 
 DB_FILE = os.path.join(HQ_DIR, "data", "db.json")
-WORKER_SCRIPT = os.path.join(HQ_DIR, "muse_film_worker.py")
+WORKER_SCRIPT = os.path.join(BACKEND_DIR, "muse_film_worker.py")
 DIRECT_DB_MODE = False
 
 
@@ -988,6 +989,8 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
 # ROOM 2: HÀNH, TUÂN, VŨ — DIRECTOR SCRIPT AUTHORING & MUSE FILM WORKER BRIDGE
 # ==============================================================================
 def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[dict]:
+    if BACKEND_DIR not in sys.path:
+        sys.path.insert(0, BACKEND_DIR)
     import muse_film_worker
 
     meta = STAFF_REGISTRY[staff_key]
@@ -1772,7 +1775,7 @@ def build_status_snapshot() -> dict:
                 "rooms": meta["rooms"],
                 "summary": meta["summary"],
                 "skills": meta["skills"],
-                "profileFile": f"03-van-phong-ao/nhan-su/{meta['profile_file']}",
+                "profileFile": f"nhan-su/{meta['profile_file']}",
                 "profileExists": os.path.isfile(prof_path),
                 "holdingCount": len(holding),
                 "holdingIds": holding,
@@ -1797,7 +1800,7 @@ def load_all_profiles() -> dict:
             "seats": [s[1] for s in meta["seats"]],
             "summary": meta["summary"],
             "skills": meta["skills"],
-            "profileRelPath": f"03-van-phong-ao/nhan-su/{meta['profile_file']}",
+            "profileRelPath": f"nhan-su/{meta['profile_file']}",
             "markdown": md_text,
         }
     return {"ok": True, "profiles": profiles}

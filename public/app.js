@@ -233,7 +233,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Linh',
     summary: 'CEO Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt',
     skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: '03-van-phong-ao/nhan-su/linh-ceo-va-key-viet.md',
+    profileRelPath: 'nhan-su/linh-ceo-va-key-viet.md',
     markdown: '',
   },
   van: {
@@ -241,7 +241,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Vân',
     summary: 'Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)',
     skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: '03-van-phong-ao/nhan-su/van-nghien-cuu-key-ngoai.md',
+    profileRelPath: 'nhan-su/van-nghien-cuu-key-ngoai.md',
     markdown: '',
   },
   hanh: {
@@ -254,7 +254,7 @@ const DEFAULT_AI_PROFILES = {
       'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
       'kiem-duyet-video-am-thanh-va-hau-ky-phim',
     ],
-    profileRelPath: '03-van-phong-ao/nhan-su/hanh-dao-dien-video-chinh.md',
+    profileRelPath: 'nhan-su/hanh-dao-dien-video-chinh.md',
     markdown: '',
   },
   tuan: {
@@ -267,7 +267,7 @@ const DEFAULT_AI_PROFILES = {
       'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
       'kiem-duyet-video-am-thanh-va-hau-ky-phim',
     ],
-    profileRelPath: '03-van-phong-ao/nhan-su/tuan-san-xuat-phim-viet.md',
+    profileRelPath: 'nhan-su/tuan-san-xuat-phim-viet.md',
     markdown: '',
   },
   vu: {
@@ -280,7 +280,7 @@ const DEFAULT_AI_PROFILES = {
       'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
       'kiem-duyet-video-am-thanh-va-hau-ky-phim',
     ],
-    profileRelPath: '03-van-phong-ao/nhan-su/vu-san-xuat-phim-ngoai.md',
+    profileRelPath: 'nhan-su/vu-san-xuat-phim-ngoai.md',
     markdown: '',
   },
   linhcute: {
@@ -288,7 +288,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Linh Cute',
     summary: 'Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn Page BKT)',
     skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'],
-    profileRelPath: '03-van-phong-ao/nhan-su/linh-cute-kiem-duyet-bkt.md',
+    profileRelPath: 'nhan-su/linh-cute-kiem-duyet-bkt.md',
     markdown: '',
   },
   thuy: {
@@ -296,7 +296,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Thủy',
     summary: 'Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN',
     skills: ['dieu-hanh-nhan-su-van-phong-ao'],
-    profileRelPath: '03-van-phong-ao/nhan-su/thuy-van-hanh-page-viet.md',
+    profileRelPath: 'nhan-su/thuy-van-hanh-page-viet.md',
     markdown: '',
   },
   lan: {
@@ -304,7 +304,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Lan',
     summary: 'Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ',
     skills: ['dieu-hanh-nhan-su-van-phong-ao'],
-    profileRelPath: '03-van-phong-ao/nhan-su/lan-van-hanh-page-ngoai.md',
+    profileRelPath: 'nhan-su/lan-van-hanh-page-ngoai.md',
     markdown: '',
   },
   thao: {
@@ -312,7 +312,7 @@ const DEFAULT_AI_PROFILES = {
     name: 'Thảo',
     summary: 'Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series',
     skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: '03-van-phong-ao/nhan-su/thao-du-lieu-bao-cao.md',
+    profileRelPath: 'nhan-su/thao-du-lieu-bao-cao.md',
     markdown: '',
   },
 };

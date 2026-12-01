@@ -1,19 +1,20 @@
-param(
+﻿param(
     [int]$Port = 8787
 )
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RootDir         = Split-Path -Parent $MyInvocation.MyCommand.Path
+$BackendDir      = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RootDir         = Split-Path -Parent $BackendDir
 $PublicDir       = Join-Path $RootDir "public"
 $DataDir         = Join-Path $RootDir "data"
 $DataFile        = Join-Path $DataDir "db.json"
 $LocalConfigFile = Join-Path $RootDir "config.local.json"
-$WorkerScript    = Join-Path $RootDir "muse_film_worker.py"
-$StaffDispatcher = Join-Path $RootDir "ai_staff_dispatcher.py"
-$NhanSuDir       = Join-Path (Split-Path -Parent $RootDir) "nhan-su"
-$ProjectRoot     = Split-Path -Parent (Split-Path -Parent $RootDir)
+$WorkerScript    = Join-Path $BackendDir "muse_film_worker.py"
+$StaffDispatcher = Join-Path $BackendDir "ai_staff_dispatcher.py"
+$NhanSuDir       = Join-Path $RootDir "nhan-su"
+$ProjectRoot     = Split-Path -Parent $RootDir
 
 function Get-LocalConfig {
     if (Test-Path $LocalConfigFile) {
@@ -30,6 +31,8 @@ function Resolve-PagesRoot {
     if ($cfg -and $cfg.pagesRoot -and ("" + $cfg.pagesRoot).Trim()) { return ("" + $cfg.pagesRoot).Trim() }
     $parentPages = Join-Path $ProjectRoot "01-pages"
     if (Test-Path $parentPages) { return $parentPages }
+    $grandPages = Join-Path (Split-Path -Parent $ProjectRoot) "01-pages"
+    if (Test-Path $grandPages) { return $grandPages }
     $localPages = Join-Path (Join-Path $RootDir "output") "01-pages"
     if (-not (Test-Path $localPages)) { New-Item -ItemType Directory -Force -Path $localPages | Out-Null }
     return $localPages
@@ -459,7 +462,7 @@ try {
                             name           = $item.name
                             summary        = $item.summary
                             skills         = $item.skills
-                            profileRelPath = "03-van-phong-ao/nhan-su/" + $item.file
+                            profileRelPath = "nhan-su/" + $item.file
                             markdown       = $md
                         }
                     }
