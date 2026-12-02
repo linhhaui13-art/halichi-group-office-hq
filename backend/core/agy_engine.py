@@ -208,8 +208,8 @@ class AgySubscriptionEngine:
         full_prompt = (
             f"Bạn là nhân sự AI '{sk}' trong Văn phòng ảo HALICHI GROUP.\n"
             f"Trả lời ngắn gọn, thực chiến bằng tiếng Việt (trừ lời thoại phim Mỹ tiếng Anh).\n\n"
+            f"=== [VÙNG 1 · HỒ SƠ CHUYÊN MÔN & RANH GIỚI VAI TRÒ] ===\n{(staff_profile_md or '')[:6500]}\n\n"
             f"{memory_bundle.get('promptBlock', '')}\n\n"
-            f"=== [HỒ SƠ VAI TRÒ TÓM TẮT] ===\n{(staff_profile_md or '')[:1400]}\n\n"
             f"=== [YÊU CẦU CÔNG VIỆC HIỆN TẠI] ===\n{task_prompt}\n"
         )
 
@@ -257,6 +257,7 @@ class AgySubscriptionEngine:
                             "chung": memory_bundle.get("chungCount", 0),
                             "page": memory_bundle.get("pageCount", 0),
                             "private": memory_bundle.get("privateCount", 0),
+                            "wiki": memory_bundle.get("wikiCount", 0),
                         },
                     }
                 err_txt = (stderr_b or b"").decode("utf-8", errors="replace").strip()
@@ -304,6 +305,7 @@ class AgySubscriptionEngine:
                 "chung": memory_bundle.get("chungCount", 0),
                 "page": memory_bundle.get("pageCount", 0),
                 "private": memory_bundle.get("privateCount", 0),
+                "wiki": memory_bundle.get("wikiCount", 0),
             },
         }
 

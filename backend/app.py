@@ -30,6 +30,7 @@ if BACKEND_DIR not in sys.path:
 from core.agy_engine import AgySubscriptionEngine
 from core.database import OfficeDatabase, utc_now_iso
 from core.memory_manager import STAFF_DISPLAY_NAMES, MemoryManager
+from core.wiki_vault import WikiVaultManager
 from core.rules import (
     EXCLUDED_SLUGS,
     STAFF_KEYS,
@@ -230,9 +231,12 @@ class VirtualOfficeApp:
         legacy_json = os.environ.get("HALICHI_LEGACY_JSON") or os.path.join(ROOT_DIR, "data", "db.json")
         mem_root = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(ROOT_DIR, "bo-nho")
         tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
+        wiki_root = os.environ.get("HALICHI_WIKI_ROOT") or os.path.join(ROOT_DIR, "tri-thuc")
+        wiki_tpl_root = os.path.join(ROOT_DIR, "tri-thuc-mau")
 
         self.db = OfficeDatabase(db_path=db_path, legacy_json_path=legacy_json)
-        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path, template_root=tpl_root)
+        self.wiki = WikiVaultManager(vault_root=wiki_root, db_path=db_path, template_root=wiki_tpl_root)
+        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path, template_root=tpl_root, wiki_vault=self.wiki)
         self.agy = AgySubscriptionEngine()
         self.ws_clients: set[web.WebSocketResponse] = set()
         self._scheduler_task: asyncio.Task | None = None
@@ -372,6 +376,7 @@ class VirtualOfficeApp:
             clean_pages.append(pg_out)
 
         mem_ov = self.memory.get_overview()
+        wiki_ov = self.wiki.get_overview()
         return {
             "records": clean_records,
             "staff": state["staff"],
@@ -390,6 +395,11 @@ class VirtualOfficeApp:
                 "totalDocs": mem_ov["totalDocs"],
                 "totalRules": mem_ov["totalRules"],
                 "recentEvents": mem_ov["recentEvents"][:6],
+            },
+            "wikiSummary": {
+                "totalNotes": wiki_ov["totalNotes"],
+                "totalLinks": wiki_ov["totalLinks"],
+                "orphanCount": wiki_ov["orphanCount"],
             },
             "sessionToken": session_token,
             "sessionActor": session_actor,
@@ -1733,6 +1743,96 @@ class VirtualOfficeApp:
             )
         return web.json_response({"ok": True, "count": len(hits), "hits": hits, "agentPromptPreview": bundle})
 
+    # --- Obsidian Second Brain Wiki Handlers ---
+    async def handle_wiki_overview(self, request: web.Request) -> web.Response:
+        return web.json_response(self.wiki.get_overview())
+
+    async def handle_wiki_note(self, request: web.Request) -> web.Response:
+        slug = str(request.query.get("slug") or "").strip()
+        if not slug:
+            return web.json_response({"ok": False, "error": "Thiếu mã định danh thẻ Wiki (slug)."}, status=400)
+        try:
+            return web.json_response(self.wiki.get_note(slug))
+        except FileNotFoundError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=404)
+
+    async def handle_wiki_write(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        body = await request.json()
+        title_or_slug = str(body.get("slug") or body.get("title") or "").strip()
+        raw_mode = bool(body.get("rawMode"))
+        content = str(body.get("rawMarkdown") if raw_mode else body.get("body") or "").strip()
+        if not title_or_slug or not content:
+            return web.json_response({"ok": False, "error": "Cần nhập tiêu đề và nội dung thẻ Wiki."}, status=400)
+        roles = body.get("roles") if isinstance(body.get("roles"), list) else [str(body.get("roles") or "all")]
+        pages = body.get("pages") if isinstance(body.get("pages"), list) else [str(body.get("pages") or "all")]
+        try:
+            saved = self.wiki.write_note(
+                actor=actor,
+                title_or_slug=title_or_slug,
+                body_or_raw=content,
+                category=str(body.get("category") or "bien-kich"),
+                roles=roles,
+                pages=pages,
+                folder=str(body.get("folder") or ""),
+                raw_mode=raw_mode,
+            )
+            await self.broadcast("wiki_updated", {"slug": saved["slug"], "title": saved["title"]})
+            return web.json_response(saved)
+        except PermissionError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=403)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_wiki_distill(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        body = await request.json()
+        source_title = str(body.get("title") or "Tài liệu Tri thức Mới").strip()
+        raw_text = str(body.get("rawText") or "").strip()
+        roles = body.get("roles") if isinstance(body.get("roles"), list) else [x.strip() for x in str(body.get("roles") or "all").split(",") if x.strip()]
+        pages = body.get("pages") if isinstance(body.get("pages"), list) else [x.strip() for x in str(body.get("pages") or "all").split(",") if x.strip()]
+        ai_cfg = self.db.get_kv("aiConfig", {})
+        try:
+            res = await self.wiki.distill_raw_document(
+                actor=actor,
+                source_title=source_title,
+                raw_text=raw_text,
+                roles=roles,
+                pages=pages,
+                agy_router=self.agy,
+                ai_config=ai_cfg,
+            )
+            await self.broadcast("wiki_updated", {"distilled": res["createdCount"]})
+            return web.json_response(res)
+        except PermissionError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=403)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_wiki_promote(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        body = await request.json()
+        rule_text = str(body.get("rule") or "").strip()
+        title = str(body.get("title") or "").strip()
+        category = str(body.get("category") or "bien-kich").strip()
+        roles = body.get("roles") if isinstance(body.get("roles"), list) else [str(body.get("roles") or "all")]
+        try:
+            saved = self.wiki.promote_rule_to_wiki(actor, rule_text, title=title, category=category, roles=roles)
+            await self.broadcast("wiki_updated", {"slug": saved["slug"], "promoted": True})
+            return web.json_response(saved)
+        except PermissionError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=403)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_wiki_recall(self, request: web.Request) -> web.Response:
+        body = await request.json() if request.method == "POST" else dict(request.query)
+        staff = str(body.get("staff") or "hanh")
+        page = str(body.get("page") or "")
+        query = str(body.get("query") or "")
+        res = self.wiki.recall_with_graph_hop(staff_key=staff, page_slug_or_name=page, topic_query=query)
+        return web.json_response({"ok": True, **res})
+
     # --- Subscription AI Engine Handlers ---
     async def handle_ai_engine_status(self, request: web.Request) -> web.Response:
         force = request.query.get("refresh") == "1"
@@ -1983,6 +2083,14 @@ class VirtualOfficeApp:
         app.router.add_post("/api/memory/simulate-qa", self.handle_memory_simulate_qa)
         app.router.add_get("/api/memory/search", self.handle_memory_search)
         app.router.add_post("/api/memory/search", self.handle_memory_search)
+
+        app.router.add_get("/api/wiki/overview", self.handle_wiki_overview)
+        app.router.add_get("/api/wiki/note", self.handle_wiki_note)
+        app.router.add_post("/api/wiki/write", self.handle_wiki_write)
+        app.router.add_post("/api/wiki/distill", self.handle_wiki_distill)
+        app.router.add_post("/api/wiki/promote", self.handle_wiki_promote)
+        app.router.add_get("/api/wiki/recall", self.handle_wiki_recall)
+        app.router.add_post("/api/wiki/recall", self.handle_wiki_recall)
 
         app.router.add_get("/api/ai-engine/status", self.handle_ai_engine_status)
         app.router.add_post("/api/ai-engine/config", self.handle_ai_engine_config)

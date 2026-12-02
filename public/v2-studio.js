@@ -57,6 +57,13 @@
     wsEverConnected: false,
     engineVersion: '2.0',
     memorySummary: { totalDocs: null, totalRules: null, recentEvents: [], isDemoStub: false },
+    wikiSummary: { totalNotes: null, totalLinks: null, orphanCount: 0 },
+    wikiOverview: null,
+    selectedWikiSlug: 'MOC-Bien-Kich-Phim-Ngan',
+    selectedWikiNote: null,
+    wikiRawEditMode: false,
+    wikiRecallResult: null,
+    wikiDistillBusy: false,
     memoryOverview: null,
     memoryLoadError: '',
     selectedTier: 'chung',
@@ -229,6 +236,48 @@
         recentEvents: [],
       };
     }
+    if (path === 'wiki/overview') {
+      return {
+        ok: true,
+        isDemoStub: true,
+        totalNotes: 16,
+        totalLinks: 28,
+        orphanCount: 0,
+        folders: {
+          '00-ban-do-chu-de': [{ slug: 'MOC-Bien-Kich-Phim-Ngan', title: 'Bản đồ Chủ đề — Biên kịch Phim Ngắn', category: 'moc', outboundCount: 6, backlinkCount: 2 }],
+          '02-wiki-chuyen-mon': [{ slug: 'Ky-Thuat-Hook-Dao-Cu-0-1s', title: 'Kỹ thuật Mở màn Đạo cụ 0.1s', category: 'bien-kich', outboundCount: 2, backlinkCount: 4 }],
+          '03-kho-mau-no-view': [{ slug: 'Mau-Mo-Man-Thu-Long-Nang-Dau', title: 'Mẫu Kịch bản — Mẹ Chồng Thử Lòng Nàng Dâu', category: 'mau-no-view', outboundCount: 4, backlinkCount: 1 }],
+          '01-hop-thu-nap-tho': [],
+        },
+        graph: {
+          nodes: [
+            { slug: 'MOC-Bien-Kich-Phim-Ngan', title: 'MOC Biên kịch', category: 'moc', x: 50, y: 34, degree: 8 },
+            { slug: 'Ky-Thuat-Hook-Dao-Cu-0-1s', title: 'Hook Đạo cụ 0.1s', category: 'bien-kich', x: 26, y: 68, degree: 6 },
+            { slug: 'Mau-Mo-Man-Thu-Long-Nang-Dau', title: 'Mẫu Thử Lòng Nàng Dâu', category: 'mau-no-view', x: 74, y: 68, degree: 5 },
+          ],
+          edges: [
+            { from: 'MOC-Bien-Kich-Phim-Ngan', to: 'Ky-Thuat-Hook-Dao-Cu-0-1s' },
+            { from: 'MOC-Bien-Kich-Phim-Ngan', to: 'Mau-Mo-Man-Thu-Long-Nang-Dau' },
+            { from: 'Mau-Mo-Man-Thu-Long-Nang-Dau', to: 'Ky-Thuat-Hook-Dao-Cu-0-1s' },
+          ],
+        },
+      };
+    }
+    if (path.startsWith('wiki/note')) {
+      return {
+        ok: true,
+        slug: 'MOC-Bien-Kich-Phim-Ngan',
+        title: 'Bản đồ Chủ đề — Biên kịch Phim Ngắn (Bản xem trước tĩnh)',
+        relPath: 'tri-thuc/00-ban-do-chu-de/MOC-Bien-Kich-Phim-Ngan.md',
+        category: 'moc',
+        roles: ['all'],
+        pages: ['all'],
+        body: '## Bản xem trước tĩnh\n- Chạy Chay-Van-Phong-Ao.bat để mở Kho Tri thức Obsidian trực tiếp.\n- Liên kết mẫu: [[Ky-Thuat-Hook-Dao-Cu-0-1s]]',
+        rawMarkdown: '# Bản xem trước tĩnh',
+        outboundLinks: [{ slug: 'Ky-Thuat-Hook-Dao-Cu-0-1s', title: 'Kỹ thuật Mở màn Đạo cụ 0.1s', category: 'bien-kich' }],
+        backlinks: [],
+      };
+    }
     if (path === 'memory/simulate-qa') {
       const demoNote = 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ';
       const demoRule = '[2026-12-02] [QA Trả sửa · Tập 01 Hào Môn] Lỗi cần tránh: ' + demoNote;
@@ -355,6 +404,14 @@
               loadMemoryStudioData().then(() => renderTelemetryStrip());
             }
           }
+          if (msg.type === 'wiki_updated') {
+            loadMemoryStudioData().then(() => {
+              renderTelemetryStrip();
+              if (typeof view !== 'undefined' && view === 'memory' && !document.activeElement?.matches('input,select,textarea')) {
+                renderMemoryWorkspace();
+              }
+            });
+          }
           if (['state_updated', 'staff_pulse', 'ai_staff_ran', 'film_progress', 'scheduler_updated'].includes(msg.type)) {
             if (!document.activeElement?.matches('input,select,textarea') && !$('#modal')?.open) {
               sync().catch(() => {});
@@ -456,6 +513,9 @@
         <button type="button" class="v2-pill live" data-v2-open-memory="1" style="min-height:44px">
           Bộ nhớ 3 Tầng: ${memCountLabel}
         </button>
+        <button type="button" class="v2-pill live" data-v2-open-memory="wiki" style="min-height:44px">
+          Wiki Obsidian: ${isStatic ? 'Mẫu tĩnh' : V2.wikiSummary?.totalNotes != null ? `${V2.wikiSummary.totalNotes} thẻ · ${V2.wikiSummary.totalLinks} liên kết` : '—'}
+        </button>
         <button type="button" class="v2-pill ${agyLive ? 'live' : 'warn'}" data-v2-open-memory="agy" style="min-height:44px">
           Mô hình AI Thuê bao: ${agyLive ? (modelCnt ? `${modelCnt} mô hình sẵn sàng` : 'chưa quét') : 'Chế độ nội bộ'}
         </button>
@@ -470,10 +530,12 @@
 
   async function loadMemoryStudioData() {
     try {
-      const [ov, doc, agy] = await Promise.all([
+      const [ov, doc, agy, wOv, wNote] = await Promise.all([
         v2Api('memory/overview'),
         v2Api(`memory/doc?tier=${encodeURIComponent(V2.selectedTier)}&target=${encodeURIComponent(V2.selectedTarget)}`),
         v2Api('ai-engine/status'),
+        v2Api('wiki/overview').catch(() => null),
+        v2Api(`wiki/note?slug=${encodeURIComponent(V2.selectedWikiSlug)}`).catch(() => null),
       ]);
       V2.memoryLoadError = '';
       if (ov && ov.ok) {
@@ -487,9 +549,136 @@
       }
       if (doc && doc.ok) V2.selectedDoc = doc;
       if (agy && agy.ok) V2.aiEngine = agy;
+      if (wOv && wOv.ok) {
+        V2.wikiOverview = wOv;
+        V2.wikiSummary = {
+          totalNotes: wOv.totalNotes,
+          totalLinks: wOv.totalLinks,
+          orphanCount: wOv.orphanCount || 0,
+        };
+      }
+      if (wNote && wNote.ok) {
+        V2.selectedWikiNote = wNote;
+      }
     } catch (err) {
       V2.memoryLoadError = err.message || 'Không kết nối được máy chủ cục bộ.';
     }
+  }
+
+  function renderWikiBodyHtml(bodyMd) {
+    const lines = String(bodyMd || '').split('\n');
+    const out = [];
+    for (const rawLn of lines) {
+      const ln = rawLn.trim();
+      if (!ln) continue;
+      const escaped = esc(ln).replace(/\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]/g, (_m, slug, lbl) => {
+        const cleanSlug = slug.trim();
+        const disp = (lbl || cleanSlug).trim();
+        return `<button type="button" class="wiki-inline-link" data-wiki-open="${cleanSlug}">[[${disp}]]</button>`;
+      });
+      if (ln.startsWith('## ')) {
+        out.push(`<h4 class="wiki-sec-h4">${escaped.replace(/^##\s+/, '')}</h4>`);
+      } else if (ln.startsWith('- ') || ln.startsWith('* ')) {
+        out.push(`<div class="wiki-bullet-row">• ${escaped.slice(2)}</div>`);
+      } else if (/^\d+\.\s/.test(ln)) {
+        out.push(`<div class="wiki-bullet-row">${escaped}</div>`);
+      } else {
+        out.push(`<p class="wiki-para">${escaped}</p>`);
+      }
+    }
+    return out.join('') || '<p class="muted">Chưa có nội dung.</p>';
+  }
+
+  function renderWikiGraphSvg(graph, selectedSlug, noteObj) {
+    if (!graph || !Array.isArray(graph.nodes) || !graph.nodes.length) return '';
+    const nodeMap = {};
+    graph.nodes.forEach((n) => {
+      nodeMap[n.slug] = n;
+    });
+    const neighborSet = new Set();
+    (noteObj?.outboundLinks || []).forEach((x) => neighborSet.add(x.slug));
+    (noteObj?.backlinks || []).forEach((x) => neighborSet.add(x.slug));
+
+    const catColor = (cat) => {
+      if (cat === 'moc') return '#f59e0b';
+      if (cat === 'kiem-duyet') return '#fb7185';
+      if (cat === 'van-hanh') return '#38bdf8';
+      if (cat === 'mau-no-view') return '#c084fc';
+      if (cat === 'hop-thu') return '#94a3b8';
+      return '#34d399';
+    };
+
+    const edgesSvg = (graph.edges || [])
+      .map((ed) => {
+        const a = nodeMap[ed.from];
+        const b = nodeMap[ed.to];
+        if (!a || !b) return '';
+        const hot = ed.from === selectedSlug || ed.to === selectedSlug;
+        return `<line x1="${a.x * 8}" y1="${a.y * 3.4}" x2="${b.x * 8}" y2="${b.y * 3.4}" stroke="${hot ? '#6ee7b7' : 'rgba(148,163,184,0.24)'}" stroke-width="${hot ? '2.2' : '1.1'}" />`;
+      })
+      .join('');
+
+    const nodesSvg = graph.nodes
+      .map((n) => {
+        const cx = n.x * 8;
+        const cy = n.y * 3.4;
+        const isSel = n.slug === selectedSlug;
+        const isNb = neighborSet.has(n.slug);
+        const r = n.category === 'moc' ? 11 : isSel ? 10 : 7.5;
+        const fill = catColor(n.category);
+        const shortLbl = n.slug.replace(/^MOC-/, 'MOC: ').slice(0, 22);
+        return `<g class="wiki-graph-node" data-wiki-svg-slug="${esc(n.slug)}" style="cursor:pointer">
+          ${isSel ? `<circle cx="${cx}" cy="${cy}" r="${r + 5}" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-dasharray="3 2"/>` : ''}
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" opacity="${isSel || isNb || n.category === 'moc' ? '1' : '0.78'}" stroke="#0d1317" stroke-width="1.5"/>
+          <text x="${cx}" y="${cy + r + 12}" text-anchor="middle" fill="${isSel ? '#a7f3d0' : isNb ? '#f1f8f6' : '#9db5bd'}" font-size="${isSel ? '11.5' : '10.2'}" font-weight="${isSel || n.category === 'moc' ? '700' : '500'}">${esc(shortLbl)}</text>
+        </g>`;
+      })
+      .join('');
+
+    return `<svg class="wiki-graph-svg" viewBox="0 0 800 340" role="img" aria-label="Bản đồ Nơ-ron Tri thức Obsidian">
+      ${edgesSvg}
+      ${nodesSvg}
+    </svg>`;
+  }
+
+  function openWikiIngestModal() {
+    openModal(`
+      <div class="kicker">PHỄU TIÊU HOÁ TRI THỨC OBSIDIAN</div>
+      <h2>Nạp Giáo trình / Tài liệu Mới vào Thư viện Wiki</h2>
+      <p class="muted">Dán bất kỳ bài viết, công thức làm phim hoặc phân tích kênh dài vào dưới đây. Hệ thống sẽ giữ nguyên bản gốc ở Hộp thư và dùng <code>agy.exe</code> (0đ API) chưng cất thành các Thẻ Wiki có gắn <code>[[Wikilinks]]</code>.</p>
+      <form id="wikiIngestForm" style="margin-top:12px">
+        <label>Tiêu đề tài liệu hoặc chủ đề tri thức
+          <input name="title" placeholder="VD: Giáo trình 7 kiểu mở màn giữ chân khán giả nữ Hào Môn" required>
+        </label>
+        <div class="pair">
+          <label>Nhóm nhân sự cần học tri thức này
+            <select name="roles">
+              <option value="all">Cả 9 nhân sự AI (Toàn công ty)</option>
+              <option value="hanh,tuan,vu">Tổ 3 Đạo diễn (Hành, Tuân, Vũ)</option>
+              <option value="linh,van">Tổ Nghiên cứu & CEO (Linh, Vân)</option>
+              <option value="linhcute">Thanh tra Kiểm duyệt (Linh Cute)</option>
+              <option value="thuy,lan,thao">Tổ Vận hành Page & Số liệu (Thủy, Lan, Thảo)</option>
+            </select>
+          </label>
+          <label>Phân loại thẻ chính
+            <select name="category">
+              <option value="bien-kich">Biên kịch & Đạo diễn</option>
+              <option value="kiem-duyet">Kiểm duyệt & An toàn BKT</option>
+              <option value="van-hanh">Tâm lý Khán giả & Giờ vàng</option>
+              <option value="mau-no-view">Mẫu Kịch bản Nổ View</option>
+            </select>
+          </label>
+        </div>
+        <label>Nội dung tài liệu / giáo trình muốn nạp
+          <textarea name="rawText" rows="9" placeholder="Dán toàn bộ nội dung giáo trình, bí kíp nghề, mẫu câu thoại hoặc phân tích đối thủ tại đây…" required></textarea>
+        </label>
+        <div class="actions">
+          <button type="button" data-close-modal="1">Huỷ</button>
+          <button type="submit" name="ingestMode" value="direct">Lưu nguyên 1 thẻ Wiki</button>
+          <button type="submit" name="ingestMode" value="distill" class="primary" id="wikiDistillSubmitBtn">Nhờ AI Chưng cất & Nối [[Wikilinks]]</button>
+        </div>
+      </form>
+    `);
   }
 
   async function runSandboxMomentDemo() {
@@ -727,7 +916,18 @@
                   </form>`
                 : `<ul class="mem-rule-list">
                     ${
-                      (doc.rules || []).map((r) => `<li class="mem-rule-item">${esc(r)}</li>`).join('') ||
+                      (doc.rules || [])
+                        .map(
+                          (r, rIdx) => `<li class="mem-rule-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                            <span>${esc(r)}</span>
+                            ${
+                              ['owner', 'linh', 'linhcute'].includes(actorKeyFromProfile())
+                                ? `<button type="button" class="wiki-promote-mini" data-wiki-promote-idx="${rIdx}" title="Đúc kết kinh nghiệm này lên Thư viện Wiki Obsidian để cả đội cùng học">↑ Đúc kết Wiki</button>`
+                                : ''
+                            }
+                          </li>`
+                        )
+                        .join('') ||
                       '<li class="empty">Chưa có quy tắc nào trong sổ tay này.</li>'
                     }
                     ${
@@ -753,10 +953,155 @@
         </div>
       </div>
 
+      <div class="panel" id="wikiSection" style="margin-bottom:18px">
+        <div class="head">
+          <div>
+            <div class="kicker">VÙNG TRÍ NHỚ THỨ 3 · SECOND BRAIN CHUẨN OBSIDIAN</div>
+            <h2>Thư viện Tri thức Wiki & Bản đồ Nơ-ron (<code>tri-thuc/</code>)</h2>
+            <p class="muted">Lưu bằng tệp <code>.md</code> chuẩn Obsidian Vault: các thẻ nối nhau qua <code>[[Wikilinks]]</code> để nhân sự AI tự nhảy liên tưởng 1 nhịp khi làm phim.</p>
+          </div>
+          <div class="actions" style="margin-top:0">
+            <button type="button" class="primary" data-wiki-open-ingest="1">＋ Nạp & Chưng cất Giáo trình Mới</button>
+            <span class="chip work">${V2.wikiOverview?.totalNotes || 16} thẻ · ${V2.wikiOverview?.totalLinks || 28} liên kết</span>
+          </div>
+        </div>
+
+        <div class="wiki-graph-wrap">
+          <div class="wiki-graph-legend">
+            <span><i style="background:#f59e0b"></i>Bản đồ gốc (MOC)</span>
+            <span><i style="background:#34d399"></i>Biên kịch & Đạo diễn</span>
+            <span><i style="background:#fb7185"></i>Kiểm duyệt BKT</span>
+            <span><i style="background:#38bdf8"></i>Khán giả & 72h</span>
+            <span><i style="background:#c084fc"></i>Mẫu Nổ View</span>
+            <small class="muted">Bấm vào bất kỳ nút tròn nào để mở đọc thẻ Wiki đó</small>
+          </div>
+          ${renderWikiGraphSvg(V2.wikiOverview?.graph, V2.selectedWikiNote?.slug || V2.selectedWikiSlug, V2.selectedWikiNote)}
+        </div>
+
+        <div class="mem-studio-grid">
+          <div class="mem-sidebar">
+            ${[
+              ['00-ban-do-chu-de', '00. Bản đồ Chủ đề (MOC)'],
+              ['02-wiki-chuyen-mon', '02. Wiki Chuyên môn'],
+              ['03-kho-mau-no-view', '03. Kho Mẫu Nổ View'],
+              ['01-hop-thu-nap-tho', '01. Hộp thư Nạp thô'],
+            ]
+              .map(([folderKey, folderTitle]) => {
+                const list = V2.wikiOverview?.folders?.[folderKey] || [];
+                return `<div class="mem-tier-group">
+                  <div class="mem-tier-label"><span>${folderTitle}</span><span>${list.length} thẻ</span></div>
+                  ${
+                    list
+                      .map((wItem) => {
+                        const isSel = (V2.selectedWikiNote?.slug || V2.selectedWikiSlug) === wItem.slug;
+                        return `<button type="button" class="mem-doc-btn ${isSel ? 'active' : ''}" data-wiki-open="${esc(wItem.slug)}">
+                          <span>${esc(wItem.title.replace(/^(Bản đồ Chủ đề — |Mẫu Kịch bản Nổ View — )/, ''))}</span>
+                          <span class="chip">${(wItem.outboundCount || 0) + (wItem.backlinkCount || 0)} nối</span>
+                        </button>`;
+                      })
+                      .join('') || '<div class="muted" style="font-size:12px;padding:4px 6px">Trống</div>'
+                  }
+                </div>`;
+              })
+              .join('')}
+          </div>
+
+          <div class="mem-editor-card" id="wikiNoteCard">
+            ${(() => {
+              const wn = V2.selectedWikiNote || v2StaticDemoData('wiki/note');
+              const canEditWiki = actorKeyFromProfile() !== 'viewer';
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+                  <div>
+                    <div class="kicker">OBSIDIAN NOTE · ${esc(wn.relPath || '')}</div>
+                    <h3 style="font-size:19px;margin-top:4px">${esc(wn.title || '')}</h3>
+                  </div>
+                  ${
+                    canEditWiki
+                      ? `<button type="button" data-wiki-raw-toggle="1">${V2.wikiRawEditMode ? 'Xem chế độ đọc Wiki' : 'Sửa Markdown (.md)'}</button>`
+                      : ''
+                  }
+                </div>
+                <div class="wiki-prop-bar">
+                  <span class="chip work">Nhóm: ${esc(wn.category || 'wiki')}</span>
+                  <span class="chip">Nhân sự đọc: ${esc((wn.roles || ['all']).join(', '))}</span>
+                  <span class="chip">Page: ${esc((wn.pages || ['all']).join(', '))}</span>
+                </div>
+                ${
+                  V2.wikiRawEditMode && canEditWiki
+                    ? `<form id="wikiRawForm" data-slug="${esc(wn.slug)}">
+                        <label>Chỉnh sửa trực tiếp Markdown chuẩn Obsidian (hỗ trợ <code>--- YAML ---</code> và <code>[[Wikilinks]]</code>)
+                          <textarea name="rawMarkdown" rows="13" style="font-family:Consolas,monospace;font-size:13px">${esc(wn.rawMarkdown || '')}</textarea>
+                        </label>
+                        <div class="actions">
+                          <button type="submit" class="primary">Lưu thẻ Wiki (.md)</button>
+                        </div>
+                      </form>`
+                    : `<div class="wiki-rendered-body">${renderWikiBodyHtml(wn.body)}</div>
+                       <div class="wiki-links-footer">
+                         <div>
+                           <strong>Liên kết đi ra (${(wn.outboundLinks || []).length}):</strong>
+                           <div class="wiki-chip-row">
+                             ${
+                               (wn.outboundLinks || [])
+                                 .map((lk) => `<button type="button" class="wiki-inline-link" data-wiki-open="${esc(lk.slug)}">[[${esc(lk.slug)}]]</button>`)
+                                 .join('') || '<span class="muted">Chưa trỏ ra thẻ khác</span>'
+                             }
+                           </div>
+                         </div>
+                         <div>
+                           <strong>Liên kết ngược trỏ tới bài này · Backlinks (${(wn.backlinks || []).length}):</strong>
+                           <div class="wiki-chip-row">
+                             ${
+                               (wn.backlinks || [])
+                                 .map((lk) => `<button type="button" class="wiki-inline-link backlink" data-wiki-open="${esc(lk.slug)}">← [[${esc(lk.slug)}]]</button>`)
+                                 .join('') || '<span class="muted">Chưa có thẻ trỏ tới</span>'
+                             }
+                           </div>
+                         </div>
+                       </div>`
+                }
+              `;
+            })()}
+          </div>
+        </div>
+
+        <div style="padding:0 18px 18px">
+          <form id="wikiRecallForm" class="note" style="margin-top:4px">
+            <strong>Kiểm thử Liên tưởng Nơ-ron 1-Hop (Xem nhân sự tự bắt cầu <code>[[Wikilinks]]</code> ra sao):</strong>
+            <div class="pair" style="margin-top:8px">
+              <label>Nhân sự thực thi
+                <select name="staff">
+                  ${rosterLabels.map(([k, lbl]) => `<option value="${k}" ${k === 'hanh' ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+                </select>
+              </label>
+              <label>Tình huống tập phim
+                <input name="query" value="Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc gia truyền" required>
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary">Chạy thử Liên tưởng 1-Hop</button>
+            </div>
+            ${
+              V2.wikiRecallResult
+                ? `<div class="wiki-recall-result">
+                    <div><strong>Bước 1 · Khớp trực tiếp FTS5 (${V2.wikiRecallResult.primaryHits.length}):</strong>
+                      ${V2.wikiRecallResult.primaryHits.map((h) => `<button type="button" class="wiki-inline-link" data-wiki-open="${esc(h.slug)}">[[${esc(h.slug)}]]</button>`).join(' ')}
+                    </div>
+                    <div style="margin-top:6px"><strong>Bước 2 · Tự động nhảy 1 nhịp qua <code>[[Wikilink]]</code> (${V2.wikiRecallResult.hopHits.length}):</strong>
+                      ${V2.wikiRecallResult.hopHits.map((h) => `<button type="button" class="wiki-inline-link backlink" data-wiki-open="${esc(h.slug)}">[[${esc(h.slug)}]] (${esc(h.via)})</button>`).join(' ') || '<span class="muted">Không có</span>'}
+                    </div>
+                  </div>`
+                : ''
+            }
+          </form>
+        </div>
+      </div>
+
       <div class="panel" style="margin-bottom:18px">
         <div class="head">
           <div>
-            <h2>Tra cứu Nhanh Ký ức & Giao việc Thử cho Nhân sự AI</h2>
+            <h2>Tra cứu Nhanh Ký ức Tổng hợp (4 Vùng) & Giao việc Thử cho Nhân sự AI</h2>
             <p class="muted">Xem chính xác những nguyên tắc nào được nhắc cho nhân sự trước khi bắt tay viết kịch bản.</p>
           </div>
         </div>
@@ -927,6 +1272,7 @@
         const st = window.lastStatePayload;
         if (st) {
           if (st.memorySummary) V2.memorySummary = st.memorySummary;
+          if (st.wikiSummary) V2.wikiSummary = st.wikiSummary;
           if (st.aiEngine) V2.aiEngine = st.aiEngine;
           if (st.scheduler) V2.scheduler = st.scheduler;
         }
@@ -1031,6 +1377,21 @@
   }
 
   document.addEventListener('click', async (e) => {
+    const svgNode = e.target.closest('[data-wiki-svg-slug]');
+    if (svgNode) {
+      const slug = svgNode.getAttribute('data-wiki-svg-slug');
+      if (slug) {
+        V2.selectedWikiSlug = slug;
+        V2.wikiRawEditMode = false;
+        try {
+          V2.selectedWikiNote = await v2Api(`wiki/note?slug=${encodeURIComponent(slug)}`);
+          renderMemoryWorkspace();
+        } catch (err) {
+          toast('Lỗi mở thẻ Wiki: ' + err.message, { sticky: true });
+        }
+      }
+      return;
+    }
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
@@ -1043,6 +1404,8 @@
       draw();
       if (d.v2OpenMemory === 'agy') {
         document.getElementById('agySection')?.scrollIntoView({ behavior: scrollBehavior });
+      } else if (d.v2OpenMemory === 'wiki') {
+        document.getElementById('wikiSection')?.scrollIntoView({ behavior: scrollBehavior });
       }
     } else if (d.v2SwitchRole) {
       if (typeof openAccountModal === 'function') openAccountModal();
@@ -1126,6 +1489,45 @@
         toast(`Đã làm mới danh sách (${V2.aiEngine.models?.length || 0} mô hình)`);
       } catch (err) {
         toast('Lỗi quét mô hình: ' + err.message, { sticky: true });
+      } finally {
+        b.disabled = false;
+      }
+    } else if (d.wikiOpen) {
+      V2.selectedWikiSlug = d.wikiOpen;
+      V2.wikiRawEditMode = false;
+      try {
+        V2.selectedWikiNote = await v2Api(`wiki/note?slug=${encodeURIComponent(d.wikiOpen)}`);
+        renderMemoryWorkspace();
+        if (window.innerWidth <= 980) {
+          document.getElementById('wikiNoteCard')?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+        }
+      } catch (err) {
+        toast('Không mở được thẻ Wiki: ' + err.message, { sticky: true });
+      }
+    } else if (d.wikiRawToggle) {
+      V2.wikiRawEditMode = !V2.wikiRawEditMode;
+      renderMemoryWorkspace();
+    } else if (d.wikiOpenIngest) {
+      openWikiIngestModal();
+    } else if (d.wikiPromoteIdx != null) {
+      const idx = Number(d.wikiPromoteIdx);
+      const ruleTxt = V2.selectedDoc?.rules?.[idx];
+      if (!ruleTxt) return;
+      b.disabled = true;
+      try {
+        const promoted = await v2Api('wiki/promote', {
+          rule: ruleTxt,
+          category: V2.selectedTier === 'pages' ? 'van-hanh' : 'bien-kich',
+          roles: ['all'],
+        });
+        V2.selectedWikiSlug = promoted.slug;
+        V2.selectedWikiNote = promoted;
+        await loadMemoryStudioData();
+        renderMemoryWorkspace();
+        document.getElementById('wikiNoteCard')?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+        toast(`Đã đúc kết thành thẻ Wiki [[${promoted.slug}]] cho cả công ty cùng học!`);
+      } catch (err) {
+        toast('Từ chối đúc kết Wiki: ' + err.message, { sticky: true });
       } finally {
         b.disabled = false;
       }
@@ -1255,6 +1657,74 @@
         if (timerId) clearInterval(timerId);
         V2.ftsBusy = false;
         renderMemoryWorkspace();
+      }
+    } else if (f.id === 'wikiRawForm') {
+      e.preventDefault();
+      const slug = f.dataset.slug;
+      const rawMarkdown = new FormData(f).get('rawMarkdown');
+      try {
+        V2.selectedWikiNote = await v2Api('wiki/write', { slug, rawMode: true, rawMarkdown });
+        V2.wikiRawEditMode = false;
+        await loadMemoryStudioData();
+        renderMemoryWorkspace();
+        toast(`Đã cập nhật thẻ Wiki [[${slug}]]`);
+      } catch (err) {
+        toast('Lỗi lưu Wiki: ' + err.message, { sticky: true });
+      }
+    } else if (f.id === 'wikiIngestForm') {
+      e.preventDefault();
+      if (V2.wikiDistillBusy) return;
+      const fd = new FormData(f);
+      const mode = e.submitter?.value || 'distill';
+      const title = String(fd.get('title') || '').trim();
+      const rawText = String(fd.get('rawText') || '').trim();
+      const roles = String(fd.get('roles') || 'all').split(',').map((s) => s.trim());
+      const category = String(fd.get('category') || 'bien-kich');
+      const btnEl = document.getElementById('wikiDistillSubmitBtn');
+      V2.wikiDistillBusy = true;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = mode === 'distill' ? 'AI đang đọc & chưng cất thẻ Wiki…' : 'Đang lưu…';
+      }
+      try {
+        if (mode === 'direct') {
+          const saved = await v2Api('wiki/write', { title, body: rawText, category, roles, pages: ['all'] });
+          V2.selectedWikiSlug = saved.slug;
+          V2.selectedWikiNote = saved;
+          $('#modal')?.close();
+          await loadMemoryStudioData();
+          renderMemoryWorkspace();
+          toast(`Đã lưu thẻ Wiki [[${saved.slug}]]`);
+        } else {
+          const res = await v2Api('wiki/distill', { title, rawText, roles, pages: ['all'] });
+          if (res.createdNotes?.length) {
+            V2.selectedWikiSlug = res.createdNotes[0].slug;
+          }
+          $('#modal')?.close();
+          await loadMemoryStudioData();
+          renderMemoryWorkspace();
+          toast(`AI đã chưng cất ${res.createdCount} thẻ Wiki mới và tự nối [[Wikilinks]]!`);
+        }
+      } catch (err) {
+        toast('Lỗi nạp tri thức: ' + err.message, { sticky: true });
+      } finally {
+        V2.wikiDistillBusy = false;
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = 'Nhờ AI Chưng cất & Nối [[Wikilinks]]';
+        }
+      }
+    } else if (f.id === 'wikiRecallForm') {
+      e.preventDefault();
+      const fd = new FormData(f);
+      try {
+        V2.wikiRecallResult = await v2Api('wiki/recall', {
+          staff: fd.get('staff') || 'hanh',
+          query: fd.get('query') || '',
+        });
+        renderMemoryWorkspace();
+      } catch (err) {
+        toast('Lỗi kiểm thử liên tưởng: ' + err.message, { sticky: true });
       }
     } else if (f.id === 'v2SchedForm') {
       e.preventDefault();

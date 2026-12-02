@@ -138,11 +138,12 @@ def _extract_rules_from_markdown(md_text: str) -> tuple[str, list[str]]:
 class MemoryManager:
     """Manages 3-tier Markdown files on disk (seeded from bo-nho-mau/) and mirrors them into SQLite FTS5."""
 
-    def __init__(self, memory_root: str, db_path: str, template_root: str | None = None):
+    def __init__(self, memory_root: str, db_path: str, template_root: str | None = None, wiki_vault=None):
         self.memory_root = os.path.abspath(memory_root)
         self.db_path = os.path.abspath(db_path)
         default_tpl = os.path.join(os.path.dirname(self.memory_root), "bo-nho-mau")
         self.template_root = os.path.abspath(template_root) if template_root else default_tpl
+        self.wiki_vault = wiki_vault
         self._lock = threading.RLock()
         self._ensure_layout_and_seed()
         self._init_fts_tables()
@@ -680,6 +681,21 @@ class MemoryManager:
         except Exception:
             pass
 
+        wiki_hits: list[dict] = []
+        wiki_section = ""
+        if self.wiki_vault is not None:
+            try:
+                w_rec = self.wiki_vault.recall_with_graph_hop(
+                    staff_key=sk,
+                    page_slug_or_name=page_slug or page_slug_or_name,
+                    topic_query=topic_query,
+                )
+                wiki_hits = (w_rec.get("primaryHits") or []) + (w_rec.get("hopHits") or [])
+                wiki_section = w_rec.get("promptSection") or ""
+            except Exception:
+                wiki_hits = []
+                wiki_section = ""
+
         draft = self.get_working_draft(sk)
         sections = [
             "=== [TẦNG 1 · BỘ NHỚ CHUNG CÔNG TY] ===",
@@ -688,6 +704,8 @@ class MemoryManager:
         if page_slug:
             sections.append(f"\n=== [TẦNG 2 · BỘ NHỚ PAGE `{page_slug}`] ===")
             sections.append("\n".join(f"- {r}" for r in page_rules) or "- Chưa có ghi chú riêng.")
+        if wiki_section:
+            sections.append(f"\n{wiki_section}")
         sections.append(f"\n=== [TẦNG 3 · SỔ TAY RIÊNG CỦA {STAFF_DISPLAY_NAMES.get(sk, sk).upper()}] ===")
         sections.append("\n".join(f"- {r}" for r in private_rules) or "- Chưa có lỗi trả sửa cá nhân.")
 
@@ -697,9 +715,11 @@ class MemoryManager:
             "chungCount": len(chung_rules),
             "pageCount": len(page_rules),
             "privateCount": len(private_rules),
+            "wikiCount": len(wiki_hits),
             "chungRules": chung_rules,
             "pageRules": page_rules,
             "privateRules": private_rules,
+            "wikiHits": wiki_hits,
             "workingDraft": draft,
             "promptBlock": "\n".join(sections),
         }

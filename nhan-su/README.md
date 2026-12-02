@@ -1,41 +1,38 @@
-# Đội ngũ 9 Nhân sự AI — Văn phòng ảo HALICHI GROUP (Chuyên trách Page Phim AI)
+# Đội ngũ 9 Nhân sự AI v2.0 — Văn phòng ảo HALICHI GROUP (Não 4 Vùng + Wiki Obsidian)
 
-Hệ thống giữ nguyên **9 nhân vật chuẩn** trên sơ đồ Web 3D (`http://localhost:8787/`), phân bố vào **6 phòng ban (10 ghế làm việc — Linh kiêm nhiệm ghế CEO & ghế Key Việt)** và gắn trực tiếp bộ não thực thi qua `backend/ai_staff_dispatcher.py` + `backend/muse_film_worker.py`.
+Hệ thống điều phối **9 nhân sự AI chuyên biệt** trên **6 phòng ban (10 ghế trực — Linh kiêm nhiệm ghế CEO & ghế Nghiên cứu Key Việt)** tại `http://localhost:8787/`, vận hành trên nền **SQLite WAL (`data/office.db`) + WebSocket `/ws` + Động cơ thuê bao `agy.exe` (`0đ` phí API lẻ)**.
 
-> **Phạm vi chuyên môn:** Tập trung 100% tối ưu chuỗi **Page Phim AI** (`vn-phim-gia-dinh`, `vn-rap-phim-hao-mon`, `us-family-drama-shorts`, và các kênh `vn-*` / `us-*`). Loại trừ cứng kênh tin tức `tin-nay-nghia-la-gi`.
+> **Phạm vi tuyệt đối:** Chỉ phục vụ chuỗi **Page Phim AI** (`vn-phim-gia-dinh`, `vn-rap-phim-hao-mon`, `us-family-drama-shorts`, và các kênh `vn-*` / `us-*`). Loại trừ cứng kênh tin tức `tin-nay-nghia-la-gi` (`@tinnaynghialagi`) ở mọi tầng dữ liệu, sổ tay và thư viện Wiki.
 
-## Sơ đồ Tổ chức & Ma trận Trách nhiệm
+---
 
-| STT | Nhân sự | Mã (`username` / `seatId`) | Phòng ban | Chuyên môn Phim AI cốt lõi | Hồ sơ chi tiết |
-|---|---|---|---|---|---|
-| 1 | **Linh** | `linh` (`s-ceo-linh`, `s-nc-linh`) | Phòng 0 (CEO) & Phòng 1 (Nghiên cứu) | Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt | [linh-ceo-va-key-viet.md](linh-ceo-va-key-viet.md) |
-| 2 | **Vân** | `van` (`s-nc-van`) | Phòng 1 — Nghiên cứu nội dung | Săn xu hướng ReelShort/Shorts quốc tế & Tái tạo Key Phim Ngoại (`US`) | [van-nghien-cuu-key-ngoai.md](van-nghien-cuu-key-ngoai.md) |
-| 3 | **Hành** | `hanh` (`s-sx-hanh`) | Phòng 2 — Sản xuất nội dung | Tổng Đạo diễn Video chính: Phim Hào môn, Thương trường, Tập chuẩn 10–20 cảnh | [hanh-dao-dien-video-chinh.md](hanh-dao-dien-video-chinh.md) |
-| 4 | **Tuân** | `tuan` (`s-sx-tuan`) | Phòng 2 — Sản xuất nội dung | Đạo diễn Video & Ảnh: Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe | [tuan-san-xuat-phim-viet.md](tuan-san-xuat-phim-viet.md) |
-| 5 | **Vũ** | `vu` (`s-sx-vu`) | Phòng 2 — Sản xuất nội dung | Đạo diễn Video & Ảnh Quốc tế: `US Family Drama Shorts` (Thoại & SRT tiếng Anh Mỹ) | [vu-san-xuat-phim-ngoai.md](vu-san-xuat-phim-ngoai.md) |
-| 6 | **Linh Cute** | `linhcute` (`s-kd-linhcute`) | Phòng 3 — Kiểm duyệt | Thanh tra QA 4 cổng kỹ thuật (`FFprobe`, `RMS Audio`, `SRT`, `An toàn Page BKT`) | [linh-cute-kiem-duyet-bkt.md](linh-cute-kiem-duyet-bkt.md) |
-| 7 | **Thủy** | `thuy` (`s-vh-thuy`) | Phòng 4 — Page & Hội nhóm | Quản trị Page Phim Việt (`vn-*`), tối ưu Caption Việt & Xếp lịch Giờ vàng VN | [thuy-van-hanh-page-viet.md](thuy-van-hanh-page-viet.md) |
-| 8 | **Lan** | `lan` (`s-vh-lan`) | Phòng 4 — Page & Hội nhóm | Quản trị Page Phim Ngoại (`us-*`), tối ưu Caption Anh & Quy đổi Giờ vàng Mỹ | [lan-van-hanh-page-ngoai.md](lan-van-hanh-page-ngoai.md) |
-| 9 | **Thảo** | `thao` (`s-dl-thao`) | Phòng 5 — Dữ liệu & Báo cáo | Đo kiểm 24h/72h, phân tích Outlier vs. Baseline & Đề xuất `Làm tiếp / Đổi góc / Dừng` | [thao-du-lieu-bao-cao.md](thao-du-lieu-bao-cao.md) |
+## Kiến trúc "Não 4 Vùng" của mỗi Nhân sự AI
 
-## Cách gọi Nhân sự AI làm việc
+1. **Vùng 1 — Bản năng nghề (`nhan-su/*.md`):** Hồ sơ vai trò chuẩn hoá (nạp trọn vẹn tới `6.500` ký tự vào mỗi phiên `agy.exe`).
+2. **Vùng 2 — Sổ tay Va vấp 3 Tầng (`bo-nho/{chung,pages,rieng}/`):** Quy tắc gạch đầu dòng ngắn gọn, chỉ đạo mới của Chủ dự án, bài học tự ghi khi QA trả sửa (`stage 3 → 2`) và đúc kết sau `72h` (`stage 6`).
+3. **Vùng 3 — Tủ sách Tri thức Wiki Obsidian (`tri-thuc/`):** Kho giáo trình sâu, tâm lý khán giả và kịch bản mẫu nối nhau bằng **`[[Wikilinks]]`** + **`MOC`**, hỗ trợ tìm kiếm **SQLite FTS5 kèm nhảy liên tưởng 1 nhịp (`1-hop graph traversal`)**.
+4. **Vùng 4 — Bàn nháp Đang làm (`bo-nho/rieng/<key>/nhap-dang-lam.json`):** Trạng thái tập phim đang xử lý dở tay.
 
-### 1. Bấm trực tiếp trên Giao diện Văn phòng ảo 3D (`http://localhost:8787/`)
-- Bấm vào **bất kỳ nhân vật nào** trên Sơ đồ 3D → bấm **`⚡ Giao AI <Tên> xử lý việc ngay`** hoặc xem trực tiếp hồ sơ `.md` ngay trong cửa sổ nhân sự.
-- Bấm **`🤖 Chạy AI Phòng này`** ở đầu mỗi Phòng ban hoặc **`🤖 Chạy Ca Trực 9 Nhân Sự AI`** trên Sơ đồ tổng quan.
+---
 
-### 2. Gọi qua Dòng lệnh / Lịch tự động (`/schedule`)
-```powershell
-# Xem bảng trực chiến hiện tại của 9 nhân sự AI
-python "d:\Dự án Facebook\03-halichi-group-office-hq\backend\ai_staff_dispatcher.py" status
+## Sơ đồ Tổ chức & Ma trận Phân quyền 9 Nhân sự AI
 
-# Giao riêng 1 nhân sự xử lý toàn bộ hồ sơ đang giữ (VD: Vân, Linh Cute, Thủy, Thảo...)
-python "d:\Dự án Facebook\03-halichi-group-office-hq\backend\ai_staff_dispatcher.py" run --person van
-python "d:\Dự án Facebook\03-halichi-group-office-hq\backend\ai_staff_dispatcher.py" run --person linhcute
+| STT | Nhân sự | Mã (`key` / `seatId`) | Phòng & Cổng | Mô hình `agy.exe` ưu tiên | Quyền ghi Bộ nhớ & Wiki | Hồ sơ chuẩn v2.0 |
+|---|---|---|---|---|---|---|
+| 1 | **Linh** | `linh` (`s-ceo-linh`, `s-nc-linh`) | Phòng 0 (`stage 1, 6`) & Phòng 1 (`stage 0`) | `gemini-4-carbon-high` | Ghi `chung`, `pages`, `rieng/linh`, `tri-thuc` | [linh-ceo-va-key-viet.md](linh-ceo-va-key-viet.md) |
+| 2 | **Vân** | `van` (`s-nc-van`) | Phòng 1 — Nghiên cứu (`stage 0 → 1`) | `gemini-4-hydrogen-medium` | Ghi `rieng/van` | [van-nghien-cuu-key-ngoai.md](van-nghien-cuu-key-ngoai.md) |
+| 3 | **Hành** | `hanh` (`s-sx-hanh`) | Phòng 2 — Sản xuất (`stage 2 → 3`) | `gemini-4-carbon-high` | Ghi `rieng/hanh` | [hanh-dao-dien-video-chinh.md](hanh-dao-dien-video-chinh.md) |
+| 4 | **Tuân** | `tuan` (`s-sx-tuan`) | Phòng 2 — Sản xuất (`stage 2 → 3`) | `gemini-4-carbon-high` | Ghi `rieng/tuan` | [tuan-san-xuat-phim-viet.md](tuan-san-xuat-phim-viet.md) |
+| 5 | **Vũ** | `vu` (`s-sx-vu`) | Phòng 2 — Sản xuất US (`stage 2 → 3`) | `gemini-4-carbon-high` | Ghi `rieng/vu` | [vu-san-xuat-phim-ngoai.md](vu-san-xuat-phim-ngoai.md) |
+| 6 | **Linh Cute** | `linhcute` (`s-kd-linhcute`) | Phòng 3 — Kiểm duyệt (`stage 3 → 4 / 2`) | `gemini-4-hydrogen-medium` | Ghi `chung`, `rieng/linhcute`, kích hoạt bài học trả sửa & `tri-thuc` | [linh-cute-kiem-duyet-bkt.md](linh-cute-kiem-duyet-bkt.md) |
+| 7 | **Thủy** | `thuy` (`s-vh-thuy`) | Phòng 4 — Page Việt (`stage 4 → 5`) | `gemini-4-hydrogen-medium` | Ghi `pages/vn-*`, `rieng/thuy` | [thuy-van-hanh-page-viet.md](thuy-van-hanh-page-viet.md) |
+| 8 | **Lan** | `lan` (`s-vh-lan`) | Phòng 4 — Page Ngoại (`stage 4 → 5`) | `gemini-4-hydrogen-medium` | Ghi `pages/us-*`, `rieng/lan` | [lan-van-hanh-page-ngoai.md](lan-van-hanh-page-ngoai.md) |
+| 9 | **Thảo** | `thao` (`s-dl-thao`) | Phòng 5 — Số liệu (`stage 5 → 6`) | `gemini-4-hydrogen-medium` | Ghi `pages/*`, `rieng/thao` | [thao-du-lieu-bao-cao.md](thao-du-lieu-bao-cao.md) |
 
-# Chạy ca trực liên hoàn toàn bộ 6 phòng ban (mặc định dừng ở cổng CEO chờ Ethan duyệt)
-python "d:\Dự án Facebook\03-halichi-group-office-hq\backend\ai_staff_dispatcher.py" run --all
+---
 
-# Yêu cầu cả 9 nhân sự tổng hợp và nộp Báo cáo cuối ngày (EOD)
-python "d:\Dự án Facebook\03-halichi-group-office-hq\backend\ai_staff_dispatcher.py" eod --person all
-```
+## Thước đo Kỹ thuật Thống nhất Toàn Đội (Đạo diễn ↔ Kiểm duyệt QA)
+
+- **Khung hình & Codec:** Video dọc `9:16` (tỉ lệ `0.5625`, chuẩn `720×1280` hoặc `1080×1920`), codec `H.264 + AAC`, thời lượng `>= 10s`, độ nét quang học `Laplacian Sharpness >= 180.0`, `0%` chữ/logo/phụ đề cứng đè lên khung hình gốc.
+- **Âm thanh & Khẩu hình:** Mỗi cảnh đúng **1 nhân vật mở miệng nói 1 câu duy nhất** (`14–22 chữ` tiếng Việt cho kênh `vn-*`; `12–18 words` tiếng Anh Mỹ cho kênh `us-*`), người nghe khép môi `100%`; ngưỡng âm lượng `Peak RMS >= 900`.
+- **Đóng gói Bàn giao:** Đúng **4 tệp sạch** (`video-chinh.mp4`, `anh-bia.png`, `phu-de.srt` mã UTF-8 khớp ngôn ngữ thị trường, `caption.txt` có câu hỏi mở cuối bài) đặt trong `01-pages/<page-slug>/03-noi-dung/cho-duyet/<ngay_id_slug>/`.

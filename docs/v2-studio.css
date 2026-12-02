@@ -1249,3 +1249,130 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
 }
+
+
+/* ==========================================================================
+   OBSIDIAN SECOND BRAIN WIKI & INTERACTIVE KNOWLEDGE GRAPH
+   ========================================================================== */
+.wiki-graph-wrap {
+  margin: 0 18px 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 45%, rgba(16, 56, 47, 0.42), rgba(13, 19, 23, 0.94));
+  border: 1px solid var(--v2-border);
+}
+
+.wiki-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+
+.wiki-graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wiki-graph-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.wiki-graph-svg {
+  width: 100%;
+  height: auto;
+  max-height: 310px;
+  display: block;
+}
+
+.wiki-prop-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--v2-border);
+}
+
+.wiki-rendered-body {
+  font-size: 13.8px;
+  line-height: 1.6;
+  color: var(--v2-text);
+}
+
+.wiki-sec-h4 {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  color: var(--v2-accent-light);
+}
+
+.wiki-bullet-row {
+  margin: 5px 0;
+  padding-left: 4px;
+}
+
+.wiki-para {
+  margin: 6px 0;
+}
+
+.wiki-inline-link {
+  display: inline-flex !important;
+  align-items: center;
+  min-height: 28px !important;
+  padding: 2px 8px !important;
+  margin: 1px 2px;
+  border-radius: 6px !important;
+  font-family: Consolas, monospace;
+  font-size: 12.5px !important;
+  color: var(--v2-accent-light) !important;
+  background: rgba(52, 211, 153, 0.14) !important;
+  border: 1px solid var(--v2-accent-line) !important;
+  cursor: pointer;
+}
+
+.wiki-inline-link.backlink {
+  color: #bae6fd !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+}
+
+.wiki-links-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v2-border);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  font-size: 13px;
+}
+
+.wiki-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.wiki-promote-mini {
+  flex-shrink: 0;
+  padding: 4px 8px !important;
+  font-size: 11.5px !important;
+  border-radius: 6px !important;
+  white-space: nowrap;
+}
+
+.wiki-recall-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(13, 19, 23, 0.72);
+  border: 1px solid var(--v2-accent-line);
+  font-size: 13px;
+}

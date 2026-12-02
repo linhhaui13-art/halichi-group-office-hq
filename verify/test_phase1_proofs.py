@@ -49,11 +49,13 @@ async def run_proof_suite() -> None:
 
         test_sqlite = os.path.join(tmp_dir, "office.db")
         test_mem = os.path.join(tmp_dir, "bo-nho")
+        test_wiki = os.path.join(tmp_dir, "tri-thuc")
         test_pages = os.path.join(tmp_dir, "pages_sandbox")
 
         os.environ["HALICHI_DB_PATH"] = test_sqlite
         os.environ["HALICHI_LEGACY_JSON"] = test_json
         os.environ["HALICHI_MEMORY_ROOT"] = test_mem
+        os.environ["HALICHI_WIKI_ROOT"] = test_wiki
         os.environ["HALICHI_PAGES_ROOT"] = test_pages
         os.environ["HALICHI_DISABLE_MUSE"] = "1"
         os.environ["HALICHI_NO_JSON_MIRROR"] = "1"
@@ -295,12 +297,98 @@ async def run_proof_suite() -> None:
             )
             assert auth_resp.status == 200, "Linh Cute must be permitted to append BKT safety rules to chung"
 
+            # --- 4-BRAIN PROFILES & OBSIDIAN WIKI VAULT PROOFS ---
+            from app import ROSTER_META
+
+            prof_resp = await client.get("/api/ai-staff/profiles")
+            assert prof_resp.status == 200
+            assert len(ROSTER_META) == 9, f"Expected 9 standardized AI staff profiles, got {len(ROSTER_META)}"
+            for p_meta in ROSTER_META:
+                p_fp = os.path.join(ROOT_DIR, "nhan-su", p_meta["file"])
+                p_txt = open(p_fp, "r", encoding="utf-8").read()
+                assert len(p_txt) <= 6500, f"Profile {p_meta['file']} ({len(p_txt)} chars) must fit inside 6500-char agy window"
+                assert "tri-thuc/" in p_txt and "bo-nho/" in p_txt, f"Profile {p_meta['file']} must specify 4-Brain Wiki + Memory wiring"
+
+            wiki_ov_resp = await client.get("/api/wiki/overview")
+            assert wiki_ov_resp.status == 200
+            wiki_ov = await wiki_ov_resp.json()
+            assert wiki_ov.get("obsidianCompatible") is True
+            assert wiki_ov.get("totalNotes", 0) >= 16, f"Expected >= 16 seed Obsidian notes, got {wiki_ov.get('totalNotes')}"
+            assert wiki_ov.get("totalLinks", 0) >= 20, f"Expected >= 20 [[Wikilinks]], got {wiki_ov.get('totalLinks')}"
+            assert os.path.isfile(os.path.join(test_wiki, ".obsidian", "graph.json")), "Obsidian graph.json must exist in vault"
+
+            # 1-Hop [[Wikilink]] Graph Recall + 4-Brain Agent Prompt Injection
+            recall_resp = await client.post(
+                "/api/wiki/recall",
+                headers=hdrs,
+                json={"staff": "hanh", "page": "VN Rạp Phim Hào Môn", "query": "Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc"},
+            )
+            assert recall_resp.status == 200
+            recall_data = await recall_resp.json()
+            prim_slugs = [h["slug"] for h in recall_data.get("primaryHits", [])]
+            assert "Mau-Mo-Man-Thu-Long-Nang-Dau" in prim_slugs, f"Expected case study primary hit, got {prim_slugs}"
+            assert len(recall_data.get("hopHits", [])) >= 1, "Expected >= 1 associative 1-hop [[Wikilink]] neighbor"
+            assert "=== [VÙNG 3 · TỦ SÁCH WIKI OBSIDIAN" in prompt_preview, "Agent 4-Brain prompt must inject VÙNG 3 Wiki block"
+
+            # News exclusion guard (400) & Promote rule -> MOC backlink (200) & Viewer guard (403)
+            bad_wiki = await client.post(
+                "/api/wiki/write",
+                headers=hdrs,
+                json={"title": "Chiến thuật kênh tin-nay-nghia-la-gi", "body": "Bản tin tổng hợp", "category": "van-hanh"},
+            )
+            assert bad_wiki.status == 400, f"Expected 400 rejecting excluded news page in Wiki, got {bad_wiki.status}"
+
+            prom_resp = await client.post(
+                "/api/wiki/promote",
+                headers=hdrs,
+                json={
+                    "rule": "[2026-12-02] Bắt buộc khóa Peak RMS >= 900 và Laplacian >= 180.0 trên toàn bộ 20 cảnh Master",
+                    "category": "kiem-duyet",
+                    "roles": ["hanh", "tuan", "vu", "linhcute"],
+                },
+            )
+            assert prom_resp.status == 200, f"Expected 200 on /api/wiki/promote by linhcute, got {prom_resp.status}"
+            prom_note = await prom_resp.json()
+            assert len(prom_note.get("backlinks", [])) >= 1, "Promoted Wiki card must be auto-linked from its MOC"
+
+            dist_resp = await client.post(
+                "/api/wiki/distill",
+                headers=hdrs,
+                json={
+                    "title": "Giáo trình Nhịp cắt 1.8 giây Cảnh Cao trào",
+                    "rawText": "## Nhịp cắt Cao trào\nỞ phút thứ 2 khi lật tẩy di chúc giả, nhịp cắt giữa Cam A 60mm và Cam B 85mm rút xuống 1.8 giây mỗi câu để giữ áp lực tâm lý.",
+                    "roles": ["hanh", "tuan", "vu"],
+                    "pages": ["all"],
+                },
+            )
+            assert dist_resp.status == 200, f"Expected 200 on offline-fallback /api/wiki/distill, got {dist_resp.status}"
+            dist_data = await dist_resp.json()
+            assert dist_data.get("createdCount", 0) >= 1, "Distiller must create >= 1 atomic Wiki card"
+
+            await client.post("/api/session", headers=hdrs, json={"actor": "viewer"})
+            viewer_wiki = await client.post(
+                "/api/wiki/write",
+                headers=hdrs,
+                json={"title": "Thẻ trái phép", "body": "Nội dung thử", "category": "bien-kich"},
+            )
+            assert viewer_wiki.status == 403, f"Expected 403 when viewer writes Wiki, got {viewer_wiki.status}"
+            viewer_prom = await client.post(
+                "/api/wiki/promote",
+                headers=hdrs,
+                json={"rule": "Quy tắc thử nghiệm dài hơn tám ký tự", "category": "bien-kich"},
+            )
+            assert viewer_prom.status == 403, f"Expected 403 when viewer promotes rule to Wiki, got {viewer_prom.status}"
+
             print(
                 f"PROOF SUITE PASS: migrated {len(migrated_ids)}/{len(orig_ids)} records, "
                 f"origin/token/session guards verified (401/403), revision & stage guards verified (400/409), "
-                f"planted QA defect learned, recalled in Stage-2 director plan & FTS5, sandbox isolated."
+                f"planted QA defect learned, recalled in Stage-2 director plan & FTS5, "
+                f"9 standardized 4-Brain profiles + {wiki_ov.get('totalNotes')} Obsidian Wiki notes + 1-hop [[Wikilinks]] verified."
             )
     finally:
+        import gc
+
+        gc.collect()
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
