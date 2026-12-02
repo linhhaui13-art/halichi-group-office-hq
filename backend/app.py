@@ -145,6 +145,15 @@ def _is_subpath(root_dir: str, candidate_path: str) -> bool:
         return False
 
 
+def _parse_int_field(val, field_name: str, default: int = 0) -> int:
+    if val is None or (isinstance(val, str) and not val.strip()):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Trường số '{field_name}' không hợp lệ: {val!r}") from exc
+
+
 def _load_local_cfg() -> dict:
     fp = os.path.join(ROOT_DIR, "config.local.json")
     if os.path.isfile(fp):
@@ -233,7 +242,16 @@ class VirtualOfficeApp:
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
         self.sessions: dict[str, dict] = {}
 
+    def _is_allowed_host(self, request: web.Request) -> bool:
+        raw_host = (request.headers.get("Host") or "").strip()
+        if not raw_host:
+            return True
+        parsed = urllib.parse.urlsplit(f"http://{raw_host}")
+        return (parsed.hostname or "").lower() in ("localhost", "127.0.0.1")
+
     def _is_allowed_origin(self, request: web.Request) -> bool:
+        if not self._is_allowed_host(request):
+            return False
         sec_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
         if sec_site and sec_site not in ("same-origin", "none"):
             return False
@@ -473,7 +491,7 @@ class VirtualOfficeApp:
             if run_type == "person" and body.get("person"):
                 cmd.extend(["--person", str(body["person"])])
             elif run_type == "room" and body.get("room") is not None:
-                cmd.extend(["--room", str(int(body["room"]))])
+                cmd.extend(["--room", str(_parse_int_field(body["room"], "room", 0))])
             else:
                 cmd.append("--all")
             if body.get("autoCeo"):
@@ -494,7 +512,16 @@ class VirtualOfficeApp:
             stderr=asyncio.subprocess.PIPE,
             creationflags=flags,
         )
-        stdout_b, stderr_b = await proc.communicate()
+        try:
+            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=300.0)
+        except asyncio.TimeoutError as exc:
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                    await proc.wait()
+                except Exception:
+                    pass
+            raise RuntimeError("Quá thời gian chạy ca trực AI (timeout 300s) — đã dừng tiến trình treo.") from exc
         out_s = (stdout_b or b"").decode("utf-8", errors="replace").strip()
         err_s = (stderr_b or b"").decode("utf-8", errors="replace").strip()
         if proc.returncode != 0:
@@ -546,10 +573,13 @@ class VirtualOfficeApp:
 
         import muse_film_worker
 
-        producer_raw = str(target.get("producer") or "Hành")
+        producer_raw = str(target.get("producer") or "Hành").strip()
         sk = normalize_actor_key(producer_raw)
         if sk not in STAFF_KEYS:
-            sk = "hanh"
+            return web.json_response(
+                {"ok": False, "error": f"Nhân sự sản xuất '{producer_raw}' không thuộc danh sách 9 nhân sự AI."},
+                status=400,
+            )
         page = str(target.get("pageSlug") or target.get("page") or "")
         mkt = str(target.get("market") or "Việt Nam")
         topic_q = f"{target.get('title') or ''} {target.get('feedback') or ''}".strip()
@@ -587,10 +617,18 @@ class VirtualOfficeApp:
         rec_id = str(body.get("id") or "")
         plan_obj = body.get("filmPlan") or {}
         no_muse = bool(body.get("noMuse"))
+        session_actor = self._resolve_request_actor(request) or "viewer"
+        if session_actor not in ("owner", "linh", "hanh", "tuan", "vu"):
+            return web.Response(text="Chỉ Đạo diễn sản xuất, CEO Linh hoặc Worker mới được nộp filmPlan.", status=403)
         state = self.db.load_state_dict()
         target = next((r for r in state["records"] if r.get("id") == rec_id), None)
         if not target:
             return web.Response(text=f"Không tìm thấy hồ sơ {rec_id}", status=404)
+        if int(target.get("stage", -1)) != 2:
+            return web.Response(
+                text=f"Chỉ hồ sơ đang ở Phòng Sản xuất (Stage 2) mới nhận filmPlan (hiện tại Stage {target.get('stage')}).",
+                status=409,
+            )
 
         target["filmPlan"] = plan_obj
         if plan_obj.get("caption"):
@@ -599,7 +637,8 @@ class VirtualOfficeApp:
             target["script"] = "\n".join(
                 f"Cảnh {int(s['idx'])} ({s['speaker']}): {s['dialogue']}" for s in plan_obj["scenes"]
             )
-        target["stage"] = 2
+        target["returned"] = False
+        target["reworkedAt"] = now_iso
         target["substep"] = 0
         mem_ctx = plan_obj.get("memoryContext") or {}
         eng_tag = f"{mem_ctx.get('engine')} ({mem_ctx.get('model') or 'nội bộ'})" if mem_ctx.get("engine") else "Antigravity AI"
@@ -682,11 +721,22 @@ class VirtualOfficeApp:
     async def handle_film_complete(self, request: web.Request) -> web.Response:
         body = await request.json()
         now_iso = utc_now_iso()
+        vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
         rec_id = str(body.get("id") or "")
+        session_actor = self._resolve_request_actor(request) or "viewer"
+        if session_actor not in ("owner", "linh", "hanh", "tuan", "vu"):
+            return web.Response(text="Chỉ Worker Xưởng Phim hoặc Đạo diễn mới được bàn giao thành phẩm.", status=403)
         state = self.db.load_state_dict()
-        target = next((r for r in state["records"] if r.get("id") == rec_id), None)
-        if not target:
+        recs = state["records"]
+        target_idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if target_idx < 0:
             return web.Response(text=f"Không tìm thấy hồ sơ {rec_id}", status=404)
+        target = recs[target_idx]
+        if int(target.get("stage", -1)) != 2:
+            return web.Response(
+                text=f"Hồ sơ [{rec_id}] không còn ở Stage 2 (hiện tại Stage {target.get('stage')}), bỏ qua bàn giao muộn.",
+                status=409,
+            )
 
         p_slug = str(body.get("pageSlug") or "")
         if p_slug and is_excluded_news_page(p_slug):
@@ -723,9 +773,8 @@ class VirtualOfficeApp:
             }
         )
         target["versions"] = vers
-        target["substep"] = 0
-        target["returned"] = False
-        target["stage"] = 3
+        # Advance Stage 2 -> 3 through the formally verified state machine (F3)
+        target, _ = compute_stage_transition(target, "forward", date_tag=vn_date)
 
         hist = list(target.get("history") or [])
         hist.append(
@@ -735,7 +784,7 @@ class VirtualOfficeApp:
             }
         )
         target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
+        recs[target_idx] = target
 
         notifs = list(state.get("notifications") or [])
         notifs.insert(
@@ -769,7 +818,7 @@ class VirtualOfficeApp:
     async def handle_staff(self, request: web.Request) -> web.Response:
         body = await request.json()
         sub = str(body.get("action") or "")
-        room_idx = int(body.get("room") or 0)
+        room_idx = _parse_int_field(body.get("room"), "room", 0)
         state = self.db.load_state_dict()
         staff_list = state["staff"]
 
@@ -824,7 +873,7 @@ class VirtualOfficeApp:
         recs = state["records"]
 
         if action == "delete" and rec_id:
-            if state["strictAuth"] and session_actor not in ("owner", "linh"):
+            if session_actor not in ("owner", "linh"):
                 return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền xóa hồ sơ.", status=403)
             state["records"] = [r for r in recs if r.get("id") != rec_id]
             self.db.save_state_dict(state)
@@ -832,7 +881,7 @@ class VirtualOfficeApp:
             return web.json_response({"ok": True, "deleted": rec_id})
 
         if action == "seed_room":
-            target_room = max(0, min(5, int(data.get("room") or 0)))
+            target_room = max(0, min(5, _parse_int_field(data.get("room"), "room", 0)))
             seed_id = f"THU-P{target_room}-{uuid.uuid4().hex[:4].upper()}"
             vn_now = datetime.now(VN_TZ)
             stage_by_room = [1, 0, 2, 3, 4, 5]
@@ -903,6 +952,12 @@ class VirtualOfficeApp:
             else:
                 mkt = str(data.get("market") or "Việt Nam")
                 res_name = str(data.get("researcher") or "").strip() or ("Linh" if mkt == "Việt Nam" else "Vân")
+                src_raw = str(data.get("source") or "").strip()
+                if src_raw and is_excluded_news_page(src_raw):
+                    return web.Response(
+                        text="Link nguồn thuộc kênh tin tức tin-nay-nghia-la-gi nằm ngoài phạm vi sản xuất Phim AI.",
+                        status=400,
+                    )
                 pg_name = str(data.get("page") or "").strip()
                 pg_slug = ""
                 if pg_name:
@@ -988,6 +1043,12 @@ class VirtualOfficeApp:
             patched = apply_editable_fields(target, data)
         except ValueError as exc:
             return web.Response(text=str(exc), status=400)
+
+        if patched.get("source") and is_excluded_news_page(str(patched["source"])):
+            return web.Response(
+                text="Link nguồn thuộc kênh tin tức tin-nay-nghia-la-gi nằm ngoài phạm vi sản xuất Phim AI.",
+                status=400,
+            )
 
         if patched.get("producer") and normalize_actor_key(str(patched["producer"])) not in STAFF_KEYS:
             return web.Response(
@@ -1197,7 +1258,7 @@ class VirtualOfficeApp:
         if target.get("decision"):
             return web.Response(text="Hồ sơ này đã chốt quyết định 72h trước đó.", status=400)
 
-        if body.get("revision") is not None and int(body["revision"]) != int(target.get("rev") or 1):
+        if body.get("revision") is not None and _parse_int_field(body["revision"], "revision") != int(target.get("rev") or 1):
             return web.Response(text="Xung đột phiên bản hồ sơ, vui lòng tải lại trước khi chốt.", status=409)
 
         dec = str(data.get("decision") or "Đổi góc")
@@ -1315,14 +1376,17 @@ class VirtualOfficeApp:
         act = str(body.get("action") or "")
         state = self.db.load_state_dict()
 
+        session_actor = self._resolve_request_actor(request) or "viewer"
         if act == "toggle_strict_auth":
+            if session_actor not in ("owner", "linh"):
+                return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới được đổi chế độ khóa quyền.", status=403)
             state["strictAuth"] = bool(body.get("strictAuth"))
             self.db.save_state_dict(state)
             await self.broadcast("state_updated", {"event": "strict_auth"})
             return web.json_response({"ok": True, "strictAuth": state["strictAuth"]})
 
         if act == "knock_room":
-            rm = max(0, min(5, int(body.get("room") or 0)))
+            rm = max(0, min(5, _parse_int_field(body.get("room"), "room", 0)))
             caller = str(body.get("caller") or "CEO")
             for m in state["meetings"]:
                 if int(m.get("room", -1)) == rm:
@@ -1343,7 +1407,7 @@ class VirtualOfficeApp:
             return web.json_response({"ok": True})
 
         if act == "toggle_meeting":
-            rm = max(0, min(5, int(body.get("room") or 0)))
+            rm = max(0, min(5, _parse_int_field(body.get("room"), "room", 0)))
             caller = str(body.get("caller") or "CEO")
             new_state = False
             for m in state["meetings"]:
@@ -1365,7 +1429,7 @@ class VirtualOfficeApp:
             return web.json_response({"ok": True, "active": new_state})
 
         if act == "save_meeting_link":
-            rm = int(body.get("room") or 0)
+            rm = _parse_int_field(body.get("room"), "room", 0)
             for m in state["meetings"]:
                 if int(m.get("room", -1)) == rm:
                     m["link"] = str(body.get("link") or "").strip()
@@ -1731,7 +1795,7 @@ class VirtualOfficeApp:
         if "enabled" in body:
             cfg["enabled"] = bool(body["enabled"])
         if "intervalMinutes" in body:
-            cfg["intervalMinutes"] = max(5, min(240, int(body["intervalMinutes"] or 30)))
+            cfg["intervalMinutes"] = max(5, min(240, _parse_int_field(body.get("intervalMinutes"), "intervalMinutes", 30)))
         if "autoCeo" in body:
             cfg["autoCeo"] = bool(body["autoCeo"])
         if cfg["enabled"]:
@@ -1854,7 +1918,10 @@ class VirtualOfficeApp:
                             status=401,
                         )
 
-            resp = await handler(request)
+            try:
+                resp = await handler(request)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return web.json_response({"ok": False, "error": str(exc)}, status=400)
             origin = (request.headers.get("Origin") or "").strip()
             if origin and self._is_allowed_origin(request):
                 resp.headers["Access-Control-Allow-Origin"] = origin
@@ -1926,9 +1993,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HALICHI GROUP Virtual Office HQ v2.0 Server")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     parser.add_argument("--host", type=str, default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument(
+        "--reimport-legacy",
+        action="store_true",
+        help="Sao lưu office.db hiện tại và nhập lại thủ công dữ liệu từ data/db.json",
+    )
     args = parser.parse_args()
 
     office = VirtualOfficeApp(port=args.port)
+    if args.reimport_legacy:
+        bak = office.db.explicit_reimport_from_legacy()
+        print(f"Đã sao lưu SQLite tại '{bak}' và nhập lại data/db.json thành công.", flush=True)
+        return
     app = office.create_web_app()
     print("==========================================================", flush=True)
     print("  HALICHI VIRTUAL OFFICE v2.0 (SQLite WAL + FTS5 + AGY)   ", flush=True)

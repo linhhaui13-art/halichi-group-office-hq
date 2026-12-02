@@ -345,235 +345,6 @@ def _ensure_disk_page_structure(page_name: str, market: str) -> str:
     return slug
 
 
-def _direct_api_post(path: str, payload: dict) -> dict:
-    import shutil
-    import uuid
-
-    db = _load_db_direct()
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-    recs = db.get("records") or []
-
-    if path == "/api/staff":
-        act = payload.get("action")
-        person_id = payload.get("personId")
-        new_mode = payload.get("mode", "auto")
-        if act == "mode":
-            for rm_list in db.get("staff") or []:
-                for p in rm_list:
-                    if p.get("id") == person_id:
-                        p["mode"] = new_mode
-        _save_db_direct(db)
-        return {"ok": True, "staff": db.get("staff")}
-
-    if path == "/api/hub":
-        act = payload.get("action")
-        if act == "add_chat":
-            rm_key = str(payload.get("room", "0"))
-            chats = db.setdefault("roomChats", {})
-            lst = list(chats.get(rm_key) or [])
-            lst.append({"by": payload.get("by", "Linh"), "text": payload.get("text", ""), "t": now_iso})
-            chats[rm_key] = lst[-40:]
-        elif act == "add_comment":
-            rid = payload.get("recordId")
-            target = next((x for x in recs if x.get("id") == rid), None)
-            if target and payload.get("text"):
-                cmts = list(target.get("comments") or [])
-                cmts.append({"by": payload.get("by", "Linh"), "text": payload.get("text"), "t": now_iso})
-                target["comments"] = cmts
-        elif act == "add_eod":
-            eods = list(db.get("eodReports") or [])
-            author = payload.get("author", "Nhân sự AI")
-            eods.insert(
-                0,
-                {
-                    "id": "eod-" + uuid.uuid4().hex[:6],
-                    "author": author,
-                    "room": int(payload.get("room", 0)),
-                    "date": datetime.now(VN_TZ).strftime("%Y-%m-%d"),
-                    "done": payload.get("done", ""),
-                    "blockers": payload.get("blockers", ""),
-                    "plan": payload.get("plan", ""),
-                    "ack": False,
-                    "t": now_iso,
-                },
-            )
-            db["eodReports"] = eods
-            notifs = list(db.get("notifications") or [])
-            notifs.insert(
-                0,
-                {
-                    "id": "nt-" + uuid.uuid4().hex[:7],
-                    "text": f"📋 {author} vừa nộp Báo cáo cuối ngày chờ CEO xem.",
-                    "room": 0,
-                    "read": False,
-                    "t": now_iso,
-                },
-            )
-            db["notifications"] = notifs[:30]
-        _save_db_direct(db)
-        return {"ok": True}
-
-    if path == "/api/film-plan":
-        rid = payload.get("id")
-        plan_obj = payload.get("filmPlan") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        target["filmPlan"] = plan_obj
-        if plan_obj.get("caption"):
-            target["caption"] = str(plan_obj["caption"])
-        if plan_obj.get("scenes"):
-            target["script"] = "\n".join(
-                f"Cảnh {int(s['idx'])} ({s['speaker']}): {s['dialogue']}" for s in plan_obj["scenes"]
-            )
-        target["stage"] = 2
-        target["substep"] = 0
-        target["autoJobStatus"] = "running"
-        target["autoJobPct"] = 8
-        target["autoJobMsg"] = "🎬 Đã nhận kịch bản từ Đội Đạo diễn AI — đang bật Xưởng Phim Muse quay tự động..."
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": "Đội Đạo diễn AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse"})
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        _save_db_direct(db)
-        _spawn_muse_worker_bg(rid, False)
-        return {"ok": True, "id": rid, "status": "running"}
-
-    if path == "/api/decision":
-        rid = payload.get("id")
-        d = payload.get("data") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        dec = d.get("decision", "Đổi góc")
-        direction = d.get("direction", "")
-        new_title = (d.get("title") or "").strip()
-        target["decision"] = dec
-        target["direction"] = direction
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": f"CEO chốt hướng sau 72h: {dec}"})
-        if dec in ("Làm tiếp", "Đổi góc") and not target.get("childId"):
-            cid = "HL-" + uuid.uuid4().hex[:8].upper()
-            mkt = target.get("market") or "Việt Nam"
-            child_rec = {
-                "id": cid,
-                "parentId": rid,
-                "kind": "key",
-                "rev": 1,
-                "stage": 0,
-                "title": new_title or f"{target.get('title')} | Tập tiếp",
-                "market": mkt,
-                "page": target.get("page") or "",
-                "pageSlug": target.get("pageSlug") or "",
-                "filmDuration": target.get("filmDuration") or "short_6",
-                "scriptMode": target.get("scriptMode") or "antigravity_ai",
-                "researcher": "Vân" if mkt == "Nước ngoài" else "Linh",
-                "producer": target.get("producer") or "Hành",
-                "source": target.get("link") or "",
-                "observed": datetime.now(VN_TZ).strftime("%Y-%m-%d"),
-                "notes": f"Từ báo cáo 72h [{rid}] ({dec}): {direction}",
-                "format": "Video",
-                "versions": [],
-                "history": [{"t": now_iso, "msg": f"Khởi tạo tập tiếp từ quyết định '{dec}'"}],
-            }
-            target["childId"] = cid
-            recs.insert(0, child_rec)
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        db["records"] = recs
-        _save_db_direct(db)
-        return {"ok": True, "id": rid, "childId": target.get("childId")}
-
-    if path == "/api/write":
-        rid = payload.get("id")
-        act = payload.get("action", "save")
-        d = payload.get("data") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        for k, v in d.items():
-            if k in ("v24", "e24", "v72", "e72", "amount", "substep"):
-                target[k] = None if (v is None or str(v).strip() == "") else (int(v) if float(v).is_integer() else float(v))
-            else:
-                target[k] = str(v)
-        if target.get("page"):
-            slug = _ensure_disk_page_structure(target["page"], target.get("market") or "Việt Nam")
-            target["pageSlug"] = slug
-
-        cur_stage = int(target.get("stage") or 0)
-        log_msg = "Cập nhật hồ sơ"
-        launch_worker = False
-        allow_fb = False
-
-        if act == "substep":
-            log_msg = f"Chuyển bước trong phòng → {d.get('stepName', 'Bước tiếp theo')}"
-        elif act == "forward":
-            target["substep"] = 0
-            target["returned"] = False
-            if cur_stage == 0:
-                target["stage"] = 1
-                log_msg = f"{target.get('researcher', 'Linh')} gửi CEO chốt key"
-            elif cur_stage == 1:
-                if not target.get("page"):
-                    def_pg = "US Family Drama Shorts" if target.get("market") == "Nước ngoài" else "VN Phim Gia Đình"
-                    target["page"] = def_pg
-                    target["pageSlug"] = _ensure_disk_page_structure(def_pg, target.get("market") or "Việt Nam")
-                target["stage"] = 2
-                allow_fb = (target.get("scriptMode") or "antigravity_ai") == "instant_auto"
-                target["autoJobPct"] = 5
-                target["autoJobStatus"] = "running" if (allow_fb or target.get("filmPlan")) else "waiting_ai_script"
-                target["autoJobMsg"] = "🤖 Đã vào hàng đợi Phòng Sản xuất..."
-                launch_worker = True
-                log_msg = f"CEO duyệt key → Giao {target.get('producer', 'Hành')} sản xuất (Page: {target.get('page')})"
-            elif cur_stage == 3:
-                target["stage"] = 4
-                log_msg = "Linh Cute kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
-            elif cur_stage == 4:
-                if not target.get("actual"):
-                    target["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
-                if target.get("pageSlug") and target.get("itemFolder"):
-                    src_f = os.path.join(PAGES_ROOT, target["pageSlug"], "03-noi-dung", "cho-duyet", target["itemFolder"])
-                    dst_f = os.path.join(PAGES_ROOT, target["pageSlug"], "03-noi-dung", "da-dang", target["itemFolder"])
-                    if os.path.isdir(src_f):
-                        os.makedirs(os.path.dirname(dst_f), exist_ok=True)
-                        if os.path.isdir(dst_f):
-                            shutil.rmtree(dst_f)
-                        shutil.move(src_f, dst_f)
-                        target["folderState"] = "da-dang"
-                        for uf in ("draft", "subs", "thumb"):
-                            if target.get(uf):
-                                target[uf] = str(target[uf]).replace("/cho-duyet/", "/da-dang/")
-                target["stage"] = 5
-                who = "Lan" if target.get("market") == "Nước ngoài" else "Thủy"
-                log_msg = f"{who} xác nhận đã đăng bài trên {target.get('page')} (đã tự dời thư mục sang da-dang/)"
-            elif cur_stage == 5:
-                target["stage"] = 6
-                log_msg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho CEO"
-        elif act == "back":
-            target["substep"] = 0
-            target["returned"] = True
-            if cur_stage == 3:
-                target["stage"] = 2
-                target["autoJobStatus"] = "returned"
-                target["autoJobMsg"] = f"⚠ Phòng Kiểm duyệt trả sửa: {target.get('feedback', '')}"
-                log_msg = f"Linh Cute trả bản dựng cho {target.get('producer', 'Hành')} chỉnh sửa"
-            else:
-                target["stage"] = 0
-                log_msg = f"CEO yêu cầu {target.get('researcher', 'Linh')} bổ sung nghiên cứu"
-
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": log_msg})
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        db["records"] = recs
-        _save_db_direct(db)
-        if launch_worker:
-            _spawn_muse_worker_bg(rid, allow_fb)
-        return {"ok": True, "id": rid}
-
-    return {"ok": True}
-
-
 def _ensure_office_token() -> str:
     global _CACHED_OFFICE_TOKEN
     if _CACHED_OFFICE_TOKEN:
@@ -584,7 +355,6 @@ def _ensure_office_token() -> str:
             tok = str(st.get("sessionToken") or "").strip()
             if tok:
                 _CACHED_OFFICE_TOKEN = tok
-                # Switch worker session to CEO Linh role for dispatcher coordination
                 req_s = urllib.request.Request(
                     f"{OFFICE_API}/api/session",
                     data=json.dumps({"actor": "linh"}).encode("utf-8"),
@@ -592,47 +362,55 @@ def _ensure_office_token() -> str:
                     method="POST",
                 )
                 urllib.request.urlopen(req_s, timeout=5).read()
-    except Exception:
-        pass
+    except urllib.error.URLError as exc:
+        raise SystemExit(
+            f"Máy chủ Văn phòng ảo chưa chạy tại {OFFICE_API}. Vui lòng mở Chay-Van-Phong-Ao.bat hoặc 'python backend/app.py' trước khi chạy ca trực."
+        ) from exc
     return _CACHED_OFFICE_TOKEN
 
 
-def api_get(path: str) -> dict:
+def api_get(path: str, allow_offline_read: bool = False) -> dict:
     global _CACHED_OFFICE_TOKEN
-    if DIRECT_DB_MODE:
-        return _load_db_direct()
     try:
         hdrs = {"X-Halichi-Token": _CACHED_OFFICE_TOKEN} if _CACHED_OFFICE_TOKEN else {}
         req = urllib.request.Request(f"{OFFICE_API}{path}", headers=hdrs, method="GET")
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             out = json.loads(resp.read().decode("utf-8"))
             if isinstance(out, dict) and out.get("sessionToken") and not _CACHED_OFFICE_TOKEN:
                 _CACHED_OFFICE_TOKEN = str(out["sessionToken"])
             return out
-    except Exception:
-        return _load_db_direct()
+    except urllib.error.URLError as exc:
+        if allow_offline_read:
+            return _load_db_direct()
+        raise SystemExit(
+            f"Máy chủ Văn phòng ảo chưa chạy tại {OFFICE_API}. Vui lòng bật 'python backend/app.py' trước khi chạy nhân sự AI."
+        ) from exc
 
 
-def api_post(path: str, payload: dict, timeout_sec: int = 12) -> dict:
-    if DIRECT_DB_MODE:
-        return _direct_api_post(path, payload)
+def api_post(path: str, payload: dict, timeout_sec: int = 15) -> dict:
+    """Routes ALL state mutations strictly through backend/app.py so rules.py & 3-tier memory lessons never get bypassed."""
+    tok = _ensure_office_token()
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    hdrs = {"Content-Type": "application/json; charset=utf-8"}
+    if tok:
+        hdrs["X-Halichi-Token"] = tok
+    req = urllib.request.Request(
+        f"{OFFICE_API}{path}",
+        data=data,
+        headers=hdrs,
+        method="POST",
+    )
     try:
-        tok = _ensure_office_token()
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        hdrs = {"Content-Type": "application/json; charset=utf-8"}
-        if tok:
-            hdrs["X-Halichi-Token"] = tok
-        req = urllib.request.Request(
-            f"{OFFICE_API}{path}",
-            data=data,
-            headers=hdrs,
-            method="POST",
-        )
         with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
             raw = resp.read().decode("utf-8")
             return json.loads(raw) if raw else {"ok": True}
-    except Exception:
-        return _direct_api_post(path, payload)
+    except urllib.error.HTTPError as err:
+        err_body = err.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Máy chủ từ chối yêu cầu {path} (HTTP {err.code}): {err_body}") from err
+    except urllib.error.URLError as exc:
+        raise SystemExit(
+            f"Mất kết nối tới máy chủ Văn phòng ảo ({OFFICE_API}) khi gọi {path} — dừng ca trực để bảo toàn dữ liệu."
+        ) from exc
 
 
 def set_seat_mode(room_idx: int, seat_id: str, mode: str):
@@ -1229,7 +1007,10 @@ def inspect_video_and_audio(mp4_path: str) -> tuple[bool, list[str], dict]:
             "stream=codec_type,codec_name,width,height:format=duration",
             "-of", "json", mp4_path,
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            return False, ["Quá thời gian đọc thông số video bằng ffprobe (timeout 30s)"], metrics
         if res.returncode == 0 and res.stdout.strip():
             info = json.loads(res.stdout)
             streams = info.get("streams") or []
@@ -1254,7 +1035,11 @@ def inspect_video_and_audio(mp4_path: str) -> tuple[bool, list[str], dict]:
 
     if os.path.isfile(FFMPEG) and metrics.get("has_audio", True):
         pcm_cmd = [FFMPEG, "-v", "error", "-i", mp4_path, "-t", "15", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
-        raw = subprocess.run(pcm_cmd, capture_output=True).stdout
+        try:
+            raw = subprocess.run(pcm_cmd, capture_output=True, timeout=30).stdout
+        except subprocess.TimeoutExpired:
+            raw = b""
+            issues.append("Quá thời gian đo sóng âm bằng ffmpeg (timeout 30s)")
         if raw and len(raw) >= 1600:
             samples = struct.unpack(f"<{len(raw)//2}h", raw)
             win = 800
@@ -1857,7 +1642,7 @@ def run_room(room_idx: int, auto_ceo: bool = False, launch_muse: bool = True) ->
 
 
 def build_status_snapshot() -> dict:
-    st = api_get("/api/state")
+    st = api_get("/api/state", allow_offline_read=True)
     records = [r for r in (st.get("records") or []) if r.get("kind") == "key"]
     roster_status = []
     for k, meta in STAFF_REGISTRY.items():

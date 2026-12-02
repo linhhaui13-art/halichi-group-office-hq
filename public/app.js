@@ -2259,13 +2259,11 @@ async function api(path, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    return localApiFallback(path, body);
+    throw Error('Mất kết nối máy chủ cục bộ — thao tác chưa được lưu. Hãy kiểm tra cửa sổ máy chủ Python.');
   }
-  if (res.status === 404 || res.status === 405) {
-    if (path === 'state' || path === 'records') {
-      staticHostMode = true;
-      return localApiFallback(path, body);
-    }
+  if ((res.status === 404 || res.status === 405) && (path === 'state' || path === 'records')) {
+    staticHostMode = true;
+    return localApiFallback(path, body);
   }
   if (!res.ok) {
     const rawErr = await res.text();
@@ -2554,8 +2552,9 @@ function openAccountModal() {
         .join('')}
     </div>
     <div class="note" style="margin-top:12px">
-      <b>Chế độ khóa quyền duyệt theo vai trò:</b> ${strictAuth ? '🔒 ĐANG BẬT' : '🔓 ĐANG TẮT (Mọi người đều thử nghiệm được toàn bộ nút)'}<br>
-      Khi bật khóa quyền: Chỉ <b>Linh (CEO)</b> mới bấm chốt được Key & Báo cáo 72h; chỉ <b>Linh Cute</b> (hoặc CEO) mới bấm Duyệt ở Phòng Kiểm duyệt.
+      <b>Chế độ phân vai nội bộ (Giai đoạn 1 · Máy cá nhân):</b> Chọn vai nhân sự để thử nghiệm hoặc khóa đúng phạm vi Bộ nhớ 3 Tầng (xác thực mật khẩu đa người dùng thuộc Giai đoạn 2).<br>
+      <b>Khóa cổng phê duyệt Kanban:</b> ${strictAuth ? '🔒 ĐANG BẬT' : '🔓 ĐANG TẮT (Mở nút duyệt nhanh khi chạy thử)'}<br>
+      Khi bật khóa quyền: Chỉ <b>Chủ dự án / Linh (CEO)</b> mới bấm chốt Key & Báo cáo 72h; chỉ <b>Linh Cute</b> (hoặc CEO) mới bấm Duyệt ở Phòng Kiểm duyệt.
       <div class="actions">
         <button type="button" class="primary" data-toggle-strict="1">
           ${strictAuth ? 'Mở khóa để dễ chạy thử' : '🔒 Bật khóa phân quyền thực tế'}

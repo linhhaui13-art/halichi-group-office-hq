@@ -186,7 +186,16 @@ async def run_proof_suite() -> None:
                     "/api/write", headers=hdrs, json={"id": planted_id, "action": "forward", "data": {"producer": "Hành"}}
                 )
 
-            planted_defect = "Cảnh 02 lộ 2 nhân vật cùng mở miệng nói và âm lượng Peak RMS chỉ đạt 640 dưới ngưỡng 900"
+            # DNS-rebinding defense (Round-2 F10): foreign Host header must be rejected on GET /api/state
+            rebind_get = await client.get("/api/state", headers={"Host": "evil.example:8787"})
+            assert rebind_get.status == 403, f"Expected 403 on DNS-rebinding Host header, got {rebind_get.status}"
+
+            # Malformed integer input returns 400, not 500 (Round-2 F13)
+            bad_num = await client.post("/api/scheduler", headers=hdrs, json={"intervalMinutes": "abc"})
+            assert bad_num.status == 400, f"Expected 400 on invalid integer, got {bad_num.status}"
+
+            # Multi-line QA rejection note is collapsed cleanly and both lines remain FTS5-searchable (Round-2 F5)
+            planted_defect = "Cảnh 02 lộ 2 nhân vật cùng mở miệng nói\nÂm lượng Peak RMS chỉ đạt 640 dưới ngưỡng 900"
             qa_ret = await client.post(
                 "/api/write",
                 headers=hdrs,
@@ -198,7 +207,7 @@ async def run_proof_suite() -> None:
             hanh_md_path = os.path.join(test_mem, "rieng", "hanh", "bai-hoc.md")
             with open(hanh_md_path, "r", encoding="utf-8") as f:
                 disk_md = f.read()
-            assert "Peak RMS chỉ đạt 640" in disk_md, "Disk Markdown file must contain the learned QA defect"
+            assert "mở miệng nói Âm lượng Peak RMS chỉ đạt 640" in disk_md, "Multi-line QA note must be stored on one bullet without truncation"
 
             # Verify Stage-2 Director Plan endpoint recalls the learned QA lesson for rework (F2)
             dir_plan_resp = await client.post("/api/ai-engine/director-plan", headers=hdrs, json={"id": planted_id})
@@ -206,6 +215,34 @@ async def run_proof_suite() -> None:
             dir_plan_json = await dir_plan_resp.json()
             recalled_priv = "\n".join(dir_plan_json["filmPlan"]["memoryContext"]["recalledPrivateRules"])
             assert "Peak RMS chỉ đạt 640" in recalled_priv, "Stage-2 director rework must recall the newly learned QA defect"
+
+            # Submitting film-plan clears returned=False and blocks non-Stage-2 cards (Round-2 F3, F6)
+            fp_ok = await client.post(
+                "/api/film-plan",
+                headers=hdrs,
+                json={"id": planted_id, "filmPlan": dir_plan_json["filmPlan"], "noMuse": True},
+            )
+            assert fp_ok.status == 200
+            fp_wrong_stage = await client.post(
+                "/api/film-plan",
+                headers=hdrs,
+                json={"id": clean_id, "filmPlan": dir_plan_json["filmPlan"], "noMuse": True},
+            )
+            assert fp_wrong_stage.status == 409, f"film-plan on Stage-4 card must return 409, got {fp_wrong_stage.status}"
+
+            # Setting source to @tinnaynghialagi returns 400 and does NOT delete the card (Round-2 F9)
+            bad_src = await client.post(
+                "/api/write",
+                headers=hdrs,
+                json={"id": planted_id, "action": "save", "data": {"source": "https://facebook.com/tinnaynghialagi/posts/1"}},
+            )
+            assert bad_src.status == 400, "News source URL must return 400"
+
+            # Simulated `git pull` bumping db.json mtime MUST NOT wipe SQLite office.db on restart (Round-2 F1)
+            os.utime(test_json, (os.path.getmtime(test_json) + 120.0, os.path.getmtime(test_json) + 120.0))
+            restarted_db = VirtualOfficeApp(port=0).db.load_state_dict()
+            restarted_ids = {r["id"] for r in restarted_db["records"]}
+            assert planted_id in restarted_ids and clean_id in restarted_ids, "Restart after git pull mtime bump must NEVER wipe v2 SQLite records"
 
             # Sandbox QA simulation must not touch Hành's real notebook (F4)
             hanh_before_sim = open(hanh_md_path, "r", encoding="utf-8").read()

@@ -697,6 +697,23 @@ textarea:focus-visible {
   }
 }
 
+.panel > .head,
+.panel > .head > div,
+.panel > .head > .actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.panel > .head > .actions > button,
+.panel > .head > .actions > a.v2-pill,
+.panel > .head > .actions > .chip {
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  text-align: left;
+  height: auto;
+}
+
 @media (max-height: 500px) {
   #rooms {
     display: none !important;

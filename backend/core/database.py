@@ -33,7 +33,7 @@ def utc_now_iso() -> str:
 
 
 def _record_is_excluded(rec: dict) -> bool:
-    for fld in ("pageSlug", "page", "source"):
+    for fld in ("pageSlug", "page"):
         val = str(rec.get(fld) or "")
         if val and is_excluded_news_page(val):
             return True
@@ -50,7 +50,7 @@ class OfficeDatabase:
         self._lock = threading.RLock()
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_schema()
-        self._migrate_or_reimport_legacy()
+        self._migrate_legacy_if_empty()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=15.0)
@@ -178,38 +178,40 @@ class OfficeDatabase:
         row = conn.execute("SELECT value_json FROM kv_store WHERE key = ?", (key,)).fetchone()
         return json.loads(row["value_json"]) if row else None
 
-    def _migrate_or_reimport_legacy(self) -> None:
+    def _migrate_legacy_if_empty(self) -> None:
+        """Imports legacy data/db.json ONLY once when SQLite is completely empty (never wipes existing v2 records on git pull)."""
         with self._lock, self._connect() as conn:
             rec_count = conn.execute("SELECT COUNT(*) AS c FROM records").fetchone()["c"]
             kv_count = conn.execute("SELECT COUNT(*) AS c FROM kv_store").fetchone()["c"]
+            if rec_count > 0 or kv_count > 0:
+                return
             legacy_exists = bool(self.legacy_json_path and os.path.isfile(self.legacy_json_path))
             legacy_mtime = os.path.getmtime(self.legacy_json_path) if legacy_exists else 0.0
-
-            if rec_count == 0 and kv_count == 0:
-                seed_data: dict = {}
-                if legacy_exists and self.legacy_json_path:
-                    backup_path = os.path.join(os.path.dirname(self.legacy_json_path), "db.backup.json")
-                    if not os.path.isfile(backup_path):
-                        try:
-                            shutil.copy2(self.legacy_json_path, backup_path)
-                        except OSError:
-                            pass
-                    with open(self.legacy_json_path, "r", encoding="utf-8-sig") as f:
-                        seed_data = json.load(f)
-                self._import_seed_payload(conn, seed_data, legacy_mtime, "migration")
-                return
-
-            # If operator ran --legacy-ps1 (which writes to db.json directly), detect newer mtime and re-import cleanly
-            saved_mtime = self._get_kv_in_conn(conn, "_legacyJsonMtime")
-            if legacy_exists and self.legacy_json_path and saved_mtime is not None and legacy_mtime > float(saved_mtime) + 1.0:
+            seed_data: dict = {}
+            if legacy_exists and self.legacy_json_path:
                 backup_path = os.path.join(os.path.dirname(self.legacy_json_path), "db.backup.json")
-                try:
-                    shutil.copy2(self.legacy_json_path, backup_path)
-                except OSError:
-                    pass
+                if not os.path.isfile(backup_path):
+                    try:
+                        shutil.copy2(self.legacy_json_path, backup_path)
+                    except OSError:
+                        pass
                 with open(self.legacy_json_path, "r", encoding="utf-8-sig") as f:
                     seed_data = json.load(f)
-                self._import_seed_payload(conn, seed_data, legacy_mtime, "reimport_legacy_ps1")
+            self._import_seed_payload(conn, seed_data, legacy_mtime, "migration")
+
+    def explicit_reimport_from_legacy(self) -> str:
+        """Explicitly backs up current office.db and re-imports data/db.json only when operator passes --reimport-legacy."""
+        if not self.legacy_json_path or not os.path.isfile(self.legacy_json_path):
+            raise FileNotFoundError(f"Không tìm thấy file {self.legacy_json_path}")
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        db_backup = f"{self.db_path}.bak-{ts}"
+        if os.path.isfile(self.db_path):
+            shutil.copy2(self.db_path, db_backup)
+        with open(self.legacy_json_path, "r", encoding="utf-8-sig") as f:
+            seed_data = json.load(f)
+        with self._lock, self._connect() as conn:
+            self._import_seed_payload(conn, seed_data, os.path.getmtime(self.legacy_json_path), "explicit_reimport")
+        return db_backup
 
     def load_state_dict(self) -> dict:
         with self._lock, self._connect() as conn:

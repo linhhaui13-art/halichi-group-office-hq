@@ -113,7 +113,9 @@ def _now_iso() -> str:
 
 
 def _render_markdown(title: str, subtitle: str, rules: list[str]) -> str:
-    bullet_lines = "\n".join(f"- {r.lstrip('-*• ').strip()}" for r in rules if r.strip())
+    bullet_lines = "\n".join(
+        f"- {' '.join(r.lstrip('-*• ').split())}" for r in rules if " ".join((r or "").split())
+    )
     if not bullet_lines:
         bullet_lines = "- (Chưa có ghi chú nào)"
     return f"# {title}\n\n> {subtitle}\n\n## Quy tắc & Bài học Đang Áp Dụng\n\n{bullet_lines}\n"
@@ -437,9 +439,9 @@ class MemoryManager:
         rule_text: str,
         event_kind: str = "append_rule",
     ) -> dict:
-        # Execute the formally verified guard + state-transition rule directly
-        apply_memory_write({}, actor, tier, target, rule_text)
-        cleaned = (rule_text or "").strip()
+        # Execute the formally verified guard + state-transition rule directly (collapsing embedded newlines)
+        cleaned = " ".join((rule_text or "").split())
+        apply_memory_write({}, actor, tier, target, cleaned)
 
         with self._lock:
             tier_norm, norm_target, abs_path = self._resolve_doc_path(tier, target)

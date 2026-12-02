@@ -5,7 +5,7 @@
     ws: null,
     wsConnected: false,
     engineVersion: '2.0',
-    memorySummary: { totalDocs: 15, totalRules: 28, recentEvents: [] },
+    memorySummary: { totalDocs: null, totalRules: null, recentEvents: [] },
     memoryOverview: null,
     selectedTier: 'chung',
     selectedTarget: 'chi-dao-chu-du-an',
@@ -198,21 +198,22 @@
     if (!el) return;
     const wsLive = V2.wsConnected && !(typeof staticHostMode !== 'undefined' && staticHostMode);
     const agyLive = V2.aiEngine?.agyAvailable;
-    const rulesCnt = V2.memorySummary?.totalRules ?? 28;
-    const docsCnt = V2.memorySummary?.totalDocs ?? 15;
+    const rulesCnt = V2.memorySummary?.totalRules;
+    const docsCnt = V2.memorySummary?.totalDocs;
+    const modelCnt = Array.isArray(V2.aiEngine?.models) ? V2.aiEngine.models.length : 0;
     const schedOn = V2.scheduler?.enabled;
 
     el.innerHTML = `
       <div class="v2-tele-left">
         <span class="v2-pill ${wsLive ? 'live' : 'warn'}">
           <i class="v2-dot ${wsLive ? '' : 'off'}"></i>
-          ${wsLive ? 'SQLite WAL + WebSocket Trực tuyến' : 'Chế độ Dự phòng Cục bộ'}
+          ${wsLive ? 'SQLite WAL + WebSocket Trực tuyến' : 'Chưa kết nối WebSocket'}
         </span>
         <button type="button" class="v2-pill live" data-v2-open-memory="1" style="min-height:44px">
-          Bộ nhớ 3 Tầng: ${docsCnt} sổ tay · ${rulesCnt} quy tắc
+          Bộ nhớ 3 Tầng: ${docsCnt != null ? `${docsCnt} sổ tay · ${rulesCnt} quy tắc` : '—'}
         </button>
         <button type="button" class="v2-pill ${agyLive ? 'live' : 'warn'}" data-v2-open-memory="agy" style="min-height:44px">
-          Não thuê bao AGY CLI: ${agyLive ? `${V2.aiEngine.models?.length || 20} model (0đ API)` : 'Dự phòng nội bộ'}
+          Não thuê bao AGY CLI: ${agyLive ? (modelCnt ? `${modelCnt} model (0đ API)` : 'chưa quét') : 'Dự phòng nội bộ'}
         </button>
       </div>
       <div class="v2-tele-right">
@@ -300,13 +301,13 @@
           <div class="actions" style="margin-top:0">
             <button type="button" class="primary" data-v2-demo-moment="1" title="Chạy hộp cát cô lập (không ghi đè dữ liệu thật, không bật worker) kiểm chứng QA trả sửa Stage 3 → FTS5">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              Hộp cát kiểm thử: QA Trả sửa → FTS5
+              Hộp cát: QA Trả sửa → FTS5
             </button>
             <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"/></svg>
               Xuất toàn bộ Bộ nhớ (.md)
             </a>
-            <span class="chip work">Phân quyền Bộ nhớ: ${esc(actorName)} (${esc(actorRole)}) · Khóa 3 tầng bật</span>
+            <span class="chip work">Vai đang chọn: ${esc(actorName)} · Phân quyền 3 tầng</span>
           </div>
         </div>
 

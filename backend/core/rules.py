@@ -192,7 +192,7 @@ def apply_memory_write(
     target: str,
     rule_text: str,
 ) -> dict:
-    cleaned = (rule_text or "").strip()
+    cleaned = " ".join((rule_text or "").split())
     if not cleaned:
         raise ValueError("Nội dung ghi nhớ không được để trống.")
     if not can_write_memory(actor, tier, target):
@@ -314,7 +314,7 @@ def compute_stage_transition(
             updated["feedback"] = feedback.strip()
     elif act in ("back", "qa_return"):
         if cur_stage == 3:
-            note = (feedback or "").strip()
+            note = " ".join((feedback or "").split())
             if not note:
                 raise ValueError("Trả sửa từ Kiểm duyệt (stage 3 -> 2) bắt buộc phải có ghi chú lỗi.")
             producer_raw = str(updated.get("producer") or "Hành").strip()

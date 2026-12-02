@@ -40,3 +40,17 @@ ts	id	event	commit	hash	note	result
 2026-12-02T03:50:48Z	system-sqlite-fts5-api	sync	6565f44	cab5ea28d9a584eb	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
 2026-12-02T03:51:02Z	waived-backend-antigravity-director-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived
 2026-12-02T03:51:02Z	waived-backend-muse-film-worker-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived
+2026-12-02T04:17:08Z	state-domain	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:08Z	transition-determinism	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	precondition-memory-guards	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	postcondition-qa-return-lesson	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	invariant-no-pollution-or-news-slug	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	liveness-rejected-reaches-stage6	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	system-sqlite-fts5-api	run	25e0cf3	9a2816b4d2918590	exit 0, 1.4 s	holds
+2026-12-02T04:17:11Z	state-domain	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	transition-determinism	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	precondition-memory-guards	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	postcondition-qa-return-lesson	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	invariant-no-pollution-or-news-slug	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:12Z	liveness-rejected-reaches-stage6	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:12Z	system-sqlite-fts5-api	sync	25e0cf3	9a2816b4d2918590	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds

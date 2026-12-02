@@ -343,6 +343,7 @@ class AgySubscriptionEngine:
             json_schema=DIRECTOR_PLAN_SCHEMA,
             timeout_sec=timeout_sec,
         )
+        applied_ai_plan = False
         if ai_res.get("engine") == "agy_cli" and ai_res.get("text"):
             try:
                 raw_txt = ai_res["text"].strip()
@@ -362,8 +363,17 @@ class AgySubscriptionEngine:
                                 orig_sc["speaker"] = str(ai_scenes[i]["speaker"]).strip()
                     if parsed.get("caption"):
                         plan["caption"] = str(parsed["caption"]).strip()
+                    applied_ai_plan = True
             except Exception:
-                pass
+                applied_ai_plan = False
+
+        if ai_res.get("engine") == "agy_cli" and not applied_ai_plan:
+            ai_res = {
+                **ai_res,
+                "engine": "offline_fallback",
+                "model": None,
+                "reason": "agy_invalid_json_output",
+            }
 
         plan["memoryContext"] = {
             "staff": staff_key,
