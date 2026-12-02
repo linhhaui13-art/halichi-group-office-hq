@@ -69,6 +69,7 @@
     ftsResult: null,
     ftsBusy: false,
     learnedBanner: null,
+    momentShowcase: null,
     sandboxPreviewRule: null,
     justFlashed: false,
     aiEngine: {
@@ -80,15 +81,48 @@
       honestLimit: '',
     },
     scheduler: { enabled: false, intervalMinutes: 30, autoCeo: false, nextRunAt: null, lastError: '' },
-    look: localStorage.getItem('halichi_look') || 'emerald',
   };
 
-  function applyLook(lookName) {
-    V2.look = lookName === 'plum' ? 'plum' : 'emerald';
-    document.body.dataset.look = V2.look;
-    try {
-      localStorage.setItem('halichi_look', V2.look);
-    } catch {}
+  document.body.dataset.look = 'emerald';
+
+  function formatCountdown(nextRunAt) {
+    if (!nextRunAt) return 'đang tính…';
+    const targetMs = Date.parse(nextRunAt);
+    if (!Number.isFinite(targetMs)) return 'đang tính…';
+    const diffSec = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+    if (diffSec <= 0) return 'đang kích hoạt…';
+    const hrs = Math.floor(diffSec / 3600);
+    const mins = Math.floor((diffSec % 3600) / 60);
+    const secs = diffSec % 60;
+    const mm = String(mins).padStart(2, '0');
+    const ss = String(secs).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function updateSchedulerCountdownUi() {
+    const schedOn = Boolean(V2.scheduler?.enabled);
+    const cd = schedOn ? formatCountdown(V2.scheduler.nextRunAt) : '';
+    const hdrRight = document.querySelector('.header-right');
+    if (hdrRight) {
+      let chip = document.getElementById('hdrSchedBtn');
+      if (!chip) {
+        chip = document.createElement('button');
+        chip.type = 'button';
+        chip.id = 'hdrSchedBtn';
+        chip.className = 'hdr-btn v2-hdr-sched';
+        chip.dataset.v2Sched = '1';
+        chip.title = 'Lịch trực tự động 9 Nhân sự AI đang bật — bấm để cấu hình';
+        hdrRight.insertBefore(chip, hdrRight.firstElementChild);
+      }
+      chip.hidden = !schedOn;
+      if (schedOn) {
+        chip.textContent = `Ca kế: ${cd}`;
+      }
+    }
+    const teleBtn = document.getElementById('v2TeleSchedBtn');
+    if (teleBtn && !V2.scheduler?.lastError) {
+      teleBtn.textContent = schedOn ? `Lịch trực nền: Ca kế tiếp sau ${cd}` : 'Lịch trực nền: Đang tắt';
+    }
   }
 
   function actorKeyFromProfile() {
@@ -190,7 +224,7 @@
       };
     }
     if (path === 'memory/simulate-qa') {
-      const demoRule = '[Bản mẫu] [QA Trả sửa · SANDBOX] Lỗi cần tránh: Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s';
+      const demoRule = '[2026-12-02] [QA Trả sửa · Tập 01 Hào Môn] Lỗi cần tránh: Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s';
       return {
         ok: true,
         sandbox: true,
@@ -225,6 +259,13 @@
     };
     if (!isSandbox) {
       V2.sandboxPreviewRule = null;
+      V2.momentShowcase = {
+        isSandbox: false,
+        producerName: who,
+        qaNote: payload.feedback || payload.rule,
+        savedLine: payload.rule,
+        promptLine: `=== [SỔ TAY RIÊNG CỦA ${who.toUpperCase()}] ===\n- ${payload.rule}`,
+      };
     }
     renderLearnedBanner();
     injectModalLearnedCallout();
@@ -329,18 +370,20 @@
         </div>`
       : '';
 
-    const learnedHtml = V2.learnedBanner
-      ? `<div class="v2-learned-strip">
-          <div style="min-width:0">
-            <strong>${V2.learnedBanner.sandbox ? '[Hộp cát mẫu — không ghi đè dữ liệu thật] ' : ''}${esc(V2.learnedBanner.producerName)} vừa ghi nhớ bài học:</strong>
-            <span style="margin-left:6px">${esc(V2.learnedBanner.rule)}</span>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="primary" data-v2-jump-learned="1" style="min-height:44px">Mở sổ tay của ${esc(V2.learnedBanner.producerName)} →</button>
-            <button type="button" data-v2-dismiss-learned="1" style="min-height:44px">Đóng</button>
-          </div>
-        </div>`
-      : '';
+    const inMemShowcase = typeof view !== 'undefined' && view === 'memory' && Boolean(V2.momentShowcase);
+    const learnedHtml =
+      V2.learnedBanner && !inMemShowcase
+        ? `<div class="v2-learned-strip">
+            <div style="min-width:0">
+              <strong>${V2.learnedBanner.sandbox ? '[Hộp cát an toàn] ' : ''}${esc(V2.learnedBanner.producerName)} vừa ghi nhớ bài học:</strong>
+              <span style="margin-left:6px">${esc(V2.learnedBanner.rule)}</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="primary" data-v2-jump-learned="1" style="min-height:44px">Mở sổ tay của ${esc(V2.learnedBanner.producerName)} →</button>
+              <button type="button" data-v2-dismiss-learned="1" style="min-height:44px">Đóng</button>
+            </div>
+          </div>`
+        : '';
 
     bannerEl.innerHTML = schedErrHtml + learnedHtml;
   }
@@ -348,6 +391,7 @@
   function renderTelemetryStrip() {
     const { stripEl } = ensureTelemetryMounts();
     renderLearnedBanner();
+    updateSchedulerCountdownUi();
     if (!stripEl) return;
     const isStatic = typeof staticHostMode !== 'undefined' && staticHostMode;
     const wsLive = V2.wsConnected && !isStatic;
@@ -356,6 +400,7 @@
     const docsCnt = V2.memorySummary?.totalDocs;
     const modelCnt = Array.isArray(V2.aiEngine?.models) ? V2.aiEngine.models.length : 0;
     const schedOn = V2.scheduler?.enabled;
+    const cd = schedOn ? formatCountdown(V2.scheduler.nextRunAt) : '';
 
     const syncLabel = wsLive
       ? 'Đồng bộ trực tiếp'
@@ -385,8 +430,8 @@
         </button>
       </div>
       <div class="v2-tele-right v2-desktop-only">
-        <button type="button" class="v2-pill ${V2.scheduler?.lastError ? 'warn' : schedOn ? 'live' : ''}" data-v2-sched="1" style="min-height:44px">
-          Lịch trực nền: ${V2.scheduler?.lastError ? 'Có lỗi ca trực' : schedOn ? `Mỗi ${V2.scheduler.intervalMinutes} phút` : 'Đang tắt'}
+        <button type="button" id="v2TeleSchedBtn" class="v2-pill ${V2.scheduler?.lastError ? 'warn' : schedOn ? 'live' : ''}" data-v2-sched="1" style="min-height:44px">
+          Lịch trực nền: ${V2.scheduler?.lastError ? 'Có lỗi ca trực' : schedOn ? `Ca kế tiếp sau ${cd}` : 'Đang tắt'}
         </button>
       </div>
     `;
@@ -423,7 +468,15 @@
     V2.selectedTier = 'rieng';
     V2.selectedTarget = 'hanh';
     V2.rawEditMode = false;
-    V2.sandboxPreviewRule = simRes.learnedRule || '';
+    const learnedLine = simRes.learnedRule || '';
+    V2.sandboxPreviewRule = learnedLine;
+    V2.momentShowcase = {
+      isSandbox: true,
+      producerName: 'Hành',
+      qaNote: 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ',
+      savedLine: learnedLine,
+      promptLine: `=== [SỔ TAY RIÊNG CỦA HÀNH] ===\n- ${learnedLine}`,
+    };
     V2.justFlashed = !prefersReducedMotion();
     view = 'memory';
     await loadMemoryStudioData();
@@ -432,18 +485,18 @@
         tier: 'rieng',
         target: 'hanh',
         producerName: 'Hành',
-        rule: simRes.learnedRule,
+        rule: learnedLine,
       },
       true
     );
     V2.ftsStaff = 'hanh';
     V2.ftsQuery = 'hộp gỗ sát mép bàn 0.1s';
     V2.ftsResult = {
-      engineLabel: `Hộp cát mẫu — Đã tự nạp bài học mới vào ngữ cảnh kế tiếp của Hành (${simRes.count || 1} dòng khớp)`,
+      engineLabel: `Hộp cát an toàn — Đã tự nạp bài học mới vào ngữ cảnh kế tiếp của Hành (${simRes.count || 1} dòng khớp)`,
       text: simRes.agentPromptPreview?.promptBlock || '',
     };
     draw();
-    document.getElementById('memEditorCard')?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior });
     setTimeout(() => {
       V2.justFlashed = false;
     }, 900);
@@ -509,8 +562,46 @@
     const modelsList = V2.aiEngine.models || [];
     const hasRecentEvent = Boolean((ov.recentEvents || []).length);
     const showSandboxRow = Boolean(V2.sandboxPreviewRule && doc.tier === 'rieng' && doc.target === 'hanh');
+    const ms = V2.momentShowcase;
+    const permShort =
+      doc.tier === 'chung'
+        ? 'Quyền sửa: Chủ dự án, CEO Linh, Linh Cute'
+        : doc.tier === 'pages'
+          ? 'Quyền sửa: Chủ dự án, CEO Linh, Thủy, Lan, Thảo'
+          : `Quyền sửa: ${targetPersonLabel} hoặc Chủ dự án`;
+
+    const showcaseHtml = ms
+      ? `<div id="v2MomentShowcase" class="v2-moment-showcase ${V2.justFlashed ? 'moment-flash' : ''}">
+          <div class="v2-ms-head">
+            <div>
+              <span class="kicker">PHẢN XẠ TỰ HỌC SAU KIỂM DUYỆT</span>
+              <h2>Trả sửa → Ghi sổ tay → Tự nhắc ở tập phim kế tiếp</h2>
+            </div>
+            <span class="chip work">${ms.isSandbox ? 'Hộp cát an toàn · không chạm dữ liệu thật' : 'Đã lưu trực tiếp vào sổ'}</span>
+          </div>
+          <div class="v2-ms-steps">
+            <div class="v2-ms-step">
+              <div class="v2-ms-num">1. Linh Cute trả sửa ở Phòng Kiểm duyệt</div>
+              <p>${esc(ms.qaNote)}</p>
+            </div>
+            <div class="v2-ms-step">
+              <div class="v2-ms-num">2. ${esc(ms.producerName)} tự ghi vào <code>bai-hoc.md</code></div>
+              <p class="v2-accent-text">${esc(ms.savedLine)}</p>
+            </div>
+            <div class="v2-ms-step">
+              <div class="v2-ms-num">3. Lần sau ${esc(ms.producerName)} được nhắc tự động</div>
+              <pre class="v2-ms-pre">${esc(ms.promptLine)}</pre>
+            </div>
+          </div>
+          <div class="v2-ms-foot">
+            <button type="button" class="primary" data-v2-scroll-notebook="1">Xem sổ tay của ${esc(ms.producerName)} ↓</button>
+            <button type="button" data-v2-dismiss-learned="1">Đóng minh hoạ</button>
+          </div>
+        </div>`
+      : '';
 
     w.innerHTML = `
+      ${showcaseHtml}
       <div class="panel" style="margin-bottom:18px">
         <div class="head">
           <div>
@@ -518,10 +609,6 @@
             <p class="muted">Lưu trực tiếp thành file chữ <code>.md</code> dễ đọc trên máy, tự động tra cứu bài học liên quan trước mỗi tập phim.</p>
           </div>
           <div class="actions" style="margin-top:0">
-            <button type="button" class="primary" data-v2-demo-moment="1">
-              ${SVG_BOLT}
-              Thử khoảnh khắc học bài (Hộp cát)
-            </button>
             <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">
               ${SVG_DOWNLOAD}
               Tải bản sao lưu (.md)
@@ -532,17 +619,23 @@
 
         <div class="mem-live-ticker ${V2.justFlashed ? 'moment-flash' : ''}">
           ${
-            hasRecentEvent
+            V2.sandboxPreviewRule
               ? `<div>
-                  <strong class="v2-accent-text">Bài học mới nhất đã ghi:</strong>
-                  <span style="margin-left:6px">[${esc(staffDisplayName(ov.recentEvents[0].target))}] ${esc(ov.recentEvents[0].detail)}</span>
+                  <strong class="v2-accent-text">Hộp cát vừa chạy:</strong>
+                  <span style="margin-left:6px">[Hành] Đã mô phỏng ghi bài học Kiểm duyệt và nạp vào ngữ cảnh tập phim kế tiếp.</span>
                 </div>
-                <span class="chip">${ov.recentEvents.length} sự kiện</span>`
-              : `<div>
-                  <strong class="v2-accent-text">Chưa có bài học phát sinh mới:</strong>
-                  <span style="margin-left:6px">Bấm nút bên cạnh để xem thử cách Linh Cute trả sửa và Hành tự ghi nhớ bài học ngay lập tức.</span>
-                </div>
-                <button type="button" data-v2-demo-moment="1">Thử ngay (Hộp cát)</button>`
+                <span class="chip work">Hộp cát an toàn</span>`
+              : hasRecentEvent
+                ? `<div>
+                    <strong class="v2-accent-text">Bài học mới nhất đã ghi:</strong>
+                    <span style="margin-left:6px">[${esc(staffDisplayName(ov.recentEvents[0].target))}] ${esc(ov.recentEvents[0].detail)}</span>
+                  </div>
+                  <span class="chip">${ov.recentEvents.length} sự kiện</span>`
+                : `<div>
+                    <strong class="v2-accent-text">Chưa có bài học phát sinh mới:</strong>
+                    <span style="margin-left:6px">Bấm "Thử ngay" để xem cách Linh Cute trả sửa và Hành tự ghi nhớ bài học.</span>
+                  </div>
+                  <button type="button" class="primary" data-v2-demo-moment="1">${SVG_BOLT}Thử ngay (Hộp cát)</button>`
           }
         </div>
 
@@ -574,16 +667,20 @@
                       <button type="button" data-mem-raw-toggle="1">${V2.rawEditMode ? 'Xem dạng danh sách' : 'Mở sửa văn bản gốc (.md)'}</button>
                       <button type="button" data-mem-compact="1">Gộp dòng trùng lặp</button>
                     </div>`
-                  : ''
+                  : `<div class="mem-perm-inline">
+                      <span class="chip">Chỉ xem (${esc(actorName)}) · ${esc(permShort)}</span>
+                      <button type="button" data-v2-switch-role="1">Đổi vai thao tác</button>
+                    </div>`
               }
             </div>
 
-            <div class="mem-perm-banner ${writable ? '' : 'locked'}">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-                <span>${esc(permExplain)} ${writable ? '— Bạn có quyền sửa sổ tay này.' : `— Vai '${esc(actorName)}' hiện chỉ được xem sổ tay này.`}</span>
-                ${!writable ? `<button type="button" data-v2-switch-role="1">Đổi vai thao tác</button>` : ''}
-              </div>
-            </div>
+            ${
+              writable
+                ? `<div class="mem-perm-banner">
+                    <span>${esc(permExplain)} — Bạn có quyền sửa sổ tay này.</span>
+                  </div>`
+                : ''
+            }
 
             ${
               writable && V2.rawEditMode
@@ -602,22 +699,22 @@
                     }
                     ${
                       showSandboxRow
-                        ? `<li class="mem-rule-item sandbox-highlight"><strong>[Bản xem thử hộp cát — chưa lưu vào ổ cứng]</strong> ${esc(V2.sandboxPreviewRule)}</li>`
+                        ? `<li class="mem-rule-item sandbox-highlight"><span class="chip work" style="margin-right:6px">Mới ghi (Hộp cát)</span>${esc(V2.sandboxPreviewRule)}</li>`
                         : ''
                     }
-                  </ul>
-                  ${
-                    writable
-                      ? `<form id="memAppendForm" class="mem-append-form">
-                          <label>Dạy thêm quy tắc hoặc kinh nghiệm mới (tự gắn ngày hôm nay)
-                            <input name="rule" placeholder="VD: Cảnh mở màn phim Hào Môn không để nhân vật đứng im quá 0.5 giây…" required>
-                          </label>
-                          <div class="actions">
-                            <button type="submit" class="primary">Lưu vào sổ tay</button>
-                          </div>
-                        </form>`
-                      : ''
-                  }`
+                  </ul>`
+            }
+            ${
+              writable && !V2.rawEditMode
+                ? `<form id="memAppendForm" class="mem-append-form">
+                    <label>Dạy thêm quy tắc hoặc kinh nghiệm mới (tự gắn ngày hôm nay)
+                      <input name="rule" placeholder="VD: Cảnh mở màn phim Hào Môn không để nhân vật đứng im quá 0.5 giây…" required>
+                    </label>
+                    <div class="actions">
+                      <button type="submit" class="primary">Lưu vào sổ tay</button>
+                    </div>
+                  </form>`
+                : ''
             }
           </div>
         </div>
@@ -749,19 +846,31 @@
           : ''
       }
       <form id="v2SchedForm" style="margin-top:14px">
-        <label class="v2-switch-row">
-          <input type="checkbox" name="enabled" value="true" ${s.enabled ? 'checked' : ''}>
-          <span><strong>Bật chạy ca trực nền tự động</strong></span>
+        <label class="v2-switch-row v2-toggle-pill">
+          <input type="checkbox" name="enabled" id="v2SchedEnabledChk" value="true" ${s.enabled ? 'checked' : ''}>
+          <span class="v2-switch-track" aria-hidden="true"><span class="v2-switch-knob"></span></span>
+          <span><strong>Chạy ca trực nền tự động:</strong> <em id="v2SchedStateText">${s.enabled ? 'Đang bật' : 'Đang tắt'}</em></span>
         </label>
         <label>Chu kỳ quét việc (phút / lần)
           <input name="intervalMinutes" type="number" min="5" max="240" value="${Number(s.intervalMinutes || 30)}" required>
         </label>
-        <label>Chế độ cổng CEO Linh (Duyệt Key & Sau 72h)
-          <select name="autoCeo" id="v2AutoCeoSelect">
-            <option value="false" ${!s.autoCeo ? 'selected' : ''}>Trợ lý an toàn (Chuẩn bị sẵn tờ trình chờ duyệt)</option>
-            <option value="true" ${s.autoCeo ? 'selected' : ''}>Tự trị 100% (CEO Linh tự duyệt chuyển Sản xuất)</option>
-          </select>
-        </label>
+        <div style="margin-top:10px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px">Chế độ cổng CEO Linh (Duyệt Key & Sau 72h)</div>
+          <label class="v2-radio-card">
+            <input type="radio" name="autoCeo" value="false" ${!s.autoCeo ? 'checked' : ''}>
+            <div>
+              <strong>Trợ lý an toàn</strong>
+              <small>Chuẩn bị sẵn tờ trình chờ Chủ dự án / CEO bấm duyệt trước khi chạy xưởng phim.</small>
+            </div>
+          </label>
+          <label class="v2-radio-card">
+            <input type="radio" name="autoCeo" value="true" ${s.autoCeo ? 'checked' : ''}>
+            <div>
+              <strong>Tự trị 100%</strong>
+              <small>CEO Linh tự động duyệt chuyển các Key đạt chuẩn sang Phòng Sản xuất.</small>
+            </div>
+          </label>
+        </div>
         <div id="v2AutoCeoWarn" class="mem-perm-banner locked" style="display:${s.autoCeo ? 'block' : 'none'};margin-top:10px">
           <div><strong>Lưu ý quan trọng:</strong> Chế độ Tự trị 100% sẽ cho phép CEO Linh tự động đẩy các hồ sơ đạt chuẩn sang Phòng Sản xuất mà không dừng chờ hỏi lại.</div>
           <label class="v2-switch-row" style="margin-top:8px">
@@ -770,6 +879,7 @@
           </label>
         </div>
         <div class="actions">
+          <button type="button" data-close-modal="1">Huỷ</button>
           <button type="submit" class="primary">Lưu cấu hình lịch trực</button>
         </div>
       </form>
@@ -929,8 +1039,11 @@
       setTimeout(() => {
         V2.justFlashed = false;
       }, 900);
+    } else if (d.v2ScrollNotebook) {
+      document.getElementById('memEditorCard')?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
     } else if (d.v2DismissLearned) {
       V2.learnedBanner = null;
+      V2.momentShowcase = null;
       V2.sandboxPreviewRule = null;
       renderLearnedBanner();
       if (typeof view !== 'undefined' && view === 'memory') renderMemoryWorkspace();
@@ -985,19 +1098,17 @@
       }
     } else if (d.v2Sched) {
       openSchedulerModal();
-    } else if (d.v2ToggleLook) {
-      applyLook(V2.look === 'emerald' ? 'plum' : 'emerald');
-      renderTelemetryStrip();
-      if ($('#modal')?.open && typeof openAccountModal === 'function') {
-        openAccountModal();
-      }
-      toast(`Đã đổi sang giao diện màu ${V2.look === 'emerald' ? 'Ngọc Lục Bảo' : 'Tím Hoàng Gia'}`);
     }
   });
 
   document.addEventListener('change', async (e) => {
     const sel = e.target;
-    if (sel.id === 'v2AutoCeoSelect') {
+    if (sel.id === 'v2SchedEnabledChk') {
+      const txt = document.getElementById('v2SchedStateText');
+      if (txt) txt.textContent = sel.checked ? 'Đang bật' : 'Đang tắt';
+      return;
+    }
+    if (sel.name === 'autoCeo') {
       const warn = document.getElementById('v2AutoCeoWarn');
       if (warn) warn.style.display = sel.value === 'true' ? 'block' : 'none';
       return;
@@ -1136,8 +1247,8 @@
     }
   });
 
-  applyLook(V2.look);
   connectWebSocket();
+  setInterval(updateSchedulerCountdownUi, 1000);
   setTimeout(() => {
     loadMemoryStudioData().then(() => renderTelemetryStrip()).catch(() => {});
   }, 400);

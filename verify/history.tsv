@@ -62,3 +62,11 @@ ts	id	event	commit	hash	note	result
 2026-12-02T04:36:07Z	liveness-rejected-reaches-stage6	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
 2026-12-02T04:36:07Z	system-sqlite-fts5-api	run	0b67950	d057524da04505f1	exit 0, 1.2 s	holds
 2026-12-02T04:36:08Z	system-sqlite-fts5-api	sync	0b67950	d057524da04505f1	Added learnedLesson payload to handle_write for persistent UI QA-return banner	holds
+2026-12-02T06:05:07Z	state-domain	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:08Z	transition-determinism	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:08Z	precondition-memory-guards	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:08Z	postcondition-qa-return-lesson	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:09Z	invariant-no-pollution-or-news-slug	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:09Z	liveness-rejected-reaches-stage6	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:09Z	system-sqlite-fts5-api	run	1591cca	d0500eb66f0427cd	exit 0, 2.3 s	holds
+2026-12-02T06:05:12Z	system-sqlite-fts5-api	sync	1591cca	d0500eb66f0427cd	human-readable sandbox record id in simulate-qa	holds

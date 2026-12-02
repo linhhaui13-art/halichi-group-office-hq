@@ -1659,13 +1659,13 @@ class VirtualOfficeApp:
             tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
             sim_mm = MemoryManager(memory_root=sim_mem_dir, db_path=sim_db, template_root=tpl_root)
             sim_rec = {
-                "id": "SANDBOX-QA01",
+                "id": "Tập 01 Hào Môn",
                 "kind": "key",
                 "rev": 3,
                 "stage": 3,
                 "substep": 0,
                 "returned": False,
-                "title": "Việt | Phim ngắn | Hộp cát kiểm thử phản xạ QA Tự học | Tập 01",
+                "title": "Việt | Phim ngắn | Mẹ chồng thử lòng nàng dâu | Tập 01",
                 "market": "Việt Nam",
                 "page": "VN Rạp Phim Hào Môn",
                 "producer": "Hành",

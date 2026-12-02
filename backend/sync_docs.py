@@ -1,5 +1,5 @@
 # language: Python 3.11, file: backend/sync_docs.py, target: Windows 11
-"""Synchronizes public/ frontend files into docs/ for 100% GitHub Pages parity."""
+"""Synchronizes public/ frontend files and subdirectories into docs/ for 100% GitHub Pages parity."""
 from __future__ import annotations
 
 import os
@@ -19,6 +19,11 @@ def sync_public_to_docs() -> list[str]:
         if os.path.isfile(src):
             shutil.copy2(src, dst)
             synced.append(name)
+        elif os.path.isdir(src):
+            if os.path.isdir(dst):
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst)
+            synced.append(f"{name}/")
     nojekyll = os.path.join(DOCS_DIR, ".nojekyll")
     if not os.path.isfile(nojekyll):
         with open(nojekyll, "w", encoding="utf-8") as f:
@@ -28,4 +33,4 @@ def sync_public_to_docs() -> list[str]:
 
 if __name__ == "__main__":
     files = sync_public_to_docs()
-    print(f"Synced {len(files)} files from public/ -> docs/: {', '.join(files)}")
+    print(f"Synced {len(files)} entries from public/ -> docs/: {', '.join(files)}")
