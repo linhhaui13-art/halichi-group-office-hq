@@ -219,25 +219,25 @@ class AgySubscriptionEngine:
         if mode == "agy_cli" and self.agy_bin:
             cmd = [
                 self.agy_bin,
-                "--print",
                 "--disable-slash-commands",
                 "--model",
                 chosen_model,
             ]
             if json_schema:
                 cmd.extend(["--json-schema", json.dumps(json_schema, ensure_ascii=False)])
+            cmd.extend(["--print", full_prompt])
             proc: asyncio.subprocess.Process | None = None
             try:
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 proc = await asyncio.create_subprocess_exec(
                     *cmd,
-                    stdin=asyncio.subprocess.PIPE,
+                    stdin=asyncio.subprocess.DEVNULL,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     creationflags=flags,
                 )
                 stdout_b, stderr_b = await asyncio.wait_for(
-                    proc.communicate(input=full_prompt.encode("utf-8")),
+                    proc.communicate(),
                     timeout=timeout_sec,
                 )
                 out_txt = (stdout_b or b"").decode("utf-8", errors="replace").strip()
