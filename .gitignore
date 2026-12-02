@@ -17,4 +17,3 @@ data/db.mirror.json
 data/worker_*.log
 data/worker_*.err.log
 bo-nho/
-.100x/

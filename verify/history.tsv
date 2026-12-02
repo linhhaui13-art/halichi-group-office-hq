@@ -54,3 +54,11 @@ ts	id	event	commit	hash	note	result
 2026-12-02T04:17:11Z	invariant-no-pollution-or-news-slug	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
 2026-12-02T04:17:12Z	liveness-rejected-reaches-stage6	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
 2026-12-02T04:17:12Z	system-sqlite-fts5-api	sync	25e0cf3	9a2816b4d2918590	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:36:06Z	state-domain	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	transition-determinism	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	precondition-memory-guards	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	postcondition-qa-return-lesson	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	invariant-no-pollution-or-news-slug	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:07Z	liveness-rejected-reaches-stage6	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:07Z	system-sqlite-fts5-api	run	0b67950	d057524da04505f1	exit 0, 1.2 s	holds
+2026-12-02T04:36:08Z	system-sqlite-fts5-api	sync	0b67950	d057524da04505f1	Added learnedLesson payload to handle_write for persistent UI QA-return banner	holds

@@ -1821,7 +1821,8 @@ function detail(id) {
   } else if (s === 3) {
     body =
       `<div class="note">${esc(r.caption || 'Chưa có caption')}\nTư liệu: ${esc(r.rights || 'Chưa ghi nhận')}</div>` +
-      ta('feedback', 'Nhận xét của Linh Cute', r.feedback) +
+      ta('feedback', 'Ghi chú lỗi của Linh Cute (bắt buộc khi trả sửa)', r.returned ? r.feedback : '') +
+      `<div id="qaFeedbackError" class="mem-perm-banner locked" style="display:none;margin:8px 0"></div>` +
       `<div class="actions">` +
       btn('forward', 'Duyệt để lên lịch', 'primary') +
       btn('back', 'Trả người sản xuất sửa') +
@@ -3106,6 +3107,16 @@ document.addEventListener('submit', async (e) => {
       toast('🔒 Chỉ Linh Cute (hoặc CEO Linh) mới có quyền duyệt Kiểm duyệt');
       return;
     }
+    if (r.kind === 'key' && r.stage === 3 && act === 'back' && !String(data.feedback || '').trim()) {
+      busy = false;
+      const errBox = document.getElementById('qaFeedbackError');
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = 'Cần ghi rõ lỗi cần sửa để hệ thống lưu thành bài học riêng cho Đạo diễn.';
+      }
+      f.elements?.feedback?.focus();
+      return;
+    }
   }
 
   try {
@@ -3120,6 +3131,10 @@ document.addEventListener('submit', async (e) => {
     if (act === 'delete') {
       $('#modal').close();
       toast('Đã xóa hồ sơ');
+    } else if (result && result.memoryLearned && result.learnedLesson) {
+      detail(result.id);
+      window.dispatchEvent(new CustomEvent('halichi:lesson-learned', { detail: result.learnedLesson }));
+      toast(`🧠 ${result.learnedLesson.producerName} đã tự ghi bài học mới vào Sổ tay riêng!`);
     } else {
       detail(result.id);
       toast('Đã lưu & cập nhật trạng thái văn phòng');

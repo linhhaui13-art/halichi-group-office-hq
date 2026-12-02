@@ -714,6 +714,87 @@ textarea:focus-visible {
   height: auto;
 }
 
+.v2-learned-strip {
+  flex: 1 1 100%;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(16, 85, 68, 0.85);
+  border: 1px solid #6ee7b7;
+  color: #ecfdf5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+/* Ultrawide & QHD Canvas Balance */
+@media (min-width: 1800px) {
+  section {
+    max-width: 2100px !important;
+    margin: 0 auto;
+  }
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .moment-flash {
+    animation: none !important;
+  }
+}
+
+/* Mobile & Fold First-Screen Above-the-Fold Priority (Map & Memory visible immediately without scrolling past KPIs) */
+@media (max-width: 780px), (max-height: 500px) {
+  .crumbs {
+    display: none !important;
+  }
+  body:not([data-active-view="room"]) #rooms {
+    display: none !important;
+  }
+  body[data-active-view="map"] section {
+    display: flex !important;
+    flex-direction: column;
+  }
+  body[data-active-view="map"] .titleline {
+    display: none !important;
+  }
+  body[data-active-view="map"] #v2Telemetry {
+    order: 1;
+    margin: 4px 0 8px !important;
+  }
+  body[data-active-view="map"] #workspace {
+    order: 2;
+  }
+  body[data-active-view="map"] #stats {
+    order: 3;
+    margin-top: 14px !important;
+  }
+  body[data-active-view="map"] #recent {
+    order: 4;
+    margin-top: 14px !important;
+  }
+  aside {
+    padding: 5px 10px !important;
+  }
+  header {
+    min-height: 44px !important;
+    padding: 4px 10px !important;
+  }
+  section {
+    padding: 8px 12px 24px !important;
+  }
+}
+
 @media (max-height: 500px) {
   #rooms {
     display: none !important;

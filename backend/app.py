@@ -1216,21 +1216,22 @@ class VirtualOfficeApp:
             self._spawn_muse_worker(patched["id"], launch_allow_fallback)
 
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
+        learned_payload = None
         if learned_doc:
-            await self.broadcast(
-                "memory_learned",
-                {
-                    "tier": learned_doc["tier"],
-                    "target": learned_doc["target"],
-                    "rule": learned_doc["rules"][-1] if learned_doc.get("rules") else "",
-                },
-            )
+            learned_payload = {
+                "tier": learned_doc["tier"],
+                "target": learned_doc["target"],
+                "producerName": str(patched.get("producer") or "Hành"),
+                "rule": learned_doc["rules"][-1] if learned_doc.get("rules") else "",
+            }
+            await self.broadcast("memory_learned", learned_payload)
         return web.json_response(
             {
                 "id": patched["id"],
                 "rev": patched["rev"],
                 "ok": True,
                 "memoryLearned": bool(learned_doc),
+                "learnedLesson": learned_payload,
             }
         )
 
