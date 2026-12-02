@@ -26,8 +26,12 @@ const paths = [
   'M3 3v18h18 M7 16v-4 M12 16V7 M17 16v-6',
   'M12 3a9 9 0 1 0 .1 0 M12 7v5l4 2',
   'M12 2l2 7 7 3-7 2-2 8-2-8-7-2 7-3z',
+  'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  'M15 10l4.55-2.27A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.89L15 14M3 6h12v12H3z',
+  'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
 ];
 const icon = (i) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
+const roomIcon = (rmIdx) => icon(rmIdx === 4 ? 12 : rmIdx + 2);
 
 const rooms = [
   'CEO và Điều phối',
@@ -194,7 +198,17 @@ let items = [];
 let staff = structuredClone(defaultStaff);
 let roles = { reviewer: 'linhcute@halichi.vn' };
 let strictAuth = false;
+window.halichiSessionToken = '';
+window.halichiSessionActor = 'viewer';
+const OWNER_ACCOUNT_ENTRY = {
+  username: 'owner',
+  name: 'Chủ dự án',
+  role: 'Toàn quyền hệ thống & Bộ nhớ',
+  roleType: 'ceo',
+  homeRoom: 0,
+};
 let accounts = [
+  OWNER_ACCOUNT_ENTRY,
   { username: 'linh', name: 'Linh', role: 'CEO · Điều phối', roleType: 'ceo', homeRoom: 0 },
   { username: 'van', name: 'Vân', role: 'Nghiên cứu Key Ngoại', roleType: 'member', homeRoom: 1 },
   { username: 'hanh', name: 'Hành', role: 'Sản xuất Video chính', roleType: 'member', homeRoom: 2 },
@@ -741,7 +755,7 @@ function renderWorkstationSvg(person, isWorking) {
     <path d="M135 65.5 C138 65.5, 138 70, 135 70" fill="none" stroke="#d97706" stroke-width="1.1"/>
 
     <!-- Floating Chill Music / Relax Symbol -->
-    <text class="chill-float" x="45" y="25" font-size="12" fill="#fcd34d" font-weight="bold">♪</text>
+    <text class="chill-float" x="45" y="25" font-size="12" fill="#fcd34d" font-weight="bold"></text>
   </svg>`;
 }
 
@@ -785,21 +799,33 @@ function renderMapScene() {
       const peopleHtml = rmStaff
         .map((p) => {
           const st = personStatus(i, p);
+          const firstTask = st.tasks && st.tasks[0];
+          const cleanTitle = firstTask
+            ? String(firstTask.title || 'Đang xử lý')
+                .replace(/^(Việt|Mỹ|Ngoại|US|VN)\s*\|\s*[^|]+\|\s*/i, '').replace(/\s*\|\s*Tập\s*\d+.*$/i, '').replace(/\s*\|.*$/, '')
+                .trim()
+            : 'Đang xử lý';
+          const shortTitle = cleanTitle.length > 18 ? cleanTitle.slice(0, 17).trim() + '…' : cleanTitle;
           const bubbleHtml = st.isWorking
-            ? `<span class="p-bubble">${esc(st.tasks[0] ? `💻 ${st.tasks[0].title}` : '💻 Đang làm việc')}</span>`
-            : `<span class="p-bubble">☕ Đang chơi</span>`;
-          return `<button type="button" class="person-unit ${st.isWorking ? 'working' : 'chill'}" data-person="${i}:${esc(p.id)}" title="${esc(p.name)} (${esc(p.role)}) — ${st.isWorking ? 'Tay trên máy tính · Đang làm việc' : 'Ngả lưng ra ghế · Đang chơi'}">
+            ? `<span class="p-bubble">${esc(shortTitle)}</span>`
+            : `<span class="p-bubble">Rảnh</span>`;
+          const tipDetail = firstTask ? ` · Hồ sơ ${firstTask.id}: ${firstTask.title}` : '';
+          return `<button type="button" class="person-unit ${st.isWorking ? 'working' : 'chill'}" data-person="${i}:${esc(p.id)}" title="${esc(p.name)} (${esc(p.role)}) — ${st.isWorking ? 'Đang làm việc' + tipDetail : 'Đang rảnh'}">
             ${bubbleHtml}
             ${renderWorkstationSvg(p, st.isWorking)}
             <span class="p-tag">
               <span class="p-name">${esc(p.name)}</span>
-              <span class="p-pose">${st.isWorking ? 'Đang làm' : 'Đang chơi'}</span>
+              <span class="p-pose">${st.isWorking ? 'Đang làm' : 'Rảnh'}</span>
             </span>
           </button>`;
         })
         .join('');
 
       const mtg = meetings.find((m) => Number(m.room) === i) || { active: false };
+      const qaDemoBtn =
+        i === 3 && rmCount === 0
+          ? `<button type="button" class="rm-act-btn v2-mobile-tile-only" data-v2-demo-moment="1" title="Chạy thử hộp cát trả sửa QA để xem Hành tự ghi bài học">Thử học bài QA</button>`
+          : '';
       return `<div class="room-zone ${rmWorking ? 'is-working' : 'is-chill'} ${dimmed}" style="left:${box.left}%;top:${box.top}%;width:${box.width}%;height:${box.height}%">
         <div>
           <button type="button" class="room-head" data-room="${i}">
@@ -809,13 +835,14 @@ function renderMapScene() {
               <span class="rh-count-people">${rmStaff.length} người</span>
             </span>
             <span class="rh-state ${rmWorking ? 'work' : 'chill'}">
-              ${rmWorking ? `Đang làm · ${rmCount}` : 'Đang chơi · 0'}
+              ${rmWorking ? `Đang làm · ${rmCount} hồ sơ` : 'Rảnh · 0 hồ sơ'}
             </span>
           </button>
           <div class="room-mini-actions">
-            <button type="button" class="rm-act-btn" data-knock="${i}" title="Gõ cửa báo chuông riêng cho phòng này">🔔 Gõ cửa</button>
+            <button type="button" class="rm-act-btn" data-knock="${i}" title="Gõ cửa báo chuông riêng cho phòng này">Gõ cửa</button>
+            ${qaDemoBtn}
             <button type="button" class="rm-act-btn ${mtg.active ? 'meeting-on' : ''}" data-meet-toggle="${i}" title="Bật/tắt họp phòng hoặc vào phòng gọi riêng">
-              ${mtg.active ? '🎙 Đang họp' : '🎥 Phòng họp'}
+              ${mtg.active ? 'Đang họp' : 'Phòng họp'}
             </button>
           </div>
         </div>
@@ -828,17 +855,21 @@ function renderMapScene() {
 
   return `<div class="overview-bar">
       <div class="overview-pills">
-        <span class="ov-pill work">🟢 ${workingRooms} phòng đang làm việc</span>
-        <span class="ov-pill chill">🟠 ${chillRooms} phòng đang chơi</span>
-        <span class="ov-pill pose">💻 ${workingSeats} tay trên máy tính · 🪑 ${chillSeats} ngả lưng ra ghế</span>
+        <span class="ov-pill work"><i class="legend-dot" style="background:var(--v2-accent, #34d399)"></i>${workingRooms} phòng đang làm</span>
+        <span class="ov-pill chill"><i class="legend-dot" style="background:#fbbf24"></i>${chillRooms} phòng rảnh</span>
+        <span class="ov-pill pose">${workingSeats} trực máy · ${chillSeats} ghế rảnh</span>
       </div>
-      <div class="tabs">
-        <button type="button" class="primary" data-ai-run-all="1" title="Kích hoạt 9 Nhân sự AI quét xử lý toàn bộ hồ sơ qua các phòng ban">🤖 Chạy Ca Trực 9 Nhân Sự AI</button>
-        <button type="button" data-rfilter="all" class="${roomStateFilter === 'all' ? 'sel' : ''}">Tất cả (6)</button>
-        <button type="button" data-rfilter="work" class="${roomStateFilter === 'work' ? 'sel' : ''}">Đang làm (${workingRooms})</button>
-        <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Đang chơi (${chillRooms})</button>
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+        <div class="tabs" role="group" aria-label="Lọc trạng thái phòng">
+          <button type="button" data-rfilter="all" class="${roomStateFilter === 'all' ? 'sel' : ''}">Tất cả (6)</button>
+          <button type="button" data-rfilter="work" class="${roomStateFilter === 'work' ? 'sel' : ''}">Đang làm (${workingRooms})</button>
+          <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Rảnh (${chillRooms})</button>
+        </div>
+        <button type="button" data-v2-demo-moment="1" title="Chạy thử khoảnh khắc Linh Cute trả sửa QA và Hành tự ghi nhớ bài học (Hộp cát)">Thử khoảnh khắc học bài (Hộp cát)</button>
+        <button type="button" class="primary" data-ai-run-all="1" title="Xem kế hoạch và xác nhận chạy ca trực 9 Nhân sự AI">Chạy Ca Trực 9 Nhân Sự AI…</button>
       </div>
     </div>
+    ${window.lastShiftSummaryHtml || ''}
     <div class="sceneWrap">
       <div class="scene">
         ${zonesHtml}
@@ -854,8 +885,8 @@ function renderListGrid() {
         const rmStaff = staff[i] || [];
         return `<button type="button" class="card" data-room="${i}">
           <div class="card-top">
-            ${icon(i + 2)}
-            <span class="chip ${rmWorking ? 'work' : 'chill'}">${rmWorking ? `🟢 Đang làm · ${cnt(i)} việc` : '🟠 Đang chơi · 0 việc'}</span>
+            ${roomIcon(i)}
+            <span class="chip ${rmWorking ? 'work' : 'chill'}">${rmWorking ? `Đang làm · ${cnt(i)} hồ sơ` : 'Rảnh · 0 hồ sơ'}</span>
           </div>
           <strong>${esc(n)}</strong>
           <small>${rmStaff.length} nhân sự: ${esc(peopleLabel(i))}</small>
@@ -901,10 +932,10 @@ function renderPagesView() {
                     <td><strong>${esc(pg.name)}</strong><br><small class="muted">${esc(pg.kind)} · ${esc(pg.status)}</small></td>
                     <td><code>${esc(folderRel)}/</code></td>
                     <td><span class="chip">${esc(pg.market)}</span></td>
-                    <td>👤 ${esc(pg.owner)}</td>
+                    <td>${esc(pg.owner)}</td>
                     <td>
-                      <span class="chip work">🟢 ${cWait} chờ duyệt</span>
-                      <span class="chip" style="margin-left:4px">📁 ${cDone} đã đăng</span>
+                      <span class="chip work">${cWait} chờ duyệt</span>
+                      <span class="chip" style="margin-left:4px">${cDone} đã đăng</span>
                     </td>
                     <td><b>${postCnt}</b> bài</td>
                     <td>
@@ -947,7 +978,7 @@ function renderKpiView() {
           <span class="chip work">Thu: ${money(revTotal)}</span>
           <span class="chip chill">Chi: ${money(costTotal)}</span>
           <span class="chip">Ròng: ${money(revTotal - costTotal)}</span>
-          <button type="button" class="primary" data-open-eod="1">📝 Nộp Báo cáo cuối ngày</button>
+          <button type="button" class="primary" data-open-eod="1">Nộp Báo cáo cuối ngày</button>
         </div>
       </div>
       <div class="kpi-table-wrap">
@@ -977,7 +1008,7 @@ function renderKpiView() {
                   <td><strong>${esc(nm)}</strong></td>
                   <td class="muted">${esc(accObj?.role || 'Thành viên')}</td>
                   <td><span class="chip ${holding > 0 ? 'work' : 'chill'}">${
-                    holding > 0 ? `💻 ${holding} việc đang làm` : '🪑 0 việc (Đang rảnh)'
+                    holding > 0 ? `${holding} việc đang làm` : '0 việc (Đang rảnh)'
                   }</span></td>
                   <td>${keysCreated} key</td>
                   <td>${builds} phiên bản</td>
@@ -993,7 +1024,7 @@ function renderKpiView() {
       <div class="head">
         <h2>${icon(1)} Báo cáo cuối ngày của Đội ngũ (${eodReports.length})</h2>
         <div class="actions" style="margin-top:0">
-          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 9 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">🤖 9 Nhân sự AI tự nộp EOD</button>
+          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 9 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">9 Nhân sự AI tự nộp EOD</button>
           <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
         </div>
       </div>
@@ -1002,9 +1033,9 @@ function renderKpiView() {
           .map(
             (er) => `<div class="row" style="align-items:flex-start">
               <div>
-                <strong>👤 ${esc(er.author)} <span class="muted">· ${esc(short[er.room] || '')} · ${esc(er.date)}</span></strong>
+                <strong>${esc(er.author)} <span class="muted">· ${esc(short[er.room] || '')} · ${esc(er.date)}</span></strong>
                 <p style="margin-top:5px">✓ <b>Đã hoàn thành:</b> ${esc(er.done)}</p>
-                ${er.blockers ? `<p class="muted">⚠ <b>Vướng mắc:</b> ${esc(er.blockers)}</p>` : ''}
+                ${er.blockers ? `<p class="muted"><b>Vướng mắc:</b> ${esc(er.blockers)}</p>` : ''}
                 ${er.plan ? `<p class="muted">→ <b>Kế hoạch tiếp:</b> ${esc(er.plan)}</p>` : ''}
               </div>
               <div>
@@ -1025,7 +1056,7 @@ function renderHubView() {
   return `<div class="panel" style="margin-bottom:16px">
       <div class="head">
         <div>
-          <h2>🎥 Trung tâm Họp riêng 6 Phòng & Gõ cửa</h2>
+          <h2>Trung tâm Họp riêng 6 Phòng & Gõ cửa</h2>
           <p class="muted">Mỗi phòng có link gọi video tách biệt. Bấm Gõ cửa để báo chuông riêng cho người trong phòng đó.</p>
         </div>
       </div>
@@ -1045,15 +1076,15 @@ function renderHubView() {
                   <h3>${icon(i + 2)} ${esc(short[i])} (${(staff[i] || []).length} người)</h3>
                   <small class="muted">${esc(mtg.topic || 'Trao đổi nhanh công việc trong phòng')}</small>
                 </div>
-                <span class="chip ${mtg.active ? 'work' : ''}">${mtg.active ? '🎙 Đang họp' : 'Phòng họp trống'}</span>
+                <span class="chip ${mtg.active ? 'work' : ''}">${mtg.active ? 'Đang họp' : 'Phòng họp trống'}</span>
               </div>
               <div class="actions" style="margin-top:4px">
-                <button type="button" data-knock="${i}">🔔 Gõ cửa gọi phòng</button>
+                <button type="button" data-knock="${i}">Gõ cửa gọi phòng</button>
                 <button type="button" class="${mtg.active ? 'danger' : 'primary'}" data-meet-toggle="${i}">
-                  ${mtg.active ? '⏹ Kết thúc họp' : '🎙 Bật trạng thái Đang họp'}
+                  ${mtg.active ? 'Kết thúc họp' : 'Bật trạng thái Đang họp'}
                 </button>
                 <a href="${esc(mtg.link)}" target="_blank" rel="noopener" style="padding:8px 12px;background:#26212f;border:1px solid #4d4360;border-radius:8px;text-decoration:none">↗ Mở phòng gọi Video</a>
-                <button type="button" data-editmeet="${i}">⚙ Đổi link Zoom/Meet</button>
+                <button type="button" data-editmeet="${i}">Đổi link Zoom/Meet</button>
               </div>
             </div>`;
           })
@@ -1063,7 +1094,7 @@ function renderHubView() {
     <div class="panel">
       <div class="head">
         <div>
-          <h2>📚 Kho Tài liệu SOP & Quy chuẩn Nội bộ (${docs.length})</h2>
+          <h2>Kho Tài liệu SOP & Quy chuẩn Nội bộ (${docs.length})</h2>
           <p class="muted">Lưu trữ quy tắc đặt tên, checklist Muse, tiêu chuẩn duyệt Page BKT và quy định đo 24h/72h.</p>
         </div>
         <button type="button" class="primary" data-open-adddoc="1">＋ Thêm tài liệu SOP</button>
@@ -1106,10 +1137,10 @@ function draw() {
   const navItems = [
     ['map', 'Văn phòng ảo', 0],
     ['files', 'Hồ sơ công việc', 1],
-    ['flow', 'Luồng bàn giao', 6],
+    ['flow', 'Luồng bàn giao', 10],
     ['pages', 'Lịch đăng & Page', 6],
     ['kpi', 'KPI & Báo cáo ngày', 7],
-    ['hub', 'Họp phòng & SOP', 2],
+    ['hub', 'Họp phòng & SOP', 11],
     ['log', 'Nhật ký hoạt động', 8],
   ];
 
@@ -1126,8 +1157,8 @@ function draw() {
       const c = cnt(i);
       const mtg = meetings.find((m) => Number(m.room) === i);
       return `<button type="button" data-room="${i}" class="${view === 'room' && i === room ? 'active' : ''}">
-        ${icon(i + 2)}
-        <span>${esc(x)}${mtg?.active ? ' 🎙' : ''}</span>
+        ${roomIcon(i)}
+        <span>${esc(x)}${mtg?.active ? ' (Họp)' : ''}</span>
         <span class="nav-badge ${w ? 'live' : ''}">${w ? c : 'Rảnh'}</span>
       </button>`;
     })
@@ -1147,7 +1178,7 @@ function draw() {
 
   const workingRoomCount = [0, 1, 2, 3, 4, 5].filter(roomIsWorking).length;
   $('#stats').innerHTML = [
-    ['Phòng ban hoạt động', `${workingRoomCount}/6`, `${6 - workingRoomCount} phòng đang chơi`, 0, '#c5a1e5', 'map'],
+    ['Phòng ban hoạt động', `${workingRoomCount}/6`, `${6 - workingRoomCount} phòng rảnh`, 0, '#c5a1e5', 'map'],
     ['Hồ sơ đang xử lý', String(items.filter(active).length).padStart(2, '0'), 'Toàn bộ luồng 6 phòng', 1, '#83cabc', 'active'],
     [
       'Chờ phê duyệt',
@@ -1216,6 +1247,9 @@ function draw() {
     w.innerHTML = renderHubView();
     return;
   }
+  if (view === 'memory') {
+    return;
+  }
   if (view === 'map') {
     w.innerHTML = `<div class="panel">
       <div class="head">
@@ -1228,8 +1262,8 @@ function draw() {
       ${mapMode ? renderMapScene() : renderListGrid()}
       <div class="legend">
         <div class="legend-items">
-          <span><i class="legend-dot" style="background:#34d399"></i><b>Đang làm việc:</b> Tay để lên máy tính gõ bài</span>
-          <span><i class="legend-dot" style="background:#fbbf24"></i><b>Đang chơi:</b> Ngả lưng ra ghế nghỉ ngơi</span>
+          <span><i class="legend-dot" style="background:var(--v2-accent, #34d399)"></i><b>Đang làm:</b> Nhân sự đang trực máy xử lý hồ sơ</span>
+          <span><i class="legend-dot" style="background:#fbbf24"></i><b>Rảnh:</b> Ngả lưng ra ghế chờ việc mới</span>
         </div>
         <span>Bấm vào <b>tên phòng</b> hoặc <b>từng nhân sự</b> để xem việc & điều phối</span>
       </div>
@@ -1257,7 +1291,7 @@ function draw() {
 
     const flowBannerHtml = `<div class="room-flow-banner">
       <div class="io-box in">
-        <span class="io-label">📥 ĐẦU VÀO CỦA PHÒNG</span>
+        <span class="io-label">ĐẦU VÀO CỦA PHÒNG</span>
         <strong>${esc(rf.inTitle)}</strong>
         <small>${esc(rf.inDesc)}</small>
       </div>
@@ -1272,7 +1306,7 @@ function draw() {
           .join('')}
       </div>
       <div class="io-box out">
-        <span class="io-label">📤 ĐẦU RA & BÀN GIAO</span>
+        <span class="io-label">ĐẦU RA & BÀN GIAO</span>
         <strong>${esc(rf.outTitle)}</strong>
         <small>${esc(rf.outDesc)}</small>
       </div>
@@ -1293,7 +1327,7 @@ function draw() {
                     <div class="k-card-meta">
                       <span>${esc(r.id)}</span>
                       <div style="display:flex;gap:4px;align-items:center">
-                        ${r.returned ? '<span class="k-badge-ret">⚠ Trả sửa</span>' : ''}
+                        ${r.returned ? '<span class="k-badge-ret">Trả sửa</span>' : ''}
                         <span class="k-badge-mkt">${esc(r.market || r.category)}</span>
                       </div>
                     </div>
@@ -1304,7 +1338,7 @@ function draw() {
                         .join('')}
                     </div>
                     <div class="k-card-foot">
-                      <span class="k-owner">👤 ${esc(owner(r))}</span>
+                      <span class="k-owner">${esc(owner(r))}</span>
                       <div style="display:flex;gap:5px">
                         <button type="button" class="k-btn-mini" data-record="${esc(r.id)}">${
                           isFinalStep ? 'Bàn giao ↗' : 'Xử lý'
@@ -1344,7 +1378,7 @@ function draw() {
     const chatMsgs = (roomChats && roomChats[String(room)]) || [];
     const roomChatHtml = `<div class="chat-box">
       <div class="head" style="padding:0 0 6px">
-        <h3 style="margin:0">💬 Trao đổi nội bộ · ${esc(short[room])}</h3>
+        <h3 style="margin:0">Trao đổi nội bộ · ${esc(short[room])}</h3>
         <a href="${esc(rmMtg.link)}" target="_blank" rel="noopener" style="font-size:12.5px">↗ Mở phòng gọi Video riêng (${esc(short[room])})</a>
       </div>
       <div class="chat-messages">
@@ -1366,9 +1400,9 @@ function draw() {
       ${stepperHtml}
       <div class="head">
         <div>
-          <h2>${icon(room + 2)} Luồng ${esc(rooms[room])} <span class="chip ${rmWork ? 'work' : 'chill'}">${
-            rmWork ? '🟢 Phòng đang làm việc' : '🟠 Phòng đang chơi'
-          }</span> ${rmMtg.active ? '<span class="chip" style="background:#581c87;color:#f5d0fe;border-color:#c084fc">🎙 Đang họp</span>' : ''}</h2>
+          <h2>${roomIcon(room)} Luồng ${esc(rooms[room])} <span class="chip ${rmWork ? 'work' : 'chill'}">${
+            rmWork ? 'Phòng đang làm' : 'Phòng đang rảnh'
+          }</span> ${rmMtg.active ? '<span class="chip" style="background:#581c87;color:#f5d0fe;border-color:#c084fc">Đang họp</span>' : ''}</h2>
           <p class="muted">${esc(duties[room])}</p>
         </div>
         <div class="actions" style="margin-top:0">
@@ -1376,11 +1410,12 @@ function draw() {
             <button type="button" data-rmode="kanban" class="${roomViewMode === 'kanban' ? 'sel' : ''}">Bảng luồng 4 bước</button>
             <button type="button" data-rmode="list" class="${roomViewMode === 'list' ? 'sel' : ''}">Danh sách</button>
           </div>
-          <button type="button" data-knock="${room}">🔔 Gõ cửa</button>
-          <button type="button" data-meet-toggle="${room}">${rmMtg.active ? '⏹ Tắt họp' : '🎙 Bật họp'}</button>
-          <button type="button" data-seedroom="${room}" title="Tạo nhanh 1 hồ sơ mẫu đúng chuẩn đầu vào của phòng này để trải nghiệm luồng">⚡ Thử luồng phòng này</button>
-          <button type="button" data-staffroom="${room}">👥 Nhân sự (${rmStaff.length})</button>
-          <button type="button" class="primary" data-ai-run-room="${room}" title="Kích hoạt đội Nhân sự AI của phòng này xử lý toàn bộ thẻ Kanban">🤖 Chạy AI Phòng này</button>
+          ${room === 3 ? `<button type="button" class="primary" data-v2-demo-moment="1">Thử khoảnh khắc học bài (Hộp cát)</button>` : ''}
+          <button type="button" data-knock="${room}">Gõ cửa</button>
+          <button type="button" data-meet-toggle="${room}">${rmMtg.active ? 'Tắt họp' : 'Bật họp'}</button>
+          <button type="button" data-seedroom="${room}" title="Tạo nhanh 1 hồ sơ mẫu đúng chuẩn đầu vào của phòng này để trải nghiệm luồng">Thử luồng phòng này</button>
+          <button type="button" data-staffroom="${room}">Nhân sự (${rmStaff.length})</button>
+          <button type="button" class="primary" data-ai-run-room="${room}" title="Kích hoạt đội Nhân sự AI của phòng này xử lý toàn bộ thẻ Kanban">Chạy AI Phòng này</button>
           <button type="button" data-assist="${room}">${icon(9)} Trợ lý phòng</button>
         </div>
       </div>
@@ -1394,7 +1429,7 @@ function draw() {
                 <strong>${esc(p.name)}</strong>
                 <small>${esc(p.role)}</small>
                 <small style="color:${st.isWorking ? '#6ee7b7' : '#fcd34d'};margin-top:4px;font-weight:600">
-                  ${st.isWorking ? `💻 Tay trên máy (${st.tasks.length} việc)` : '🪑 Ngả lưng ra ghế (0 việc)'}
+                  ${st.isWorking ? `Tay trên máy (${st.tasks.length} việc)` : 'Ngả lưng ra ghế (0 việc)'}
                 </small>
               </div>
             </button>`;
@@ -1452,12 +1487,19 @@ function openModal(html) {
   $('#modal').scrollTop = 0;
 }
 
-function toast(s) {
+function toast(s, opts = {}) {
   const t = $('#toast');
-  t.textContent = s;
-  t.style.display = 'block';
+  const txt = String(s || '');
+  const isErr = opts.sticky || /^(Lỗi|Mất kết nối|Từ chối|Xung đột|Chỉ |Không )/i.test(txt);
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => (t.style.display = 'none'), 3500);
+  if (isErr) {
+    t.innerHTML = `<div style="display:flex;align-items:center;gap:12px;justify-content:space-between"><span>${esc(txt)}</span><button type="button" data-dismiss-toast="1" style="min-height:36px;padding:4px 10px">Đóng</button></div>`;
+    t.style.display = 'block';
+  } else {
+    t.textContent = txt;
+    t.style.display = 'block';
+    toast._timer = setTimeout(() => (t.style.display = 'none'), 4000);
+  }
 }
 
 const field = (n, l, v = '', type = 'text', required = false) =>
@@ -1486,8 +1528,8 @@ const FILM_DURATION_OPTS = [
 ];
 
 const SCRIPT_MODE_OPTS = [
-  ['antigravity_ai', '🤖 Antigravity AI đạo diễn chuẩn 4 Skill (Khuyên dùng)'],
-  ['instant_auto', '⚡ Tự sinh kịch bản nhanh & chạy thẳng Xưởng Phim ngay'],
+  ['antigravity_ai', 'Antigravity AI đạo diễn chuẩn 4 Skill (Khuyên dùng)'],
+  ['instant_auto', 'Tự sinh kịch bản nhanh & chạy thẳng Xưởng Phim ngay'],
 ];
 
 function pagePickerField(val = '') {
@@ -1507,10 +1549,10 @@ function renderFilmAutoBox(r) {
   const pct = Number(r.autoJobPct || 0);
   const st = r.autoJobStatus || 'idle';
   const msg = r.autoJobMsg || 'Sẵn sàng kết nối Xưởng Sản Xuất Phim Việt (5 tài khoản Muse).';
-  const barColor = st === 'error' ? '#f87171' : st === 'done' ? '#34d399' : '#38bdf8';
+  const barColor = st === 'error' ? '#f87171' : st === 'done' ? 'var(--v2-accent, #34d399)' : '#38bdf8';
   return `<div class="note" style="border:1px solid #355070;background:#131f30;margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-      <strong>🎬 Xưởng Sản Xuất Phim Việt · Tự động khép kín</strong>
+      <strong>Xưởng Sản Xuất Phim Việt · Tự động khép kín</strong>
       <span class="chip ${st === 'running' || st === 'waiting_ai_script' ? 'work' : ''}">${pct}%</span>
     </div>
     <div style="height:8px;background:#1e293b;border-radius:99px;overflow:hidden;margin-bottom:8px">
@@ -1518,8 +1560,8 @@ function renderFilmAutoBox(r) {
     </div>
     <div style="font-size:13px;color:#cbd5e1;margin-bottom:8px">${esc(msg)}</div>
     <div class="actions">
-      <button type="button" class="primary" data-film-trigger="fallback" data-id="${esc(r.id)}">⚡ Quay tự động ngay (Tự sinh kịch bản)</button>
-      <button type="button" data-film-trigger="auto" data-id="${esc(r.id)}">🔄 Chạy từ Kịch bản đã nhập</button>
+      <button type="button" class="primary" data-film-trigger="fallback" data-id="${esc(r.id)}">Quay tự động ngay (Tự sinh kịch bản)</button>
+      <button type="button" data-film-trigger="auto" data-id="${esc(r.id)}">Chạy từ Kịch bản đã nhập</button>
     </div>
   </div>`;
 }
@@ -1533,13 +1575,13 @@ function renderFilmMediaPreview(r) {
     : '';
   return `<div class="panel" style="margin:10px 0 14px;padding:12px;background:#121826;border:1px solid #2dd4bf55">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-      <strong>🎥 Xem trực tiếp thành phẩm từ Xưởng Phim</strong>
+      <strong>Xem trực tiếp thành phẩm từ Xưởng Phim</strong>
       <div>
         <a href="${esc(r.draft)}" download style="margin-right:10px">⬇ Tải MP4</a>
-        ${r.subs ? `<a href="${esc(r.subs)}" target="_blank" rel="noopener">📄 Mở Phụ đề .SRT</a>` : ''}
+        ${r.subs ? `<a href="${esc(r.subs)}" target="_blank" rel="noopener">Mở Phụ đề .SRT</a>` : ''}
       </div>
     </div>
-    ${diskFolder ? `<p class="muted" style="margin:0 0 8px;font-size:12px">📂 Lưu tại: <code>${esc(diskFolder)}</code></p>` : ''}
+    ${diskFolder ? `<p class="muted" style="margin:0 0 8px;font-size:12px">Lưu tại: <code>${esc(diskFolder)}</code></p>` : ''}
     <video controls playsinline preload="metadata" ${r.thumb ? `poster="${esc(r.thumb)}"` : ''} src="${esc(r.draft)}" style="width:100%;max-height:480px;border-radius:10px;background:#000"></video>
   </div>`;
 }
@@ -1626,12 +1668,12 @@ function workflow() {
             <small class="muted">Nhân sự (${rmStaff.length} người): <b>${esc(peopleLabel(rId))}</b></small>
           </div>
           <span class="chip ${rmWork ? 'work' : 'chill'}">${
-            rmWork ? `🟢 Đang làm · ${cnt(rId)}` : '🟠 Đang chơi · 0'
+            rmWork ? `Đang làm · ${cnt(rId)}` : 'Rảnh · 0'
           }</span>
         </div>
 
         <div class="sop-io">
-          <span>📥 <b>Đầu vào:</b> ${esc(rf.inTitle)}</span>
+          <span><b>Đầu vào:</b> ${esc(rf.inTitle)}</span>
         </div>
 
         <div class="sop-steps">
@@ -1646,12 +1688,12 @@ function workflow() {
         </div>
 
         <div class="sop-io" style="background:#172133;border-color:#354c70;color:#c7dcff">
-          <span>📤 <b>Đầu ra:</b> ${esc(rf.outTitle)}</span>
+          <span><b>Đầu ra:</b> ${esc(rf.outTitle)}</span>
         </div>
 
         <div class="actions" style="margin-top:auto">
           <button type="button" class="primary" data-room="${rId}">Mở Bảng luồng 4 bước phòng này →</button>
-          <button type="button" data-seedroom="${rId}">⚡ Chạy thử 1 bài tại phòng</button>
+          <button type="button" data-seedroom="${rId}">Chạy thử 1 bài tại phòng</button>
         </div>
       </div>`;
     })
@@ -1783,7 +1825,7 @@ function detail(id) {
       `</div>` +
       ta('feedback', 'Định hướng của CEO cho tập phim', r.feedback) +
       `<div class="actions">` +
-      btn('forward', '🎬 Duyệt Key & Tự động sản xuất 100%', 'primary') +
+      btn('forward', 'Duyệt Key & Tự động sản xuất 100%', 'primary') +
       btn('back', 'Yêu cầu bổ sung') +
       `</div>`;
   } else if (s === 2) {
@@ -1806,7 +1848,8 @@ function detail(id) {
   } else if (s === 3) {
     body =
       `<div class="note">${esc(r.caption || 'Chưa có caption')}\nTư liệu: ${esc(r.rights || 'Chưa ghi nhận')}</div>` +
-      ta('feedback', 'Nhận xét của Linh Cute', r.feedback) +
+      ta('feedback', 'Ghi chú lỗi của Linh Cute (bắt buộc khi trả sửa)', r.returned ? r.feedback : '') +
+      `<div id="qaFeedbackError" class="mem-perm-banner locked" style="display:none;margin:8px 0"></div>` +
       `<div class="actions">` +
       btn('forward', 'Duyệt để lên lịch', 'primary') +
       btn('back', 'Trả người sản xuất sửa') +
@@ -1867,10 +1910,10 @@ function detail(id) {
     </form>
     ${decisionForm(r)}
     <div class="actions">
-      <button type="button" data-assist="${r.kind === 'issue' ? 0 : roomOf[s]}" data-for="${esc(id)}">✧ Trợ lý hồ sơ</button>
+      <button type="button" data-assist="${r.kind === 'issue' ? 0 : roomOf[s]}" data-for="${esc(id)}">Trợ lý hồ sơ</button>
     </div>
     <div style="margin-top:14px;border-top:1px solid #383047;padding-top:12px">
-      <h3 style="margin:0 0 8px">💬 Trao đổi trên hồ sơ (${(r.comments || []).length})</h3>
+      <h3 style="margin:0 0 8px">Trao đổi trên hồ sơ (${(r.comments || []).length})</h3>
       ${(r.comments || [])
         .map((c) => `<div class="chat-msg" style="margin-bottom:6px"><b>${esc(c.by)}:</b>${esc(c.text)}<small>${fmt(c.t)}</small></div>`)
         .join('')}
@@ -1910,31 +1953,31 @@ function openPersonModal(roomIdx, personId) {
   const aiBrainBox = aiMeta
     ? `<div class="note" style="margin:12px 0;border:1px solid #2dd4bf66;background:#112228">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
-          <strong>🤖 Bộ não Nhân sự AI · Chuỗi Page Phim AI</strong>
+          <strong>Bộ não Nhân sự AI · Chuỗi Page Phim AI</strong>
           <span class="chip work">✓ Đã đấu nối API & Hồ sơ</span>
         </div>
         <p style="margin:0 0 6px;font-size:13px;color:#e2e8f0">${esc(aiMeta.summary)}</p>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
-          ${(aiMeta.skills || []).map((sk) => `<span class="chip" style="font-size:11.5px">⚡ ${esc(sk)}</span>`).join('')}
+          ${(aiMeta.skills || []).map((sk) => `<span class="chip" style="font-size:11.5px">${esc(sk)}</span>`).join('')}
         </div>
-        <small class="muted" style="display:block;margin-bottom:8px">📂 Hồ sơ chuẩn: <code>${esc(aiMeta.profileRelPath)}</code></small>
+        <small class="muted" style="display:block;margin-bottom:8px">Hồ sơ chuẩn: <code>${esc(aiMeta.profileRelPath)}</code></small>
         <div class="actions" style="margin-top:4px">
           <button type="button" class="primary" data-ai-run-person="${esc(sKey)}" data-proom="${roomIdx}" data-pid="${esc(p.id)}">
-            ⚡ Giao AI ${esc(p.name)} xử lý việc ngay
+            Giao AI ${esc(p.name)} xử lý việc ngay
           </button>
           ${
             sKey === 'linh' && roomIdx === 0
               ? `<button type="button" data-ai-run-person="linh" data-auto-ceo="1" data-proom="0" data-pid="${esc(p.id)}" title="Tự động duyệt các Key đạt chuẩn ở Phòng CEO & giao cho Đạo diễn rảnh ghế">
-                  👑 Duyệt & Giao Sản xuất tự động
+                  Duyệt & Giao Sản xuất tự động
                 </button>`
               : ''
           }
-          <button type="button" data-ai-eod-person="${esc(sKey)}">📝 ${esc(p.name)} tự nộp EOD</button>
+          <button type="button" data-ai-eod-person="${esc(sKey)}">${esc(p.name)} tự nộp EOD</button>
         </div>
         ${
           aiMeta.markdown
             ? `<details style="margin-top:10px;border-top:1px solid #23424a;padding-top:8px">
-                <summary style="cursor:pointer;font-weight:600;color:#6ee7b7">📄 Đọc toàn văn Hồ sơ & Quyền hạn của ${esc(p.name)} (.md)</summary>
+                <summary style="cursor:pointer;font-weight:600;color:#6ee7b7">Đọc toàn văn Hồ sơ & Quyền hạn của ${esc(p.name)} (.md)</summary>
                 <pre style="white-space:pre-wrap;font-size:12.2px;line-height:1.55;color:#cbd5e1;margin:8px 0 0;max-height:280px;overflow:auto">${esc(
                   aiMeta.markdown
                 )}</pre>
@@ -1947,7 +1990,7 @@ function openPersonModal(roomIdx, personId) {
   openModal(
     `<div class="kicker">${esc(rooms[roomIdx].toUpperCase())}</div>
     <h2>${esc(p.name)} <span class="chip ${st.isWorking ? 'work' : 'chill'}">${
-      st.isWorking ? '💻 Tay trên máy tính · Đang làm việc' : '🪑 Ngả lưng ra ghế · Đang chơi'
+      st.isWorking ? 'Tay trên máy tính · Đang làm việc' : 'Ngả lưng ra ghế · Rảnh'
     }</span></h2>
     <p class="muted">Vai trò: ${esc(p.role)}</p>
 
@@ -1974,13 +2017,13 @@ function openPersonModal(roomIdx, personId) {
     <div class="actions" style="margin-top:6px">
       <button type="button" data-pmode="auto" data-proom="${roomIdx}" data-pid="${esc(p.id)}" class="${
         p.mode === 'auto' ? 'primary' : ''
-      }">⚡ Tự động theo hồ sơ</button>
+      }">Tự động theo hồ sơ</button>
       <button type="button" data-pmode="working" data-proom="${roomIdx}" data-pid="${esc(p.id)}" class="${
         p.mode === 'working' ? 'primary' : ''
-      }">💻 Tay để lên máy tính</button>
+      }">Tay để lên máy tính</button>
       <button type="button" data-pmode="chill" data-proom="${roomIdx}" data-pid="${esc(p.id)}" class="${
         p.mode === 'chill' ? 'primary' : ''
-      }">🪑 Ngả lưng ra ghế</button>
+      }">Ngả lưng ra ghế</button>
     </div>
 
     <h3>Hồ sơ đang trong tay ${esc(p.name)} (${st.tasks.length})</h3>
@@ -1995,7 +2038,7 @@ function openPersonModal(roomIdx, personId) {
           : ''
       }
       <button type="button" data-switch-profile="${esc(p.name)}" data-switch-role="${esc(p.role)}">Đặt làm góc nhìn của tôi</button>
-      <button type="button" data-staffroom="${roomIdx}">⚙ Chỉnh nhân sự phòng này</button>
+      <button type="button" data-staffroom="${roomIdx}">Chỉnh nhân sự phòng này</button>
     </div>`
   );
 }
@@ -2031,7 +2074,7 @@ function openStaffManager(defaultRoom = 0) {
               <div>
                 <strong>${esc(p.name)}</strong> <span class="muted">· ${esc(p.role)}</span>
                 <span class="chip ${st.isWorking ? 'work' : 'chill'}" style="margin-left:6px">${
-                  st.isWorking ? 'Đang làm' : 'Đang chơi'
+                  st.isWorking ? 'Đang làm' : 'Rảnh'
                 }</span>
               </div>
               <button type="button" class="danger" style="padding:5px 10px;font-size:12.5px" data-delstaff="${esc(
@@ -2178,7 +2221,7 @@ function assist(n, id) {
         : ''
     }
     <div class="actions">
-      <button type="button" class="primary" data-ai="${n}" data-for="${esc(id || '')}">✧ Phân tích bằng mô hình AI</button>
+      <button type="button" class="primary" data-ai="${n}" data-for="${esc(id || '')}">Phân tích bằng mô hình AI</button>
     </div>
     <p id="aiout" class="muted"></p>`
   );
@@ -2233,21 +2276,33 @@ let staticHostMode = location.protocol === 'file:' || location.hostname.endsWith
 
 async function api(path, body) {
   if (staticHostMode) return localApiFallback(path, body);
+  let res;
   try {
-    const res = await fetch('./api/' + path, {
+    const hdrs = {};
+    if (body) hdrs['Content-Type'] = 'application/json';
+    if (window.halichiSessionToken) hdrs['X-Halichi-Token'] = window.halichiSessionToken;
+    res = await fetch('./api/' + path, {
       method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: hdrs,
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (res.status === 404 || res.status === 405) {
-      if (path === 'state' || path === 'records') staticHostMode = true;
-      return localApiFallback(path, body);
-    }
-    if (!res.ok) throw Error((await res.text()).slice(0, 220));
-    return await res.json();
-  } catch (err) {
+  } catch {
+    throw Error('Mất kết nối máy chủ cục bộ — thao tác chưa được lưu. Hãy kiểm tra cửa sổ máy chủ Python.');
+  }
+  if ((res.status === 404 || res.status === 405) && (path === 'state' || path === 'records')) {
+    staticHostMode = true;
     return localApiFallback(path, body);
   }
+  if (!res.ok) {
+    const rawErr = await res.text();
+    let msg = rawErr;
+    try {
+      const parsed = JSON.parse(rawErr);
+      if (parsed && parsed.error) msg = parsed.error;
+    } catch {}
+    throw Error(String(msg || `HTTP ${res.status}`).slice(0, 240));
+  }
+  return await res.json();
 }
 
 function localApiFallback(path, body) {
@@ -2287,14 +2342,14 @@ function localApiFallback(path, body) {
   }
   if (path === 'assistant') {
     return {
-      answer: `✨ BÁO CÁO ĐIỀU HÀNH AI — ${rooms[body.room || 0]}\n• Đang có ${cnt(body.room || 0)} hồ sơ hoạt động tại phòng.\n• Gợi ý: Ưu tiên phân bổ hồ sơ mới cho các nhân sự đang ở trạng thái 'Ngả lưng ra ghế' để cân bằng tải và đẩy nhanh luồng duyệt → đăng Page.`,
+      answer: `BÁO CÁO ĐIỀU HÀNH AI — ${rooms[body.room || 0]}\n• Đang có ${cnt(body.room || 0)} hồ sơ hoạt động tại phòng.\n• Gợi ý: Ưu tiên phân bổ hồ sơ mới cho các nhân sự đang ở trạng thái 'Ngả lưng ra ghế' để cân bằng tải và đẩy nhanh luồng duyệt → đăng Page.`,
     };
   }
   if (path === 'hub') {
     const act = body.action;
     if (act === 'toggle_strict_auth') st.strictAuth = Boolean(body.strictAuth);
     if (act === 'knock_room') {
-      st.notifications = [{ id: 'nt-' + Date.now(), text: `🔔 ${body.caller || 'Linh'} vừa gõ cửa gọi ${rooms[body.room]}!`, room: body.room, read: false, t: now }, ...(st.notifications || [])];
+      st.notifications = [{ id: 'nt-' + Date.now(), text: `${body.caller || 'Linh'} vừa gõ cửa gọi ${rooms[body.room]}!`, room: body.room, read: false, t: now }, ...(st.notifications || [])];
     }
     if (act === 'toggle_meeting') {
       const m = (st.meetings || []).find((x) => Number(x.room) === Number(body.room));
@@ -2439,18 +2494,33 @@ function localApiFallback(path, body) {
 async function sync() {
   try {
     const st = await api('state');
+    window.lastStatePayload = st;
+    if (st && st.sessionToken) {
+      window.halichiSessionToken = st.sessionToken;
+      window.halichiSessionActor = st.sessionActor || window.halichiSessionActor;
+    }
     if (st && Array.isArray(st.records)) {
       items = st.records;
       if (Array.isArray(st.staff) && st.staff.length === 6) staff = st.staff;
       if (st.roles) roles = st.roles;
       if (typeof st.strictAuth === 'boolean') strictAuth = st.strictAuth;
-      if (Array.isArray(st.accounts) && st.accounts.length) accounts = st.accounts;
+      if (Array.isArray(st.accounts) && st.accounts.length) {
+        accounts = st.accounts.some((a) => a.username === 'owner')
+          ? st.accounts
+          : [OWNER_ACCOUNT_ENTRY, ...st.accounts];
+      }
       if (Array.isArray(st.pages)) pages = st.pages;
       if (Array.isArray(st.meetings) && st.meetings.length === 6) meetings = st.meetings;
       if (Array.isArray(st.eodReports)) eodReports = st.eodReports;
       if (Array.isArray(st.docs)) docs = st.docs;
       if (st.roomChats) roomChats = st.roomChats;
       if (Array.isArray(st.notifications)) notifications = st.notifications;
+      if (!staticHostMode && window.halichiSessionToken && st.sessionActor === 'viewer') {
+        const curAcc = accounts.find((a) => sameName(a.name, currentProfile.name));
+        const initActor = curAcc ? curAcc.username : 'linh';
+        const sRes = await api('session', { actor: initActor }).catch(() => null);
+        if (sRes && sRes.actor) window.halichiSessionActor = sRes.actor;
+      }
     } else {
       items = await api('records');
     }
@@ -2470,7 +2540,7 @@ async function sync() {
 function openNotifModal() {
   openModal(
     `<div class="kicker">TRUNG TÂM THÔNG BÁO</div>
-    <h2>🔔 Chuông gõ cửa & Thông báo hệ thống</h2>
+    <h2>Chuông gõ cửa & Thông báo hệ thống</h2>
     <div class="actions" style="margin:8px 0 14px">
       <button type="button" class="primary" data-markread="1">✓ Đánh dấu tất cả đã đọc</button>
     </div>
@@ -2479,7 +2549,7 @@ function openNotifModal() {
         notifications
           .map(
             (nt) => `<div class="row">
-              <p>${nt.read ? '' : '🟢 '}<b>${esc(nt.text)}</b></p>
+              <p>${nt.read ? '' : ''}<b>${esc(nt.text)}</b></p>
               <div style="display:flex;gap:8px;align-items:center">
                 <small>${fmt(nt.t)}</small>
                 ${nt.room != null ? `<button type="button" class="k-btn-mini" data-room="${nt.room}" onclick="$('#modal').close()">Mở phòng</button>` : ''}
@@ -2495,7 +2565,7 @@ function openNotifModal() {
 function openAccountModal() {
   openModal(
     `<div class="kicker">TÀI KHOẢN NỘI BỘ & PHÂN QUYỀN</div>
-    <h2>🔐 Chọn nhân sự thao tác</h2>
+    <h2>Chọn nhân sự thao tác</h2>
     <p class="muted">Đang đăng nhập: <b>${esc(currentProfile.name)}</b> (${esc(currentProfile.role)}).</p>
     <div class="acc-grid">
       ${accounts
@@ -2503,19 +2573,21 @@ function openAccountModal() {
           (acc) => `<button type="button" class="acc-card ${sameName(currentProfile.name, acc.name) ? 'sel' : ''}" data-login-acc="${esc(
             acc.username
           )}">
-            <strong>👤 ${esc(acc.name)}</strong>
+            <strong>${esc(acc.name)}</strong>
             <small class="muted" style="display:block;margin-top:3px">${esc(acc.role)}</small>
           </button>`
         )
         .join('')}
     </div>
     <div class="note" style="margin-top:12px">
-      <b>Chế độ khóa quyền duyệt theo vai trò:</b> ${strictAuth ? '🔒 ĐANG BẬT' : '🔓 ĐANG TẮT (Mọi người đều thử nghiệm được toàn bộ nút)'}<br>
-      Khi bật khóa quyền: Chỉ <b>Linh (CEO)</b> mới bấm chốt được Key & Báo cáo 72h; chỉ <b>Linh Cute</b> (hoặc CEO) mới bấm Duyệt ở Phòng Kiểm duyệt.
+      <b>Chế độ phân vai nội bộ (Giai đoạn 1 · Máy cá nhân):</b> Chọn vai nhân sự để thử nghiệm hoặc khóa đúng phạm vi Bộ nhớ 3 Tầng (xác thực mật khẩu đa người dùng thuộc Giai đoạn 2).<br>
+      <b>Khóa cổng phê duyệt Kanban:</b> ${strictAuth ? 'ĐANG BẬT' : 'ĐANG TẮT (Mở nút duyệt nhanh khi chạy thử)'}<br>
+      Khi bật khóa quyền: Chỉ <b>Chủ dự án / Linh (CEO)</b> mới bấm chốt Key & Báo cáo 72h; chỉ <b>Linh Cute</b> (hoặc CEO) mới bấm Duyệt ở Phòng Kiểm duyệt.
       <div class="actions">
         <button type="button" class="primary" data-toggle-strict="1">
-          ${strictAuth ? 'Mở khóa để dễ chạy thử' : '🔒 Bật khóa phân quyền thực tế'}
+          ${strictAuth ? 'Mở khóa để dễ chạy thử' : 'Bật khóa phân quyền thực tế'}
         </button>
+        <button type="button" data-v2-sched="1">Lịch trực nền tự động</button>
       </div>
     </div>`
   );
@@ -2524,7 +2596,7 @@ function openAccountModal() {
 function openEodModal() {
   openModal(
     `<div class="kicker">BÁO CÁO CUỐI NGÀY (EOD)</div>
-    <h2>📝 Nộp báo cáo công việc hôm nay</h2>
+    <h2>Nộp báo cáo công việc hôm nay</h2>
     <form id="eodForm">
       <div class="pair">
         ${sel('author', 'Nhân sự báo cáo', accounts.map((a) => a.name), currentProfile.name)}
@@ -2579,7 +2651,7 @@ function openEditMeetingModal(rmIdx) {
   const mtg = meetings.find((m) => Number(m.room) === rmIdx) || { room: rmIdx, link: '', topic: '' };
   openModal(
     `<div class="kicker">CẤU HÌNH PHÒNG HỌP RIÊNG</div>
-    <h2>🎥 ${esc(rooms[rmIdx])}</h2>
+    <h2>${esc(rooms[rmIdx])}</h2>
     <form id="editMeetForm" data-room="${rmIdx}">
       ${field('link', 'Link Google Meet / Zoom / Jitsi riêng của phòng', mtg.link, 'url', true)}
       ${field('topic', 'Chủ đề / Lịch giao ban cố định', mtg.topic || '', 'text')}
@@ -2678,19 +2750,19 @@ document.addEventListener('click', async (e) => {
     playKnockSound();
     await api('hub', { action: 'knock_room', room: rm, caller: currentProfile.name }).catch(() => {});
     await sync();
-    toast(`🔔 Đã gõ cửa báo chuông tới ${rooms[rm]}`);
+    toast(`Đã gõ cửa báo chuông tới ${rooms[rm]}`);
   } else if (d.meetToggle != null) {
     const rm = +d.meetToggle;
     const res = await api('hub', { action: 'toggle_meeting', room: rm, caller: currentProfile.name }).catch(() => ({}));
     await sync();
-    toast(res.active ? `🎙 Đã bật trạng thái Đang họp cho ${rooms[rm]}` : `Đã kết thúc cuộc họp tại ${rooms[rm]}`);
+    toast(res.active ? `Đã bật trạng thái Đang họp cho ${rooms[rm]}` : `Đã kết thúc cuộc họp tại ${rooms[rm]}`);
   } else if (d.editmeet != null) {
     openEditMeetingModal(+d.editmeet);
   } else if (d.openEod) {
     openEodModal();
   } else if (d.ackeod) {
     if (!checkPermission('ceo')) {
-      toast('🔒 Chỉ CEO Linh mới có quyền xác nhận báo cáo cuối ngày');
+      toast('Chỉ CEO Linh mới có quyền xác nhận báo cáo cuối ngày');
       return;
     }
     await api('hub', { action: 'ack_eod', id: d.ackeod });
@@ -2715,12 +2787,17 @@ document.addEventListener('click', async (e) => {
       const ini =
         parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : acc.name.slice(0, 2).toUpperCase();
       currentProfile = {
+        username: acc.username,
         name: acc.name,
         role: acc.role,
         initials: ini,
         roleType: acc.roleType || 'member',
         homeRoom: acc.homeRoom || 0,
       };
+      if (!staticHostMode && window.halichiSessionToken) {
+        const sRes = await api('session', { actor: acc.username }).catch(() => null);
+        if (sRes && sRes.actor) window.halichiSessionActor = sRes.actor;
+      }
       draw();
       openAccountModal();
       toast(`Đã chuyển sang tài khoản: ${acc.name} (${acc.role})`);
@@ -2730,7 +2807,7 @@ document.addEventListener('click', async (e) => {
     strictAuth = Boolean(res.strictAuth);
     draw();
     openAccountModal();
-    toast(strictAuth ? '🔒 Đã bật khóa phân quyền thực tế' : '🔓 Đã tắt khóa phân quyền để dễ chạy thử');
+    toast(strictAuth ? 'Đã bật khóa phân quyền thực tế' : 'Đã tắt khóa phân quyền để dễ chạy thử');
   } else if (d.markread) {
     await api('hub', { action: 'mark_notifs_read' });
     await sync();
@@ -2743,7 +2820,7 @@ document.addEventListener('click', async (e) => {
     const pId = d.pid || '';
     const prevTxt = b.textContent;
     b.disabled = true;
-    b.textContent = '⏳ AI đang xử lý công việc…';
+    b.textContent = 'AI đang xử lý công việc…';
     try {
       const res = await api('ai-staff/run', { mode: 'person', person: sk, autoCeo });
       await sync();
@@ -2751,7 +2828,7 @@ document.addEventListener('click', async (e) => {
       const cntDone = Number(res.executedCount || 0);
       toast(
         cntDone > 0
-          ? `🤖 Đã xử lý xong ${cntDone} tác vụ: ${res.actions?.[0]?.detail || ''}`
+          ? `Đã xử lý xong ${cntDone} tác vụ: ${res.actions?.[0]?.detail || ''}`
           : '✓ Nhân sự hiện không có thẻ Kanban mới cần xử lý thêm'
       );
     } catch (err) {
@@ -2764,14 +2841,14 @@ document.addEventListener('click', async (e) => {
     const rmIdx = +d.aiRunRoom;
     const prevTxt = b.textContent;
     b.disabled = true;
-    b.textContent = '⏳ Đang chạy AI…';
+    b.textContent = 'Đang chạy AI…';
     try {
       const res = await api('ai-staff/run', { mode: 'room', room: rmIdx });
       await sync();
       const cntDone = Number(res.executedCount || 0);
       toast(
         cntDone > 0
-          ? `🤖 Đội AI ${short[rmIdx]} đã xử lý ${cntDone} hồ sơ!`
+          ? `Đội AI ${short[rmIdx]} đã xử lý ${cntDone} hồ sơ!`
           : `✓ Phòng ${short[rmIdx]} hiện không còn hồ sơ chờ xử lý tự động`
       );
     } catch (err) {
@@ -2780,37 +2857,56 @@ document.addEventListener('click', async (e) => {
       b.disabled = false;
       b.textContent = prevTxt;
     }
+  } else if (d.dismissToast) {
+    $('#toast').style.display = 'none';
+  } else if (d.closeModal) {
+    $('#modal')?.close();
   } else if (d.aiRunAll) {
-    const prevTxt = b.textContent;
+    const stageCounts = [0, 1, 2, 3, 4, 5].map((rmIdx) => `${short[rmIdx]}: ${cnt(rmIdx)} hồ sơ`).join(' · ');
+    openModal(`
+      <div class="kicker">XÁC NHẬN CHẠY CA TRỰC TỰ ĐỘNG</div>
+      <h2>Chạy Ca Trực 9 Nhân Sự AI</h2>
+      <p class="muted">Ca trực sẽ quét qua 6 phòng ban theo chế độ Trợ lý an toàn (chuẩn bị tờ trình cho CEO, chưa tự bật quay video nặng).</p>
+      <div class="note" style="margin:12px 0"><strong>Tình trạng hàng đợi hiện tại:</strong><br>${esc(stageCounts)}</div>
+      <div class="actions">
+        <button type="button" data-close-modal="1">Huỷ</button>
+        <button type="button" class="primary" data-ai-run-all-confirm="1">Xác nhận chạy ca trực ngay</button>
+      </div>
+    `);
+  } else if (d.aiRunAllConfirm) {
     b.disabled = true;
-    b.textContent = '⏳ 9 Nhân sự AI đang trực chiến…';
+    b.textContent = 'Đang chạy ca trực 9 nhân sự…';
     try {
-      const res = await api('ai-staff/run', { mode: 'all' });
+      const res = await api('ai-staff/run', { mode: 'all', noMuse: true });
       await sync();
+      $('#modal')?.close();
       const cntDone = Number(res.executedCount || 0);
+      const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      window.lastShiftSummaryHtml = `<div class="mem-perm-banner" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span>Ca trực lúc ${esc(nowTime)}: Đã rà soát 6 phòng và xử lý ${cntDone} đầu việc.</span><button type="button" class="link" data-view="log">Xem nhật ký →</button></div>`;
+      draw();
       toast(
         cntDone > 0
-          ? `🚀 Ca trực AI hoàn tất: đã xử lý & luân chuyển ${cntDone} hồ sơ qua các phòng!`
-          : '✓ Toàn bộ 6 phòng ban đã được cập nhật chuẩn, không có hồ sơ tồn đọng'
+          ? `Ca trực hoàn tất: đã xử lý ${cntDone} đầu việc qua các phòng`
+          : 'Toàn bộ 6 phòng ban đã được rà soát, chưa phát sinh đầu việc mới'
       );
     } catch (err) {
-      toast('Lỗi chạy ca trực AI: ' + err.message);
+      toast('Lỗi chạy ca trực AI: ' + err.message, { sticky: true });
     } finally {
       b.disabled = false;
-      b.textContent = prevTxt;
+      b.textContent = 'Xác nhận chạy ca trực ngay';
     }
   } else if (d.aiEodPerson) {
     const who = d.aiEodPerson;
     const prevTxt = b.textContent;
     b.disabled = true;
-    b.textContent = '⏳ Đang tổng hợp EOD…';
+    b.textContent = 'Đang tổng hợp EOD…';
     try {
       const res = await api('ai-staff/run', { mode: 'eod', person: who });
       await sync();
       $('#modal').close();
       view = 'kpi';
       draw();
-      toast(`📝 Đã tự động nộp ${res.count || 1} Báo cáo cuối ngày (EOD) lên CEO!`);
+      toast(`Đã tự động nộp ${res.count || 1} Báo cáo cuối ngày (EOD) lên CEO!`);
     } catch (err) {
       toast('Lỗi tạo EOD: ' + err.message);
     } finally {
@@ -2825,7 +2921,7 @@ document.addEventListener('click', async (e) => {
       await api('film-trigger', { id: rid, mode });
       await sync();
       detail(rid);
-      toast('🚀 Đã kích hoạt Xưởng Sản Xuất Phim Việt chạy ngầm!');
+      toast('Đã kích hoạt Xưởng Sản Xuất Phim Việt chạy ngầm!');
     } catch (err) {
       toast(err.message);
     } finally {
@@ -2947,7 +3043,7 @@ document.addEventListener('submit', async (e) => {
     $('#modal').close();
     view = 'kpi';
     draw();
-    toast('📝 Đã gửi Báo cáo cuối ngày lên CEO Linh');
+    toast('Đã gửi Báo cáo cuối ngày lên CEO Linh');
     return;
   }
 
@@ -3002,7 +3098,7 @@ document.addEventListener('submit', async (e) => {
   if (f.id === 'nextStep') {
     e.preventDefault();
     if (!checkPermission('ceo')) {
-      toast('🔒 Chỉ tài khoản CEO Linh mới có quyền chốt hướng sau 72h');
+      toast('Chỉ tài khoản CEO Linh mới có quyền chốt hướng sau 72h');
       return;
     }
     if (busy) return;
@@ -3050,12 +3146,22 @@ document.addEventListener('submit', async (e) => {
   if (r && ['forward', 'back', 'close'].includes(act)) {
     if ((r.kind === 'issue' || r.stage === 1) && !checkPermission('ceo')) {
       busy = false;
-      toast('🔒 Chỉ tài khoản CEO Linh mới có quyền phê duyệt mục này');
+      toast('Chỉ tài khoản CEO Linh mới có quyền phê duyệt mục này');
       return;
     }
     if (r.kind === 'key' && r.stage === 3 && !checkPermission('reviewer')) {
       busy = false;
-      toast('🔒 Chỉ Linh Cute (hoặc CEO Linh) mới có quyền duyệt Kiểm duyệt');
+      toast('Chỉ Linh Cute (hoặc CEO Linh) mới có quyền duyệt Kiểm duyệt');
+      return;
+    }
+    if (r.kind === 'key' && r.stage === 3 && act === 'back' && !String(data.feedback || '').trim()) {
+      busy = false;
+      const errBox = document.getElementById('qaFeedbackError');
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = 'Cần ghi rõ lỗi cần sửa để hệ thống lưu thành bài học riêng cho Đạo diễn.';
+      }
+      f.elements?.feedback?.focus();
       return;
     }
   }
@@ -3072,6 +3178,10 @@ document.addEventListener('submit', async (e) => {
     if (act === 'delete') {
       $('#modal').close();
       toast('Đã xóa hồ sơ');
+    } else if (result && result.memoryLearned && result.learnedLesson) {
+      detail(result.id);
+      window.dispatchEvent(new CustomEvent('halichi:lesson-learned', { detail: result.learnedLesson }));
+      toast(`${result.learnedLesson.producerName} đã tự ghi bài học mới vào Sổ tay riêng`);
     } else {
       detail(result.id);
       toast('Đã lưu & cập nhật trạng thái văn phòng');

@@ -1,0 +1,87 @@
+ts	id	event	commit	hash	note	result
+2026-12-01T19:41:39Z	state-domain	add	2228977	9dccc9bcf1ce74a1	Every reachable Kanban record keeps stage in 0..6, boolean returned, and rev >= 1	unchecked
+2026-12-01T19:41:39Z	transition-determinism	add	2228977	9dccc9bcf1ce74a1	apply_memory_write, compact_rules_list, and compute_stage_transition are deterministic and never mutate caller state in place	unchecked
+2026-12-01T19:41:40Z	precondition-memory-guards	add	2228977	9dccc9bcf1ce74a1	chung writes require actor in {owner, linh, linhcute}; pages writes require actor in {owner, linh, thuy, lan, thao} and non-news page; rieng writes require owner or self	unchecked
+2026-12-01T19:41:40Z	postcondition-qa-return-lesson	add	2228977	9dccc9bcf1ce74a1	QA return at stage 3 moves stage to 2 with returned=True and emits a private lesson for producer; compaction removes duplicate normalized rules	unchecked
+2026-12-01T19:41:40Z	invariant-no-pollution-or-news-slug	add	2228977	9dccc9bcf1ce74a1	tin-nay-nghia-la-gi never enters pages memory or Film Kanban records, and unauthorized actors never author entries in chung or another staff's rieng	unchecked
+2026-12-01T19:41:41Z	liveness-rejected-reaches-stage6	add	2228977	9dccc9bcf1ce74a1	From every rejected state at stage 2 (returned=True), fair forward transitions reach stage 6 in 4 steps	unchecked
+2026-12-01T19:41:41Z	state-domain	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	transition-determinism	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	precondition-memory-guards	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:41:42Z	postcondition-qa-return-lesson	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.3 s	holds
+2026-12-01T19:41:42Z	invariant-no-pollution-or-news-slug	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.3 s	holds
+2026-12-01T19:41:43Z	liveness-rejected-reaches-stage6	run	2228977	9dccc9bcf1ce74a1	exit 0, 0.2 s	holds
+2026-12-01T19:42:20Z	system-sqlite-fts5-api	add	2228977	9ea004a139eda8db	End-to-end SQLite migration, QA-return Markdown/FTS5 recall, news exclusion, and HTTP 403 memory write guards hold together	unchecked
+2026-12-01T19:42:20Z	system-sqlite-fts5-api	run	2228977	9ea004a139eda8db	exit 0, 1.4 s	holds
+2026-12-01T19:42:22Z	waived-backend-core-init-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-sync-docs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-core-agy-engine-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-backend-ai-staff-dispatcher-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-public-app-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-public-v2-studio-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-docs-app-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-docs-v2-studio-js	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-check-office-rules-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-test-phase1-proofs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-01T19:42:22Z	waived-verify-generate-red-runs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-02T03:50:13Z	state-domain	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	transition-determinism	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	precondition-memory-guards	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	postcondition-qa-return-lesson	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	invariant-no-pollution-or-news-slug	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	liveness-rejected-reaches-stage6	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	system-sqlite-fts5-api	run	6565f44	cab5ea28d9a584eb	exit 0, 1.2 s	holds
+2026-12-02T03:50:47Z	state-domain	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	transition-determinism	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	precondition-memory-guards	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	postcondition-qa-return-lesson	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	invariant-no-pollution-or-news-slug	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	liveness-rejected-reaches-stage6	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:48Z	system-sqlite-fts5-api	sync	6565f44	cab5ea28d9a584eb	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:51:02Z	waived-backend-antigravity-director-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived
+2026-12-02T03:51:02Z	waived-backend-muse-film-worker-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived
+2026-12-02T04:17:08Z	state-domain	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:08Z	transition-determinism	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	precondition-memory-guards	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	postcondition-qa-return-lesson	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	invariant-no-pollution-or-news-slug	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	liveness-rejected-reaches-stage6	run	25e0cf3	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:17:09Z	system-sqlite-fts5-api	run	25e0cf3	9a2816b4d2918590	exit 0, 1.4 s	holds
+2026-12-02T04:17:11Z	state-domain	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	transition-determinism	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	precondition-memory-guards	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	postcondition-qa-return-lesson	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:11Z	invariant-no-pollution-or-news-slug	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:12Z	liveness-rejected-reaches-stage6	sync	25e0cf3	4c8be406453bbf90	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:17:12Z	system-sqlite-fts5-api	sync	25e0cf3	9a2816b4d2918590	Synced after Round-2 fixes: no db.json reimport wipe, removed dispatcher bypass, multi-line QA lesson collapse, Host check, and film-plan/complete stage-2 lock	holds
+2026-12-02T04:36:06Z	state-domain	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	transition-determinism	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	precondition-memory-guards	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	postcondition-qa-return-lesson	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:06Z	invariant-no-pollution-or-news-slug	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:07Z	liveness-rejected-reaches-stage6	run	0b67950	4c8be406453bbf90	exit 0, 0.1 s	holds
+2026-12-02T04:36:07Z	system-sqlite-fts5-api	run	0b67950	d057524da04505f1	exit 0, 1.2 s	holds
+2026-12-02T04:36:08Z	system-sqlite-fts5-api	sync	0b67950	d057524da04505f1	Added learnedLesson payload to handle_write for persistent UI QA-return banner	holds
+2026-12-02T06:05:07Z	state-domain	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:08Z	transition-determinism	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:08Z	precondition-memory-guards	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:08Z	postcondition-qa-return-lesson	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:09Z	invariant-no-pollution-or-news-slug	run	1591cca	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:05:09Z	liveness-rejected-reaches-stage6	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:05:09Z	system-sqlite-fts5-api	run	1591cca	d0500eb66f0427cd	exit 0, 2.3 s	holds
+2026-12-02T06:05:12Z	system-sqlite-fts5-api	sync	1591cca	d0500eb66f0427cd	human-readable sandbox record id in simulate-qa	holds
+2026-12-02T06:29:01Z	state-domain	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	transition-determinism	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	precondition-memory-guards	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	postcondition-qa-return-lesson	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:02Z	invariant-no-pollution-or-news-slug	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:02Z	liveness-rejected-reaches-stage6	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:02Z	system-sqlite-fts5-api	run	d433acf	7883af3c5a4c5577	exit 0, 2.8 s	holds
+2026-12-02T06:29:05Z	system-sqlite-fts5-api	sync	d433acf	7883af3c5a4c5577	scheduler role and confirmAutoCeo server guard plus real promptBlock in memory_learned	holds
+2026-12-02T06:29:32Z	state-domain	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:33Z	transition-determinism	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:33Z	precondition-memory-guards	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:33Z	postcondition-qa-return-lesson	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:33Z	invariant-no-pollution-or-news-slug	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:34Z	liveness-rejected-reaches-stage6	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:34Z	system-sqlite-fts5-api	run	d433acf	7883af3c5a4c5577	exit 0, 2.5 s	holds

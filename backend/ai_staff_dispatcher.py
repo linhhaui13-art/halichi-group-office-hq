@@ -71,7 +71,37 @@ def _resolve_pages_root() -> str:
     return local_pages
 
 
-OFFICE_API = "http://localhost:8787"
+OFFICE_API = (os.environ.get("HALICHI_OFFICE_API") or "http://localhost:8787").rstrip("/")
+
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+try:
+    from core.agy_engine import AgySubscriptionEngine as _CoreAgyEngine
+    from core.database import OfficeDatabase as _CoreOfficeDatabase
+    from core.memory_manager import MemoryManager as _CoreMemoryManager
+    from core.rules import is_excluded_news_page as _is_excluded_news, normalize_actor_key as _norm_actor
+except Exception:
+    _CoreAgyEngine = None
+    _CoreOfficeDatabase = None
+    _CoreMemoryManager = None
+    _is_excluded_news = None
+    _norm_actor = None
+
+
+def _recall_staff_lesson(staff_name_or_key: str, page_name: str = "", market: str = "Việt Nam", topic: str = "") -> str:
+    if _CoreMemoryManager is None:
+        return ""
+    try:
+        db_p = os.environ.get("HALICHI_DB_PATH") or os.path.join(HQ_DIR, "data", "office.db")
+        mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
+        mm = _CoreMemoryManager(memory_root=mem_p, db_path=db_p)
+        sk = _norm_actor(staff_name_or_key) if _norm_actor else staff_name_or_key.lower()
+        bundle = mm.build_agent_memory_prompt(sk, page_name, market, topic, top_private=3)
+        priv = bundle.get("privateRules") or []
+        return priv[0] if priv else ""
+    except Exception:
+        return ""
 FFMPEG = _resolve_bin(
     "ffmpeg",
     "HALICHI_FFMPEG",
@@ -265,17 +295,25 @@ def resolve_staff_key(token: str) -> str | None:
 
 
 DB_FILE = os.path.join(HQ_DIR, "data", "db.json")
+SQLITE_DB_FILE = os.environ.get("HALICHI_DB_PATH") or os.path.join(HQ_DIR, "data", "office.db")
 WORKER_SCRIPT = os.path.join(BACKEND_DIR, "muse_film_worker.py")
 DIRECT_DB_MODE = False
+_CACHED_OFFICE_TOKEN = (os.environ.get("HALICHI_WORKER_TOKEN") or "").strip()
 
 
 def _load_db_direct() -> dict:
+    if _CoreOfficeDatabase is not None:
+        return _CoreOfficeDatabase(db_path=SQLITE_DB_FILE, legacy_json_path=DB_FILE).load_state_dict()
     with open(DB_FILE, "r", encoding="utf-8-sig") as f:
         return json.load(f)
 
 
 def _save_db_direct(db: dict):
-    with open(DB_FILE, "w", encoding="utf-8") as f:
+    if _CoreOfficeDatabase is not None:
+        _CoreOfficeDatabase(db_path=SQLITE_DB_FILE, legacy_json_path=DB_FILE).save_state_dict(db)
+        return
+    mirror_file = os.path.join(HQ_DIR, "data", "db.mirror.json")
+    with open(mirror_file, "w", encoding="utf-8") as f:
         json.dump(db, f, ensure_ascii=False, indent=2)
 
 
@@ -307,261 +345,72 @@ def _ensure_disk_page_structure(page_name: str, market: str) -> str:
     return slug
 
 
-def _direct_api_post(path: str, payload: dict) -> dict:
-    import shutil
-    import uuid
-
-    db = _load_db_direct()
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-    recs = db.get("records") or []
-
-    if path == "/api/staff":
-        act = payload.get("action")
-        person_id = payload.get("personId")
-        new_mode = payload.get("mode", "auto")
-        if act == "mode":
-            for rm_list in db.get("staff") or []:
-                for p in rm_list:
-                    if p.get("id") == person_id:
-                        p["mode"] = new_mode
-        _save_db_direct(db)
-        return {"ok": True, "staff": db.get("staff")}
-
-    if path == "/api/hub":
-        act = payload.get("action")
-        if act == "add_chat":
-            rm_key = str(payload.get("room", "0"))
-            chats = db.setdefault("roomChats", {})
-            lst = list(chats.get(rm_key) or [])
-            lst.append({"by": payload.get("by", "Linh"), "text": payload.get("text", ""), "t": now_iso})
-            chats[rm_key] = lst[-40:]
-        elif act == "add_comment":
-            rid = payload.get("recordId")
-            target = next((x for x in recs if x.get("id") == rid), None)
-            if target and payload.get("text"):
-                cmts = list(target.get("comments") or [])
-                cmts.append({"by": payload.get("by", "Linh"), "text": payload.get("text"), "t": now_iso})
-                target["comments"] = cmts
-        elif act == "add_eod":
-            eods = list(db.get("eodReports") or [])
-            author = payload.get("author", "Nhân sự AI")
-            eods.insert(
-                0,
-                {
-                    "id": "eod-" + uuid.uuid4().hex[:6],
-                    "author": author,
-                    "room": int(payload.get("room", 0)),
-                    "date": datetime.now(VN_TZ).strftime("%Y-%m-%d"),
-                    "done": payload.get("done", ""),
-                    "blockers": payload.get("blockers", ""),
-                    "plan": payload.get("plan", ""),
-                    "ack": False,
-                    "t": now_iso,
-                },
-            )
-            db["eodReports"] = eods
-            notifs = list(db.get("notifications") or [])
-            notifs.insert(
-                0,
-                {
-                    "id": "nt-" + uuid.uuid4().hex[:7],
-                    "text": f"📋 {author} vừa nộp Báo cáo cuối ngày chờ CEO xem.",
-                    "room": 0,
-                    "read": False,
-                    "t": now_iso,
-                },
-            )
-            db["notifications"] = notifs[:30]
-        _save_db_direct(db)
-        return {"ok": True}
-
-    if path == "/api/film-plan":
-        rid = payload.get("id")
-        plan_obj = payload.get("filmPlan") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        target["filmPlan"] = plan_obj
-        if plan_obj.get("caption"):
-            target["caption"] = str(plan_obj["caption"])
-        if plan_obj.get("scenes"):
-            target["script"] = "\n".join(
-                f"Cảnh {int(s['idx'])} ({s['speaker']}): {s['dialogue']}" for s in plan_obj["scenes"]
-            )
-        target["stage"] = 2
-        target["substep"] = 0
-        target["autoJobStatus"] = "running"
-        target["autoJobPct"] = 8
-        target["autoJobMsg"] = "🎬 Đã nhận kịch bản từ Đội Đạo diễn AI — đang bật Xưởng Phim Muse quay tự động..."
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": "Đội Đạo diễn AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse"})
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        _save_db_direct(db)
-        _spawn_muse_worker_bg(rid, False)
-        return {"ok": True, "id": rid, "status": "running"}
-
-    if path == "/api/decision":
-        rid = payload.get("id")
-        d = payload.get("data") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        dec = d.get("decision", "Đổi góc")
-        direction = d.get("direction", "")
-        new_title = (d.get("title") or "").strip()
-        target["decision"] = dec
-        target["direction"] = direction
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": f"CEO chốt hướng sau 72h: {dec}"})
-        if dec in ("Làm tiếp", "Đổi góc") and not target.get("childId"):
-            cid = "HL-" + uuid.uuid4().hex[:8].upper()
-            mkt = target.get("market") or "Việt Nam"
-            child_rec = {
-                "id": cid,
-                "parentId": rid,
-                "kind": "key",
-                "rev": 1,
-                "stage": 0,
-                "title": new_title or f"{target.get('title')} | Tập tiếp",
-                "market": mkt,
-                "page": target.get("page") or "",
-                "pageSlug": target.get("pageSlug") or "",
-                "filmDuration": target.get("filmDuration") or "short_6",
-                "scriptMode": target.get("scriptMode") or "antigravity_ai",
-                "researcher": "Vân" if mkt == "Nước ngoài" else "Linh",
-                "producer": target.get("producer") or "Hành",
-                "source": target.get("link") or "",
-                "observed": datetime.now(VN_TZ).strftime("%Y-%m-%d"),
-                "notes": f"Từ báo cáo 72h [{rid}] ({dec}): {direction}",
-                "format": "Video",
-                "versions": [],
-                "history": [{"t": now_iso, "msg": f"Khởi tạo tập tiếp từ quyết định '{dec}'"}],
-            }
-            target["childId"] = cid
-            recs.insert(0, child_rec)
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        db["records"] = recs
-        _save_db_direct(db)
-        return {"ok": True, "id": rid, "childId": target.get("childId")}
-
-    if path == "/api/write":
-        rid = payload.get("id")
-        act = payload.get("action", "save")
-        d = payload.get("data") or {}
-        target = next((x for x in recs if x.get("id") == rid), None)
-        if not target:
-            return {"ok": False}
-        for k, v in d.items():
-            if k in ("v24", "e24", "v72", "e72", "amount", "substep"):
-                target[k] = None if (v is None or str(v).strip() == "") else (int(v) if float(v).is_integer() else float(v))
-            else:
-                target[k] = str(v)
-        if target.get("page"):
-            slug = _ensure_disk_page_structure(target["page"], target.get("market") or "Việt Nam")
-            target["pageSlug"] = slug
-
-        cur_stage = int(target.get("stage") or 0)
-        log_msg = "Cập nhật hồ sơ"
-        launch_worker = False
-        allow_fb = False
-
-        if act == "substep":
-            log_msg = f"Chuyển bước trong phòng → {d.get('stepName', 'Bước tiếp theo')}"
-        elif act == "forward":
-            target["substep"] = 0
-            target["returned"] = False
-            if cur_stage == 0:
-                target["stage"] = 1
-                log_msg = f"{target.get('researcher', 'Linh')} gửi CEO chốt key"
-            elif cur_stage == 1:
-                if not target.get("page"):
-                    def_pg = "US Family Drama Shorts" if target.get("market") == "Nước ngoài" else "VN Phim Gia Đình"
-                    target["page"] = def_pg
-                    target["pageSlug"] = _ensure_disk_page_structure(def_pg, target.get("market") or "Việt Nam")
-                target["stage"] = 2
-                allow_fb = (target.get("scriptMode") or "antigravity_ai") == "instant_auto"
-                target["autoJobPct"] = 5
-                target["autoJobStatus"] = "running" if (allow_fb or target.get("filmPlan")) else "waiting_ai_script"
-                target["autoJobMsg"] = "🤖 Đã vào hàng đợi Phòng Sản xuất..."
-                launch_worker = True
-                log_msg = f"CEO duyệt key → Giao {target.get('producer', 'Hành')} sản xuất (Page: {target.get('page')})"
-            elif cur_stage == 3:
-                target["stage"] = 4
-                log_msg = "Linh Cute kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
-            elif cur_stage == 4:
-                if not target.get("actual"):
-                    target["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
-                if target.get("pageSlug") and target.get("itemFolder"):
-                    src_f = os.path.join(PAGES_ROOT, target["pageSlug"], "03-noi-dung", "cho-duyet", target["itemFolder"])
-                    dst_f = os.path.join(PAGES_ROOT, target["pageSlug"], "03-noi-dung", "da-dang", target["itemFolder"])
-                    if os.path.isdir(src_f):
-                        os.makedirs(os.path.dirname(dst_f), exist_ok=True)
-                        if os.path.isdir(dst_f):
-                            shutil.rmtree(dst_f)
-                        shutil.move(src_f, dst_f)
-                        target["folderState"] = "da-dang"
-                        for uf in ("draft", "subs", "thumb"):
-                            if target.get(uf):
-                                target[uf] = str(target[uf]).replace("/cho-duyet/", "/da-dang/")
-                target["stage"] = 5
-                who = "Lan" if target.get("market") == "Nước ngoài" else "Thủy"
-                log_msg = f"{who} xác nhận đã đăng bài trên {target.get('page')} (đã tự dời thư mục sang da-dang/)"
-            elif cur_stage == 5:
-                target["stage"] = 6
-                log_msg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho CEO"
-        elif act == "back":
-            target["substep"] = 0
-            target["returned"] = True
-            if cur_stage == 3:
-                target["stage"] = 2
-                target["autoJobStatus"] = "returned"
-                target["autoJobMsg"] = f"⚠ Phòng Kiểm duyệt trả sửa: {target.get('feedback', '')}"
-                log_msg = f"Linh Cute trả bản dựng cho {target.get('producer', 'Hành')} chỉnh sửa"
-            else:
-                target["stage"] = 0
-                log_msg = f"CEO yêu cầu {target.get('researcher', 'Linh')} bổ sung nghiên cứu"
-
-        hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": log_msg})
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
-        db["records"] = recs
-        _save_db_direct(db)
-        if launch_worker:
-            _spawn_muse_worker_bg(rid, allow_fb)
-        return {"ok": True, "id": rid}
-
-    return {"ok": True}
-
-
-def api_get(path: str) -> dict:
-    if DIRECT_DB_MODE:
-        return _load_db_direct()
+def _ensure_office_token() -> str:
+    global _CACHED_OFFICE_TOKEN
+    if _CACHED_OFFICE_TOKEN:
+        return _CACHED_OFFICE_TOKEN
     try:
-        with urllib.request.urlopen(f"{OFFICE_API}{path}", timeout=6) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return _load_db_direct()
+        with urllib.request.urlopen(f"{OFFICE_API}/api/state", timeout=6) as resp:
+            st = json.loads(resp.read().decode("utf-8"))
+            tok = str(st.get("sessionToken") or "").strip()
+            if tok:
+                _CACHED_OFFICE_TOKEN = tok
+                req_s = urllib.request.Request(
+                    f"{OFFICE_API}/api/session",
+                    data=json.dumps({"actor": "linh"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json; charset=utf-8", "X-Halichi-Token": tok},
+                    method="POST",
+                )
+                urllib.request.urlopen(req_s, timeout=5).read()
+    except urllib.error.URLError as exc:
+        raise SystemExit(
+            f"Máy chủ Văn phòng ảo chưa chạy tại {OFFICE_API}. Vui lòng mở Chay-Van-Phong-Ao.bat hoặc 'python backend/app.py' trước khi chạy ca trực."
+        ) from exc
+    return _CACHED_OFFICE_TOKEN
 
 
-def api_post(path: str, payload: dict) -> dict:
-    if DIRECT_DB_MODE:
-        return _direct_api_post(path, payload)
+def api_get(path: str, allow_offline_read: bool = False) -> dict:
+    global _CACHED_OFFICE_TOKEN
     try:
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            f"{OFFICE_API}{path}",
-            data=data,
-            headers={"Content-Type": "application/json; charset=utf-8"},
-            method="POST",
-        )
+        hdrs = {"X-Halichi-Token": _CACHED_OFFICE_TOKEN} if _CACHED_OFFICE_TOKEN else {}
+        req = urllib.request.Request(f"{OFFICE_API}{path}", headers=hdrs, method="GET")
         with urllib.request.urlopen(req, timeout=8) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+            if isinstance(out, dict) and out.get("sessionToken") and not _CACHED_OFFICE_TOKEN:
+                _CACHED_OFFICE_TOKEN = str(out["sessionToken"])
+            return out
+    except urllib.error.URLError as exc:
+        if allow_offline_read:
+            return _load_db_direct()
+        raise SystemExit(
+            f"Máy chủ Văn phòng ảo chưa chạy tại {OFFICE_API}. Vui lòng bật 'python backend/app.py' trước khi chạy nhân sự AI."
+        ) from exc
+
+
+def api_post(path: str, payload: dict, timeout_sec: int = 15) -> dict:
+    """Routes ALL state mutations strictly through backend/app.py so rules.py & 3-tier memory lessons never get bypassed."""
+    tok = _ensure_office_token()
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    hdrs = {"Content-Type": "application/json; charset=utf-8"}
+    if tok:
+        hdrs["X-Halichi-Token"] = tok
+    req = urllib.request.Request(
+        f"{OFFICE_API}{path}",
+        data=data,
+        headers=hdrs,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
             raw = resp.read().decode("utf-8")
             return json.loads(raw) if raw else {"ok": True}
-    except Exception:
-        return _direct_api_post(path, payload)
+    except urllib.error.HTTPError as err:
+        err_body = err.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Máy chủ từ chối yêu cầu {path} (HTTP {err.code}): {err_body}") from err
+    except urllib.error.URLError as exc:
+        raise SystemExit(
+            f"Mất kết nối tới máy chủ Văn phòng ảo ({OFFICE_API}) khi gọi {path} — dừng ca trực để bảo toàn dữ liệu."
+        ) from exc
 
 
 def set_seat_mode(room_idx: int, seat_id: str, mode: str):
@@ -592,9 +441,17 @@ def has_recent_bot_comment(rec: dict, prefix: str) -> bool:
     return False
 
 
+def _is_news_excluded(val: str) -> bool:
+    if not val:
+        return False
+    if _is_excluded_news is not None:
+        return _is_excluded_news(val)
+    return "tinnaynghialagi" in slugify(val).replace("-", "")
+
+
 def ensure_page_slug(page_name: str, market: str) -> str:
     raw = slugify(page_name or ("US Family Drama Shorts" if market == "Nước ngoài" else "VN Phim Gia Đình"))
-    if raw in EXCLUDED_SLUGS or "tin-nay-nghia-la-gi" in raw:
+    if _is_news_excluded(page_name) or _is_news_excluded(raw):
         raw = "vn-phim-gia-dinh"
     prefix = "us-" if market == "Nước ngoài" else "vn-"
     if raw.startswith(("vn-", "us-")):
@@ -621,7 +478,7 @@ def append_markdown_log(file_path: str, header_if_new: str, entry_block: str, de
 # ROOM 1: LINH (KEY VIỆT) & VÂN (KEY NGOẠI) — RESEARCH & 14-FACTOR REBUILD
 # ==============================================================================
 def select_best_page_for_key(title: str, notes: str, market: str, current_page: str = "") -> str:
-    if current_page and "tin-nay-nghia-la-gi" not in slugify(current_page):
+    if current_page and not _is_news_excluded(current_page):
         return current_page
     if market == "Nước ngoài":
         return "US Family Drama Shorts"
@@ -853,9 +710,11 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
             producer, reason = choose_optimal_producer(r, records)
             dur = r.get("filmDuration") or "short_6"
             sc_mode = r.get("scriptMode") or "antigravity_ai"
+            prod_lesson = _recall_staff_lesson(producer, best_page, mkt, r.get("title") or "")
+            mem_clause = f" Lưu ý Sổ tay riêng của {producer}: {prod_lesson}" if prod_lesson else ""
             ceo_brief = (
                 f"[Định hướng CEO Linh] Phân công: {producer} ({reason}) · Page đích: {best_page}. "
-                f"Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình."
+                f"Yêu cầu: Cảnh 01 nổ va chạm vật lý trên đạo cụ ngay tại 0.1s, khóa đúng 1 người mở miệng nói mỗi cảnh, 0% chữ rác trên khung hình.{mem_clause}"
             )
 
             if auto_approve:
@@ -1026,17 +885,50 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                 )
                 continue
 
-            # Build tailored director plan according to producer specialty & market
+            # Recall 3-tier memory (including QA return lessons!) & author/rework plan via agy.exe (F2)
             plan = r.get("filmPlan")
+            engine_label = "cached"
             if not plan or r.get("returned"):
-                plan = muse_film_worker.build_fallback_plan_from_record(r)
+                dir_resp = {}
+                if not DIRECT_DB_MODE:
+                    dir_resp = api_post("/api/ai-engine/director-plan", {"id": rid}, timeout_sec=42)
+                if isinstance(dir_resp, dict) and dir_resp.get("filmPlan"):
+                    plan = dir_resp["filmPlan"]
+                    engine_label = f"{dir_resp.get('engine') or 'agy'} ({dir_resp.get('model') or 'nội bộ'})"
+                elif _CoreMemoryManager is not None and _CoreAgyEngine is not None:
+                    import asyncio as _aio
+
+                    mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
+                    mm = _CoreMemoryManager(memory_root=mem_p, db_path=SQLITE_DB_FILE)
+                    topic_q = f"{r.get('title') or ''} {r.get('feedback') or ''}".strip()
+                    bundle = mm.build_agent_memory_prompt(
+                        staff_key, str(r.get("pageSlug") or r.get("page") or ""), str(r.get("market") or "Việt Nam"), topic_q
+                    )
+                    prof_fp = os.path.join(NHAN_SU_DIR, meta["profile_file"])
+                    prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
+                    base_plan = muse_film_worker.build_fallback_plan_from_record(r)
+                    agy_inst = _CoreAgyEngine()
+                    plan, ai_res = _aio.run(
+                        agy_inst.author_director_plan(
+                            record=r,
+                            base_plan=base_plan,
+                            staff_key=staff_key,
+                            staff_profile_md=prof_md,
+                            memory_bundle=bundle,
+                            ai_config=state.get("aiConfig"),
+                        )
+                    )
+                    engine_label = f"{ai_res.get('engine')} ({ai_res.get('model') or 'nội bộ'})"
+                else:
+                    plan = muse_film_worker.build_fallback_plan_from_record(r)
+                    engine_label = "fallback"
 
             if launch_muse:
-                api_post("/api/film-plan", {"id": rid, "filmPlan": plan})
+                api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": False})
                 add_room_chat(
                     2,
                     person_name,
-                    f"🎬 Đã lên kịch bản phân cảnh ({len(plan.get('scenes', []))} cảnh) cho [{rid}] & kích hoạt 5 tài khoản Muse quay tự động!",
+                    f"🎬 Đã lên kịch bản phân cảnh ({len(plan.get('scenes', []))} cảnh · {engine_label}) cho [{rid}] & kích hoạt 5 tài khoản Muse quay tự động!",
                 )
                 actions_done.append(
                     {
@@ -1044,31 +936,35 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                         "room": 2,
                         "recordId": rid,
                         "action": "submitted_plan_and_launched_muse",
-                        "detail": f"Đã biên kịch {len(plan.get('scenes', []))} cảnh chuẩn {r.get('market', 'Việt Nam')} & bật Xưởng Phim Muse chạy ngầm",
+                        "detail": f"Đã biên kịch {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng & bật Xưởng Phim Muse chạy ngầm",
                     }
                 )
             else:
-                lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in plan.get("scenes", []))
-                api_post(
-                    "/api/write",
-                    {
-                        "id": rid,
-                        "action": "substep",
-                        "data": {
-                            "script": lines,
-                            "caption": plan.get("caption") or "",
-                            "substep": 1,
-                            "stepName": "Kịch bản & Phân cảnh",
+                if not DIRECT_DB_MODE:
+                    api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": True})
+                else:
+                    lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in plan.get("scenes", []))
+                    api_post(
+                        "/api/write",
+                        {
+                            "id": rid,
+                            "action": "substep",
+                            "data": {
+                                "filmPlan": plan,
+                                "script": lines,
+                                "caption": plan.get("caption") or "",
+                                "substep": 1,
+                                "stepName": "Kịch bản & Phân cảnh",
+                            },
                         },
-                    },
-                )
+                    )
                 actions_done.append(
                     {
                         "staff": person_name,
                         "room": 2,
                         "recordId": rid,
                         "action": "authored_script_draft",
-                        "detail": f"Đã soạn kịch bản nháp {len(plan.get('scenes', []))} cảnh (chờ lệnh bấm chạy Muse)",
+                        "detail": f"Đã soạn kịch bản nháp {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng",
                     }
                 )
     finally:
@@ -1111,7 +1007,10 @@ def inspect_video_and_audio(mp4_path: str) -> tuple[bool, list[str], dict]:
             "stream=codec_type,codec_name,width,height:format=duration",
             "-of", "json", mp4_path,
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            return False, ["Quá thời gian đọc thông số video bằng ffprobe (timeout 30s)"], metrics
         if res.returncode == 0 and res.stdout.strip():
             info = json.loads(res.stdout)
             streams = info.get("streams") or []
@@ -1136,7 +1035,11 @@ def inspect_video_and_audio(mp4_path: str) -> tuple[bool, list[str], dict]:
 
     if os.path.isfile(FFMPEG) and metrics.get("has_audio", True):
         pcm_cmd = [FFMPEG, "-v", "error", "-i", mp4_path, "-t", "15", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
-        raw = subprocess.run(pcm_cmd, capture_output=True).stdout
+        try:
+            raw = subprocess.run(pcm_cmd, capture_output=True, timeout=30).stdout
+        except subprocess.TimeoutExpired:
+            raw = b""
+            issues.append("Quá thời gian đo sóng âm bằng ffmpeg (timeout 30s)")
         if raw and len(raw) >= 1600:
             samples = struct.unpack(f"<{len(raw)//2}h", raw)
             win = 800
@@ -1739,7 +1642,7 @@ def run_room(room_idx: int, auto_ceo: bool = False, launch_muse: bool = True) ->
 
 
 def build_status_snapshot() -> dict:
-    st = api_get("/api/state")
+    st = api_get("/api/state", allow_offline_read=True)
     records = [r for r in (st.get("records") or []) if r.get("kind") == "key"]
     roster_status = []
     for k, meta in STAFF_REGISTRY.items():

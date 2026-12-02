@@ -1,0 +1,5 @@
+FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page tin-nay-nghia-la-gi
+FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page @tinnaynghialagi
+FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page TinNayNghiaLaGi
+FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page Tin Này Nghĩa Là Gì
+FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page vn-tin-nay-nghia-la-gi

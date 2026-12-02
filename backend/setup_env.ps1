@@ -1,4 +1,4 @@
-﻿# language: PowerShell, file: backend/setup_env.ps1, target: Windows 11
+# language: PowerShell, file: backend/setup_env.ps1, target: Windows 11
 # One-click environment setup for HALICHI GROUP Virtual Office HQ (team machines)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -50,12 +50,13 @@ if (-not $pyExe) {
 }
 if ($pyExe) {
     Write-Host "  [OK] Python: $pyExe" -ForegroundColor Green
-    Write-Host "  -> Dang cai/kiem tra thu vien Pillow..." -ForegroundColor White
-    & $pyExe -m pip install --upgrade pillow --quiet
+    $ReqPath = Join-Path $RootDir "requirements.txt"
+    Write-Host "  -> Dang cai/kiem tra thu vien pinned tu requirements.txt (aiohttp & Pillow)..." -ForegroundColor White
+    & $pyExe -m pip install -r $ReqPath --quiet
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "  [OK] Pillow da san sang." -ForegroundColor Green
+        Write-Host "  [OK] aiohttp & Pillow da san sang." -ForegroundColor Green
     } else {
-        Write-Host "  [WARN] Khong cai duoc Pillow tu dong, hay chay: `"$pyExe`" -m pip install pillow" -ForegroundColor Red
+        Write-Host "  [WARN] Khong cai duoc tu dong, hay chay: `"$pyExe`" -m pip install -r `"$ReqPath`"" -ForegroundColor Red
     }
 } else {
     Write-Host "  [ERR] Chua cai duoc Python. Hay cai thu cong Python 3.11+ (tich Add Python to PATH)." -ForegroundColor Red
