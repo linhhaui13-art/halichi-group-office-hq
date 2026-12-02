@@ -190,9 +190,15 @@ async def run_proof_suite() -> None:
             rebind_get = await client.get("/api/state", headers={"Host": "evil.example:8787"})
             assert rebind_get.status == 403, f"Expected 403 on DNS-rebinding Host header, got {rebind_get.status}"
 
-            # Malformed integer input returns 400, not 500 (Round-2 F13)
+            # Malformed integer input returns 400, not 500 (Round-2 F13) & scheduler role/confirm guards (Round-5 F5)
             bad_num = await client.post("/api/scheduler", headers=hdrs, json={"intervalMinutes": "abc"})
             assert bad_num.status == 400, f"Expected 400 on invalid integer, got {bad_num.status}"
+            unconfirmed_auto = await client.post("/api/scheduler", headers=hdrs, json={"enabled": True, "autoCeo": True})
+            assert unconfirmed_auto.status == 400, f"Expected 400 without confirmAutoCeo, got {unconfirmed_auto.status}"
+            viewer_st = await (await client.get("/api/state")).json()
+            viewer_hdrs = {"X-Halichi-Token": viewer_st["sessionToken"]}
+            viewer_sched = await client.post("/api/scheduler", headers=viewer_hdrs, json={"enabled": True})
+            assert viewer_sched.status == 403, f"Expected 403 for viewer on /api/scheduler, got {viewer_sched.status}"
 
             # Multi-line QA rejection note is collapsed cleanly and both lines remain FTS5-searchable (Round-2 F5)
             planted_defect = "Cảnh 02 lộ 2 nhân vật cùng mở miệng nói\nÂm lượng Peak RMS chỉ đạt 640 dưới ngưỡng 900"

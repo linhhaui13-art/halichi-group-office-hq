@@ -224,14 +224,17 @@
       };
     }
     if (path === 'memory/simulate-qa') {
-      const demoRule = '[2026-12-02] [QA Trả sửa · Tập 01 Hào Môn] Lỗi cần tránh: Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s';
+      const demoNote = 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ';
+      const demoRule = '[2026-12-02] [QA Trả sửa · Tập 01 Hào Môn] Lỗi cần tránh: ' + demoNote;
       return {
         ok: true,
         sandbox: true,
+        qaNote: demoNote,
+        rejectorActor: 'linhcute',
         learnedRule: demoRule,
         count: 1,
         agentPromptPreview: {
-          promptBlock: `=== [SỔ TAY RIÊNG CỦA HÀNH] ===\n- ${demoRule}`,
+          promptBlock: `=== [TẦNG 3 · SỔ TAY RIÊNG CỦA HÀNH (ƯU TIÊN TRÁNH LẶP LỖI)] ===\n- ${demoRule}`,
         },
       };
     }
@@ -247,9 +250,20 @@
     };
   }
 
+  function extractTier3PromptSection(promptBlock, fallbackRule) {
+    const raw = String(promptBlock || '').trim();
+    if (!raw) return fallbackRule ? `- ${fallbackRule}` : '';
+    const idx = raw.indexOf('=== [TẦNG 3');
+    const sliced = idx >= 0 ? raw.slice(idx) : raw;
+    const lines = sliced.split('\n').filter((ln) => ln.trim().length > 0);
+    if (lines.length <= 4) return lines.join('\n');
+    return [lines[0], ...lines.slice(-3)].join('\n');
+  }
+
   function recordLearnedLesson(payload, isSandbox = false) {
     if (!payload || !payload.rule) return;
     const who = payload.producerName || staffDisplayName(payload.target);
+    const rejName = staffDisplayName(payload.actor || 'linhcute');
     V2.learnedBanner = {
       tier: payload.tier || 'rieng',
       target: payload.target || 'hanh',
@@ -261,11 +275,22 @@
       V2.sandboxPreviewRule = null;
       V2.momentShowcase = {
         isSandbox: false,
+        rejectorName: rejName,
         producerName: who,
         qaNote: payload.feedback || payload.rule,
         savedLine: payload.rule,
-        promptLine: `=== [SỔ TAY RIÊNG CỦA ${who.toUpperCase()}] ===\n- ${payload.rule}`,
+        promptLine: extractTier3PromptSection(payload.promptBlock, payload.rule),
       };
+      if (!payload.promptBlock && payload.target) {
+        v2Api(`memory/search?staff=${encodeURIComponent(payload.target)}&query=${encodeURIComponent(payload.feedback || '')}`)
+          .then((res) => {
+            if (V2.momentShowcase && res?.agentPromptPreview?.promptBlock) {
+              V2.momentShowcase.promptLine = extractTier3PromptSection(res.agentPromptPreview.promptBlock, payload.rule);
+              if (typeof view !== 'undefined' && view === 'memory') renderMemoryWorkspace();
+            }
+          })
+          .catch(() => {});
+      }
     }
     renderLearnedBanner();
     injectModalLearnedCallout();
@@ -469,13 +494,15 @@
     V2.selectedTarget = 'hanh';
     V2.rawEditMode = false;
     const learnedLine = simRes.learnedRule || '';
+    const realPrompt = simRes.agentPromptPreview?.promptBlock || '';
     V2.sandboxPreviewRule = learnedLine;
     V2.momentShowcase = {
       isSandbox: true,
+      rejectorName: staffDisplayName(simRes.rejectorActor || 'linhcute'),
       producerName: 'Hành',
-      qaNote: 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ',
+      qaNote: simRes.qaNote || 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ',
       savedLine: learnedLine,
-      promptLine: `=== [SỔ TAY RIÊNG CỦA HÀNH] ===\n- ${learnedLine}`,
+      promptLine: extractTier3PromptSection(realPrompt, learnedLine),
     };
     V2.justFlashed = !prefersReducedMotion();
     view = 'memory';
@@ -581,7 +608,7 @@
           </div>
           <div class="v2-ms-steps">
             <div class="v2-ms-step">
-              <div class="v2-ms-num">1. Linh Cute trả sửa ở Phòng Kiểm duyệt</div>
+              <div class="v2-ms-num">1. ${esc(ms.rejectorName || 'Linh Cute')} trả sửa ở Phòng Kiểm duyệt</div>
               <p>${esc(ms.qaNote)}</p>
             </div>
             <div class="v2-ms-step">
@@ -1236,6 +1263,7 @@
           enabled: Boolean(fd.get('enabled')),
           intervalMinutes: Number(fd.get('intervalMinutes') || 30),
           autoCeo: autoCeoOn,
+          confirmAutoCeo: Boolean(fd.get('confirmAutoCeo')),
         });
         V2.scheduler = res.scheduler;
         $('#modal')?.close();

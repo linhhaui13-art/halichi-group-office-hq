@@ -22,6 +22,10 @@ Hệ thống **Văn phòng ảo v2.0 (Python Async + SQLite WAL + WebSocket + B�
 ## Cách Chạy Nhanh (1 Câu Lệnh)
 
 ```powershell
+# Lần đầu trên máy mới (cài đặt thư viện Python trong requirements.txt):
+.\Cai-Dat-Moi-Truong.bat
+# (hoặc: pip install -r requirements.txt)
+
 # Khởi động máy chủ Python v2.0 + WebSocket tại http://localhost:8787/
 python backend/app.py
 

@@ -802,7 +802,7 @@ function renderMapScene() {
           const firstTask = st.tasks && st.tasks[0];
           const cleanTitle = firstTask
             ? String(firstTask.title || 'Đang xử lý')
-                .replace(/^(Việt|Mỹ|Ngoại|US|VN)\s*\|\s*[^|]+\|\s*/i, '')
+                .replace(/^(Việt|Mỹ|Ngoại|US|VN)\s*\|\s*[^|]+\|\s*/i, '').replace(/\s*\|\s*Tập\s*\d+.*$/i, '').replace(/\s*\|.*$/, '')
                 .trim()
             : 'Đang xử lý';
           const shortTitle = cleanTitle.length > 18 ? cleanTitle.slice(0, 17).trim() + '…' : cleanTitle;

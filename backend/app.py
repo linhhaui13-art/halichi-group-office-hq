@@ -1218,11 +1218,21 @@ class VirtualOfficeApp:
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
         learned_payload = None
         if learned_doc:
+            fb_raw = str(patched.get("feedback") or "")
+            prompt_bundle = self.memory.build_agent_memory_prompt(
+                staff_key=learned_doc["target"],
+                page_slug_or_name=str(patched.get("page") or ""),
+                market=str(patched.get("market") or "Việt Nam"),
+                topic_query=fb_raw,
+            )
             learned_payload = {
                 "tier": learned_doc["tier"],
                 "target": learned_doc["target"],
                 "producerName": str(patched.get("producer") or "Hành"),
+                "actor": session_actor if session_actor != "viewer" else "linhcute",
+                "feedback": fb_raw,
                 "rule": learned_doc["rules"][-1] if learned_doc.get("rules") else "",
+                "promptBlock": prompt_bundle.get("promptBlock", ""),
             }
             await self.broadcast("memory_learned", learned_payload)
         return web.json_response(
@@ -1693,6 +1703,8 @@ class VirtualOfficeApp:
                     "ok": True,
                     "sandbox": True,
                     "transitionedStage": next_rec["stage"],
+                    "qaNote": defect_note,
+                    "rejectorActor": "linhcute",
                     "learnedRule": doc["rules"][-1] if doc.get("rules") else "",
                     "count": len(hits),
                     "agentPromptPreview": bundle,
@@ -1780,6 +1792,12 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, "scheduler": cfg})
 
     async def handle_scheduler_post(self, request: web.Request) -> web.Response:
+        session_actor = self._resolve_request_actor(request) or "viewer"
+        if session_actor not in ("owner", "linh"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Chủ dự án hoặc CEO Linh mới có quyền bật/chỉnh lịch trực tự động."},
+                status=403,
+            )
         body = await request.json()
         cfg = self.db.get_kv(
             "schedulerConfig",
@@ -1793,12 +1811,19 @@ class VirtualOfficeApp:
                 "consecutiveFailures": 0,
             },
         )
+        prev_auto_ceo = bool(cfg.get("autoCeo"))
         if "enabled" in body:
             cfg["enabled"] = bool(body["enabled"])
         if "intervalMinutes" in body:
             cfg["intervalMinutes"] = max(5, min(240, _parse_int_field(body.get("intervalMinutes"), "intervalMinutes", 30)))
         if "autoCeo" in body:
-            cfg["autoCeo"] = bool(body["autoCeo"])
+            next_auto_ceo = bool(body["autoCeo"])
+            if next_auto_ceo and not prev_auto_ceo and not bool(body.get("confirmAutoCeo")):
+                return web.json_response(
+                    {"ok": False, "error": "Cần xác nhận confirmAutoCeo trước khi bật chế độ Tự trị 100%."},
+                    status=400,
+                )
+            cfg["autoCeo"] = next_auto_ceo
         if cfg["enabled"]:
             cfg["consecutiveFailures"] = 0
             cfg["lastError"] = ""

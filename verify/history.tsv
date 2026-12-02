@@ -70,3 +70,18 @@ ts	id	event	commit	hash	note	result
 2026-12-02T06:05:09Z	liveness-rejected-reaches-stage6	run	1591cca	4c8be406453bbf90	exit 0, 0.2 s	holds
 2026-12-02T06:05:09Z	system-sqlite-fts5-api	run	1591cca	d0500eb66f0427cd	exit 0, 2.3 s	holds
 2026-12-02T06:05:12Z	system-sqlite-fts5-api	sync	1591cca	d0500eb66f0427cd	human-readable sandbox record id in simulate-qa	holds
+2026-12-02T06:29:01Z	state-domain	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	transition-determinism	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	precondition-memory-guards	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:01Z	postcondition-qa-return-lesson	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:02Z	invariant-no-pollution-or-news-slug	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:02Z	liveness-rejected-reaches-stage6	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:02Z	system-sqlite-fts5-api	run	d433acf	7883af3c5a4c5577	exit 0, 2.8 s	holds
+2026-12-02T06:29:05Z	system-sqlite-fts5-api	sync	d433acf	7883af3c5a4c5577	scheduler role and confirmAutoCeo server guard plus real promptBlock in memory_learned	holds
+2026-12-02T06:29:32Z	state-domain	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:33Z	transition-determinism	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:33Z	precondition-memory-guards	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:33Z	postcondition-qa-return-lesson	run	d433acf	4c8be406453bbf90	exit 0, 0.2 s	holds
+2026-12-02T06:29:33Z	invariant-no-pollution-or-news-slug	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:34Z	liveness-rejected-reaches-stage6	run	d433acf	4c8be406453bbf90	exit 0, 0.3 s	holds
+2026-12-02T06:29:34Z	system-sqlite-fts5-api	run	d433acf	7883af3c5a4c5577	exit 0, 2.5 s	holds

@@ -17,6 +17,12 @@ if /I "%~1"=="--legacy-ps1" (
     exit /b 0
 )
 
+"%PYEXE%" -c "import aiohttp" >nul 2>nul
+if errorlevel 1 (
+    echo [Canh bao] Chua cai thu vien aiohttp. Dang tu dong chay Cai-Dat-Moi-Truong.bat ...
+    call ".\Cai-Dat-Moi-Truong.bat"
+)
+
 echo Dang khoi dong HALICHI GROUP - Van Phong Ao v2.0 (SQLite WAL + FTS5 + AGY CLI) tai http://localhost:8787 ...
 if /I "%~1"=="--auto" (
     start "HALICHI GROUP - Van Phong Ao HQ v2.0" "%PYEXE%" ".\backend\app.py" --port 8787

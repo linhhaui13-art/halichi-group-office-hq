@@ -1064,9 +1064,15 @@ textarea:focus-visible {
   .profile,
   .v2-desktop-only,
   header > span,
-  #date,
-  #hdrUser {
+  #date {
     display: none !important;
+  }
+  #hdrUser {
+    font-size: 12px;
+    max-width: 62px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   body:not([data-active-view="room"]) #rooms {
     display: none !important;
@@ -1131,13 +1137,13 @@ textarea:focus-visible {
     font-size: 12.5px;
   }
   main {
-    grid-column: 1 / -1 !important;
-    grid-row: 2 !important;
-    margin-left: 0 !important;
-    min-width: 0 !important;
-    width: 100% !important;
+    display: contents !important;
   }
   section {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    min-width: 0 !important;
+    width: 100% !important;
     padding: 6px 8px 20px !important;
   }
   body[data-active-view="map"] #workspace > .panel {
@@ -1198,6 +1204,13 @@ textarea:focus-visible {
   .v2-pill {
     flex: none !important;
     white-space: nowrap !important;
+  }
+}
+
+@media (max-width: 560px) {
+  body[data-active-view="map"] .overview-bar > div {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
   }
 }
 
