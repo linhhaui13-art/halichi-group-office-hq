@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from .rules import (
     CHUNG_WRITERS,
     PAGES_WRITERS,
     STAFF_KEYS,
+    apply_memory_write,
     can_write_memory,
     compact_rules_list,
     normalize_actor_key,
@@ -132,11 +134,13 @@ def _extract_rules_from_markdown(md_text: str) -> tuple[str, list[str]]:
 
 
 class MemoryManager:
-    """Manages 3-tier Markdown files on disk and mirrors them into SQLite FTS5 for instant agent recall."""
+    """Manages 3-tier Markdown files on disk (seeded from bo-nho-mau/) and mirrors them into SQLite FTS5."""
 
-    def __init__(self, memory_root: str, db_path: str):
+    def __init__(self, memory_root: str, db_path: str, template_root: str | None = None):
         self.memory_root = os.path.abspath(memory_root)
         self.db_path = os.path.abspath(db_path)
+        default_tpl = os.path.join(os.path.dirname(self.memory_root), "bo-nho-mau")
+        self.template_root = os.path.abspath(template_root) if template_root else default_tpl
         self._lock = threading.RLock()
         self._ensure_layout_and_seed()
         self._init_fts_tables()
@@ -149,6 +153,17 @@ class MemoryManager:
         conn.execute("PRAGMA busy_timeout=5000;")
         return conn
 
+    def _copy_seed_or_write(self, rel_path: str, abs_dest: str, fallback_md: str) -> None:
+        if os.path.isfile(abs_dest):
+            return
+        os.makedirs(os.path.dirname(abs_dest), exist_ok=True)
+        tpl_cand = os.path.join(self.template_root, rel_path)
+        if os.path.isfile(tpl_cand):
+            shutil.copy2(tpl_cand, abs_dest)
+        else:
+            with open(abs_dest, "w", encoding="utf-8") as f:
+                f.write(fallback_md)
+
     def _ensure_layout_and_seed(self) -> None:
         chung_dir = os.path.join(self.memory_root, "chung")
         pages_dir = os.path.join(self.memory_root, "pages")
@@ -159,27 +174,25 @@ class MemoryManager:
 
         for slug, (title, rules) in DEFAULT_CHUNG_DOCS.items():
             fp = os.path.join(chung_dir, f"{slug}.md")
-            if not os.path.isfile(fp):
-                sub = "Tầng 1 (Bộ nhớ Chung Công ty) — Cả 9 nhân sự AI bắt buộc đọc; chỉ Chủ dự án, CEO Linh và Linh Cute được quyền ghi."
-                with open(fp, "w", encoding="utf-8") as f:
-                    f.write(_render_markdown(title, sub, rules))
+            sub = "Tầng 1 (Bộ nhớ Chung Công ty) — Cả 9 nhân sự AI bắt buộc đọc; chỉ Chủ dự án, CEO Linh và Linh Cute được quyền ghi."
+            self._copy_seed_or_write(os.path.join("chung", f"{slug}.md"), fp, _render_markdown(title, sub, rules))
 
         for slug, (title, rules) in DEFAULT_PAGE_DOCS.items():
             fp = os.path.join(pages_dir, f"{slug}.md")
-            if not os.path.isfile(fp):
-                sub = f"Tầng 2 (Bộ nhớ Theo Page `{slug}`) — Áp dụng khi xử lý hồ sơ thuộc Page này."
-                with open(fp, "w", encoding="utf-8") as f:
-                    f.write(_render_markdown(title, sub, rules))
+            sub = f"Tầng 2 (Bộ nhớ Theo Page `{slug}`) — Áp dụng khi xử lý hồ sơ thuộc Page này."
+            self._copy_seed_or_write(os.path.join("pages", f"{slug}.md"), fp, _render_markdown(title, sub, rules))
 
         for sk in STAFF_KEYS:
             s_dir = os.path.join(rieng_dir, sk)
             os.makedirs(s_dir, exist_ok=True)
             md_fp = os.path.join(s_dir, "bai-hoc.md")
-            if not os.path.isfile(md_fp):
-                disp = STAFF_DISPLAY_NAMES.get(sk, sk)
-                sub = f"Tầng 3 (Bộ nhớ Riêng của {disp}) — Sổ tay rút kinh nghiệm cá nhân, không làm loãng ngữ cảnh người khác."
-                with open(md_fp, "w", encoding="utf-8") as f:
-                    f.write(_render_markdown(f"Sổ tay Bài học Cá nhân — {disp}", sub, DEFAULT_RIENG_SEED.get(sk, [])))
+            disp = STAFF_DISPLAY_NAMES.get(sk, sk)
+            sub = f"Tầng 3 (Bộ nhớ Riêng của {disp}) — Sổ tay rút kinh nghiệm cá nhân, không làm loãng ngữ cảnh người khác."
+            self._copy_seed_or_write(
+                os.path.join("rieng", sk, "bai-hoc.md"),
+                md_fp,
+                _render_markdown(f"Sổ tay Bài học Cá nhân — {disp}", sub, DEFAULT_RIENG_SEED.get(sk, [])),
+            )
             draft_fp = os.path.join(s_dir, "nhap-dang-lam.json")
             if not os.path.isfile(draft_fp):
                 with open(draft_fp, "w", encoding="utf-8") as f:
@@ -236,7 +249,6 @@ class MemoryManager:
             conn.commit()
 
     def _iter_markdown_targets(self) -> list[tuple[str, str, str, str]]:
-        """Returns list of (doc_key, tier, target, abs_path)."""
         items: list[tuple[str, str, str, str]] = []
         chung_dir = os.path.join(self.memory_root, "chung")
         if os.path.isdir(chung_dir):
@@ -263,7 +275,7 @@ class MemoryManager:
         return items
 
     def sync_all_from_disk(self) -> int:
-        """Re-indexes any .md file whose mtime changed on disk (supports hand-editing in Notepad/IDE)."""
+        """Re-indexes any .md file whose mtime changed on disk."""
         synced = 0
         with self._lock, self._connect() as conn:
             existing = {
@@ -425,13 +437,9 @@ class MemoryManager:
         rule_text: str,
         event_kind: str = "append_rule",
     ) -> dict:
+        # Execute the formally verified guard + state-transition rule directly
+        apply_memory_write({}, actor, tier, target, rule_text)
         cleaned = (rule_text or "").strip()
-        if not cleaned:
-            raise ValueError("Nội dung quy tắc/bài học không được để trống.")
-        if not can_write_memory(actor, tier, target):
-            raise PermissionError(
-                f"Nhân sự '{actor}' không có quyền ghi vào bộ nhớ tầng '{tier}' ({target})."
-            )
 
         with self._lock:
             tier_norm, norm_target, abs_path = self._resolve_doc_path(tier, target)
@@ -452,7 +460,8 @@ class MemoryManager:
             if not re.match(r"^\[[0-9]{4}-[0-9]{2}-[0-9]{2}", cleaned):
                 cleaned = f"[{_now_vn_date()}] {cleaned}"
             rules.append(cleaned)
-            rules = compact_rules_list(rules, max_items=80)
+            # Deduplicate normalized rules ONLY — never silently truncate oldest directives on append
+            rules = compact_rules_list(rules, max_items=None)
             new_md = _render_markdown(title, subtitle, rules)
             os.makedirs(os.path.dirname(abs_path), exist_ok=True)
             with open(abs_path, "w", encoding="utf-8") as f:
@@ -478,7 +487,7 @@ class MemoryManager:
             self._log_event(actor, tier_norm, norm_target, "edit_markdown", f"Cập nhật trực tiếp file {norm_target}.md")
             return self.get_doc(tier_norm, norm_target)
 
-    def compact_doc(self, actor: str, tier: str, target: str, max_items: int = 50) -> dict:
+    def compact_doc(self, actor: str, tier: str, target: str, max_items: int | None = None) -> dict:
         if not can_write_memory(actor, tier, target):
             raise PermissionError(
                 f"Nhân sự '{actor}' không có quyền cô đọng bộ nhớ tầng '{tier}' ({target})."
@@ -492,20 +501,21 @@ class MemoryManager:
             title, before_rules = _extract_rules_from_markdown(raw_md)
             sub_match = re.search(r"^>\s*(.+)$", raw_md, flags=re.M)
             subtitle = sub_match.group(1).strip() if sub_match else f"Sổ tay bộ nhớ ({tier_norm}/{norm_target})"
-            after_rules = compact_rules_list(before_rules, max_items=max_items)
+            dedup_only = compact_rules_list(before_rules, max_items=None)
+            dup_removed = max(0, len(before_rules) - len(dedup_only))
+            after_rules = compact_rules_list(dedup_only, max_items=max_items)
+            truncated_cnt = max(0, len(dedup_only) - len(after_rules))
             with open(abs_path, "w", encoding="utf-8") as f:
                 f.write(_render_markdown(title, subtitle, after_rules))
             self.sync_all_from_disk()
-            removed = max(0, len(before_rules) - len(after_rules))
-            self._log_event(
-                actor,
-                tier_norm,
-                norm_target,
-                "compact",
-                f"Cô đọng bộ nhớ: {len(before_rules)} -> {len(after_rules)} quy tắc (đã dọn {removed} dòng trùng).",
-            )
+            detail_msg = f"Cô đọng bộ nhớ: {len(before_rules)} -> {len(after_rules)} quy tắc (dọn {dup_removed} dòng trùng"
+            if truncated_cnt > 0:
+                detail_msg += f", cắt {truncated_cnt} dòng cũ theo ngưỡng {max_items}"
+            detail_msg += ")."
+            self._log_event(actor, tier_norm, norm_target, "compact", detail_msg)
             doc = self.get_doc(tier_norm, norm_target)
-            doc["removedDuplicates"] = removed
+            doc["removedDuplicates"] = dup_removed
+            doc["truncatedOldest"] = truncated_cnt
             return doc
 
     def get_working_draft(self, staff_key: str) -> dict:
@@ -537,16 +547,17 @@ class MemoryManager:
         return payload
 
     def record_qa_return_lesson(self, record: dict, feedback: str) -> dict | None:
-        note = (feedback or record.get("feedback") or "").strip()
+        note = (feedback or "").strip()
         if not note:
             return None
-        producer_raw = str(record.get("producer") or "Hành")
+        producer_raw = str(record.get("producer") or "Hành").strip()
         producer_key = normalize_actor_key(producer_raw)
         if producer_key not in STAFF_KEYS:
-            producer_key = "hanh"
+            raise ValueError(f"Nhân sự sản xuất '{producer_raw}' không thuộc 9 nhân sự AI.")
         rec_id = str(record.get("id") or "HL")
         title_short = str(record.get("title") or "").split("|")[-1].strip()[:60]
-        lesson = f"[{_now_vn_date()}] [QA Trả sửa · {rec_id}] ({title_short}) Lỗi cần tránh: {note}"
+        title_part = f" ({title_short})" if title_short else ""
+        lesson = f"[{_now_vn_date()}] [QA Trả sửa · {rec_id}]{title_part} Lỗi cần tránh: {note}"
         return self.append_rule(producer_key, "rieng", producer_key, lesson, event_kind="qa_return_learned")
 
     def record_72h_outcome_lesson(self, record: dict, decision: str, direction: str) -> dict | None:
@@ -599,7 +610,6 @@ class MemoryManager:
                 except sqlite3.OperationalError:
                     pass
 
-            # Fallback substring / recent match when query is empty or has special punctuation
             sql_fb = "SELECT doc_key, tier, target, title, rule_text, 0.0 AS score FROM memory_fts WHERE 1=1"
             params_fb: list = []
             if tier:
@@ -628,7 +638,6 @@ class MemoryManager:
         if sk not in STAFF_KEYS:
             sk = "linh"
 
-        # 1. Tier 1: Shared Company Rules (all active rules, compact)
         chung_rules: list[str] = []
         for doc_slug in DEFAULT_CHUNG_DOCS:
             try:
@@ -637,7 +646,6 @@ class MemoryManager:
             except Exception:
                 pass
 
-        # 2. Tier 2: Page-specific Rules
         page_slug = resolve_film_page_slug(page_slug_or_name, market) if page_slug_or_name else None
         page_rules: list[str] = []
         if page_slug:
@@ -656,7 +664,6 @@ class MemoryManager:
             except Exception:
                 pass
 
-        # 3. Tier 3: Private Staff Lessons (FTS5 ranked + latest QA lessons)
         private_rules: list[str] = []
         if topic_query:
             hits = self.search_fts(topic_query, tier="rieng", target=sk, limit=top_private)

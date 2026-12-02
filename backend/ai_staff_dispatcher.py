@@ -77,10 +77,15 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 try:
+    from core.agy_engine import AgySubscriptionEngine as _CoreAgyEngine
+    from core.database import OfficeDatabase as _CoreOfficeDatabase
     from core.memory_manager import MemoryManager as _CoreMemoryManager
-    from core.rules import normalize_actor_key as _norm_actor
+    from core.rules import is_excluded_news_page as _is_excluded_news, normalize_actor_key as _norm_actor
 except Exception:
+    _CoreAgyEngine = None
+    _CoreOfficeDatabase = None
     _CoreMemoryManager = None
+    _is_excluded_news = None
     _norm_actor = None
 
 
@@ -290,17 +295,25 @@ def resolve_staff_key(token: str) -> str | None:
 
 
 DB_FILE = os.path.join(HQ_DIR, "data", "db.json")
+SQLITE_DB_FILE = os.environ.get("HALICHI_DB_PATH") or os.path.join(HQ_DIR, "data", "office.db")
 WORKER_SCRIPT = os.path.join(BACKEND_DIR, "muse_film_worker.py")
 DIRECT_DB_MODE = False
+_CACHED_OFFICE_TOKEN = (os.environ.get("HALICHI_WORKER_TOKEN") or "").strip()
 
 
 def _load_db_direct() -> dict:
+    if _CoreOfficeDatabase is not None:
+        return _CoreOfficeDatabase(db_path=SQLITE_DB_FILE, legacy_json_path=DB_FILE).load_state_dict()
     with open(DB_FILE, "r", encoding="utf-8-sig") as f:
         return json.load(f)
 
 
 def _save_db_direct(db: dict):
-    with open(DB_FILE, "w", encoding="utf-8") as f:
+    if _CoreOfficeDatabase is not None:
+        _CoreOfficeDatabase(db_path=SQLITE_DB_FILE, legacy_json_path=DB_FILE).save_state_dict(db)
+        return
+    mirror_file = os.path.join(HQ_DIR, "data", "db.mirror.json")
+    with open(mirror_file, "w", encoding="utf-8") as f:
         json.dump(db, f, ensure_ascii=False, indent=2)
 
 
@@ -561,28 +574,61 @@ def _direct_api_post(path: str, payload: dict) -> dict:
     return {"ok": True}
 
 
+def _ensure_office_token() -> str:
+    global _CACHED_OFFICE_TOKEN
+    if _CACHED_OFFICE_TOKEN:
+        return _CACHED_OFFICE_TOKEN
+    try:
+        with urllib.request.urlopen(f"{OFFICE_API}/api/state", timeout=6) as resp:
+            st = json.loads(resp.read().decode("utf-8"))
+            tok = str(st.get("sessionToken") or "").strip()
+            if tok:
+                _CACHED_OFFICE_TOKEN = tok
+                # Switch worker session to CEO Linh role for dispatcher coordination
+                req_s = urllib.request.Request(
+                    f"{OFFICE_API}/api/session",
+                    data=json.dumps({"actor": "linh"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json; charset=utf-8", "X-Halichi-Token": tok},
+                    method="POST",
+                )
+                urllib.request.urlopen(req_s, timeout=5).read()
+    except Exception:
+        pass
+    return _CACHED_OFFICE_TOKEN
+
+
 def api_get(path: str) -> dict:
+    global _CACHED_OFFICE_TOKEN
     if DIRECT_DB_MODE:
         return _load_db_direct()
     try:
-        with urllib.request.urlopen(f"{OFFICE_API}{path}", timeout=6) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        hdrs = {"X-Halichi-Token": _CACHED_OFFICE_TOKEN} if _CACHED_OFFICE_TOKEN else {}
+        req = urllib.request.Request(f"{OFFICE_API}{path}", headers=hdrs, method="GET")
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+            if isinstance(out, dict) and out.get("sessionToken") and not _CACHED_OFFICE_TOKEN:
+                _CACHED_OFFICE_TOKEN = str(out["sessionToken"])
+            return out
     except Exception:
         return _load_db_direct()
 
 
-def api_post(path: str, payload: dict) -> dict:
+def api_post(path: str, payload: dict, timeout_sec: int = 12) -> dict:
     if DIRECT_DB_MODE:
         return _direct_api_post(path, payload)
     try:
+        tok = _ensure_office_token()
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        hdrs = {"Content-Type": "application/json; charset=utf-8"}
+        if tok:
+            hdrs["X-Halichi-Token"] = tok
         req = urllib.request.Request(
             f"{OFFICE_API}{path}",
             data=data,
-            headers={"Content-Type": "application/json; charset=utf-8"},
+            headers=hdrs,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
             raw = resp.read().decode("utf-8")
             return json.loads(raw) if raw else {"ok": True}
     except Exception:
@@ -617,9 +663,17 @@ def has_recent_bot_comment(rec: dict, prefix: str) -> bool:
     return False
 
 
+def _is_news_excluded(val: str) -> bool:
+    if not val:
+        return False
+    if _is_excluded_news is not None:
+        return _is_excluded_news(val)
+    return "tinnaynghialagi" in slugify(val).replace("-", "")
+
+
 def ensure_page_slug(page_name: str, market: str) -> str:
     raw = slugify(page_name or ("US Family Drama Shorts" if market == "Nước ngoài" else "VN Phim Gia Đình"))
-    if raw in EXCLUDED_SLUGS or "tin-nay-nghia-la-gi" in raw:
+    if _is_news_excluded(page_name) or _is_news_excluded(raw):
         raw = "vn-phim-gia-dinh"
     prefix = "us-" if market == "Nước ngoài" else "vn-"
     if raw.startswith(("vn-", "us-")):
@@ -646,7 +700,7 @@ def append_markdown_log(file_path: str, header_if_new: str, entry_block: str, de
 # ROOM 1: LINH (KEY VIỆT) & VÂN (KEY NGOẠI) — RESEARCH & 14-FACTOR REBUILD
 # ==============================================================================
 def select_best_page_for_key(title: str, notes: str, market: str, current_page: str = "") -> str:
-    if current_page and "tin-nay-nghia-la-gi" not in slugify(current_page):
+    if current_page and not _is_news_excluded(current_page):
         return current_page
     if market == "Nước ngoài":
         return "US Family Drama Shorts"
@@ -1053,17 +1107,50 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                 )
                 continue
 
-            # Build tailored director plan according to producer specialty & market
+            # Recall 3-tier memory (including QA return lessons!) & author/rework plan via agy.exe (F2)
             plan = r.get("filmPlan")
+            engine_label = "cached"
             if not plan or r.get("returned"):
-                plan = muse_film_worker.build_fallback_plan_from_record(r)
+                dir_resp = {}
+                if not DIRECT_DB_MODE:
+                    dir_resp = api_post("/api/ai-engine/director-plan", {"id": rid}, timeout_sec=42)
+                if isinstance(dir_resp, dict) and dir_resp.get("filmPlan"):
+                    plan = dir_resp["filmPlan"]
+                    engine_label = f"{dir_resp.get('engine') or 'agy'} ({dir_resp.get('model') or 'nội bộ'})"
+                elif _CoreMemoryManager is not None and _CoreAgyEngine is not None:
+                    import asyncio as _aio
+
+                    mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
+                    mm = _CoreMemoryManager(memory_root=mem_p, db_path=SQLITE_DB_FILE)
+                    topic_q = f"{r.get('title') or ''} {r.get('feedback') or ''}".strip()
+                    bundle = mm.build_agent_memory_prompt(
+                        staff_key, str(r.get("pageSlug") or r.get("page") or ""), str(r.get("market") or "Việt Nam"), topic_q
+                    )
+                    prof_fp = os.path.join(NHAN_SU_DIR, meta["profile_file"])
+                    prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
+                    base_plan = muse_film_worker.build_fallback_plan_from_record(r)
+                    agy_inst = _CoreAgyEngine()
+                    plan, ai_res = _aio.run(
+                        agy_inst.author_director_plan(
+                            record=r,
+                            base_plan=base_plan,
+                            staff_key=staff_key,
+                            staff_profile_md=prof_md,
+                            memory_bundle=bundle,
+                            ai_config=state.get("aiConfig"),
+                        )
+                    )
+                    engine_label = f"{ai_res.get('engine')} ({ai_res.get('model') or 'nội bộ'})"
+                else:
+                    plan = muse_film_worker.build_fallback_plan_from_record(r)
+                    engine_label = "fallback"
 
             if launch_muse:
-                api_post("/api/film-plan", {"id": rid, "filmPlan": plan})
+                api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": False})
                 add_room_chat(
                     2,
                     person_name,
-                    f"🎬 Đã lên kịch bản phân cảnh ({len(plan.get('scenes', []))} cảnh) cho [{rid}] & kích hoạt 5 tài khoản Muse quay tự động!",
+                    f"🎬 Đã lên kịch bản phân cảnh ({len(plan.get('scenes', []))} cảnh · {engine_label}) cho [{rid}] & kích hoạt 5 tài khoản Muse quay tự động!",
                 )
                 actions_done.append(
                     {
@@ -1071,31 +1158,35 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                         "room": 2,
                         "recordId": rid,
                         "action": "submitted_plan_and_launched_muse",
-                        "detail": f"Đã biên kịch {len(plan.get('scenes', []))} cảnh chuẩn {r.get('market', 'Việt Nam')} & bật Xưởng Phim Muse chạy ngầm",
+                        "detail": f"Đã biên kịch {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng & bật Xưởng Phim Muse chạy ngầm",
                     }
                 )
             else:
-                lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in plan.get("scenes", []))
-                api_post(
-                    "/api/write",
-                    {
-                        "id": rid,
-                        "action": "substep",
-                        "data": {
-                            "script": lines,
-                            "caption": plan.get("caption") or "",
-                            "substep": 1,
-                            "stepName": "Kịch bản & Phân cảnh",
+                if not DIRECT_DB_MODE:
+                    api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": True})
+                else:
+                    lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in plan.get("scenes", []))
+                    api_post(
+                        "/api/write",
+                        {
+                            "id": rid,
+                            "action": "substep",
+                            "data": {
+                                "filmPlan": plan,
+                                "script": lines,
+                                "caption": plan.get("caption") or "",
+                                "substep": 1,
+                                "stepName": "Kịch bản & Phân cảnh",
+                            },
                         },
-                    },
-                )
+                    )
                 actions_done.append(
                     {
                         "staff": person_name,
                         "room": 2,
                         "recordId": rid,
                         "action": "authored_script_draft",
-                        "detail": f"Đã soạn kịch bản nháp {len(plan.get('scenes', []))} cảnh (chờ lệnh bấm chạy Muse)",
+                        "detail": f"Đã soạn kịch bản nháp {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng",
                     }
                 )
     finally:

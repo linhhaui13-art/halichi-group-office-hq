@@ -9,6 +9,9 @@ import os
 import sys
 from collections import deque
 
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 if BACKEND_DIR not in sys.path:
@@ -25,11 +28,13 @@ from core.rules import (
     resolve_film_page_slug,
 )
 
-ACTORS = ("owner", "linh", "linhcute", "hanh", "van", "thuy", "thao")
+ACTORS = ("viewer", "owner", "linh", "linhcute", "hanh", "van", "thuy", "thao")
 TIERS_AND_TARGETS = (
     ("chung", "luat-an-toan-bkt"),
     ("pages", "VN Rạp Phim Hào Môn"),
     ("pages", "tin-nay-nghia-la-gi"),
+    ("pages", "@tinnaynghialagi"),
+    ("pages", "Tin Này Nghĩa Là Gì"),
     ("rieng", "hanh"),
     ("rieng", "van"),
 )
@@ -73,7 +78,11 @@ def check_all(target_prop: str = "all") -> int:
                 snap = copy.deepcopy(base_mem)
                 spec_allowed = bool(text.strip()) and (
                     (tier == "chung" and actor in CHUNG_WRITERS)
-                    or (tier == "pages" and actor in PAGES_WRITERS and target != "tin-nay-nghia-la-gi")
+                    or (
+                        tier == "pages"
+                        and actor in PAGES_WRITERS
+                        and target not in ("tin-nay-nghia-la-gi", "@tinnaynghialagi", "Tin Này Nghĩa Là Gì")
+                    )
                     or (tier == "rieng" and (actor == "owner" or actor == target))
                 )
                 guard_ans = can_write_memory(actor, tier, target) and bool(text.strip())
@@ -113,8 +122,8 @@ def check_all(target_prop: str = "all") -> int:
     if compact_rules_list(raw_rules, max_items=10) != compacted:
         failures.append("FAIL transition-determinism: compact_rules_list non-deterministic")
 
-    # News page slug exclusion check
-    for bad_name in ("tin-nay-nghia-la-gi", "Tin Này Nghĩa Là Gì", "vn-tin-nay-nghia-la-gi"):
+    # News page slug exclusion check (slug, @handle, CamelCase, and Vietnamese display name)
+    for bad_name in ("tin-nay-nghia-la-gi", "@tinnaynghialagi", "TinNayNghiaLaGi", "Tin Này Nghĩa Là Gì", "vn-tin-nay-nghia-la-gi"):
         if resolve_film_page_slug(bad_name, "Việt Nam") is not None:
             failures.append(f"FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page {bad_name}")
 

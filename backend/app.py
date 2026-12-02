@@ -8,9 +8,12 @@ import json
 import mimetypes
 import os
 import random
+import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
+import urllib.parse
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -30,7 +33,10 @@ from core.memory_manager import STAFF_DISPLAY_NAMES, MemoryManager
 from core.rules import (
     EXCLUDED_SLUGS,
     STAFF_KEYS,
+    apply_editable_fields,
     can_write_memory,
+    compute_stage_transition,
+    is_excluded_news_page,
     normalize_actor_key,
     resolve_film_page_slug,
 )
@@ -127,6 +133,17 @@ ROOM_NAMES = [
     "Dữ liệu & Báo cáo",
 ]
 
+VALID_SESSION_ACTORS = frozenset(set(STAFF_KEYS) | {"owner", "viewer"})
+
+
+def _is_subpath(root_dir: str, candidate_path: str) -> bool:
+    try:
+        root_norm = os.path.abspath(root_dir)
+        cand_norm = os.path.abspath(candidate_path)
+        return os.path.commonpath([root_norm, cand_norm]) == root_norm
+    except ValueError:
+        return False
+
 
 def _load_local_cfg() -> dict:
     fp = os.path.join(ROOT_DIR, "config.local.json")
@@ -186,9 +203,7 @@ def _get_page_inventory(slug: str, pages_read_root: str) -> dict[str, int]:
         folder = os.path.join(pages_read_root, slug, "03-noi-dung", sub)
         if os.path.isdir(folder):
             try:
-                counts[key] = sum(
-                    1 for entry in os.scandir(folder) if entry.is_dir()
-                )
+                counts[key] = sum(1 for entry in os.scandir(folder) if entry.is_dir())
             except OSError:
                 pass
     return counts
@@ -205,12 +220,60 @@ class VirtualOfficeApp:
         db_path = os.environ.get("HALICHI_DB_PATH") or os.path.join(ROOT_DIR, "data", "office.db")
         legacy_json = os.environ.get("HALICHI_LEGACY_JSON") or os.path.join(ROOT_DIR, "data", "db.json")
         mem_root = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(ROOT_DIR, "bo-nho")
+        tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
 
         self.db = OfficeDatabase(db_path=db_path, legacy_json_path=legacy_json)
-        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path)
+        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path, template_root=tpl_root)
         self.agy = AgySubscriptionEngine()
         self.ws_clients: set[web.WebSocketResponse] = set()
         self._scheduler_task: asyncio.Task | None = None
+        self._model_warmup_task: asyncio.Task | None = None
+
+        # Per-process worker token + per-browser session table (default actor = least-privileged 'viewer')
+        self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
+        self.sessions: dict[str, dict] = {}
+
+    def _is_allowed_origin(self, request: web.Request) -> bool:
+        sec_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_site and sec_site not in ("same-origin", "none"):
+            return False
+        origin = (request.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        if origin.lower() == "null":
+            return False
+        parsed = urllib.parse.urlsplit(origin)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        if parsed.hostname not in ("localhost", "127.0.0.1"):
+            return False
+        req_port = request.url.port or (self.port if self.port > 0 else None)
+        if req_port and parsed.port and parsed.port != req_port:
+            return False
+        return True
+
+    def _issue_or_get_session(self, request: web.Request) -> tuple[str, str]:
+        hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
+        if hdr_tok and hdr_tok == self.worker_token:
+            return self.worker_token, "owner"
+        if hdr_tok and hdr_tok in self.sessions:
+            return hdr_tok, self.sessions[hdr_tok]["actor"]
+        new_tok = secrets.token_urlsafe(24)
+        # Least-privileged default: 'viewer' has 0 write permissions on 3-tier memory until session switches role
+        self.sessions[new_tok] = {"actor": "viewer", "issuedAt": utc_now_iso()}
+        if len(self.sessions) > 512:
+            oldest = next(iter(self.sessions))
+            self.sessions.pop(oldest, None)
+        return new_tok, "viewer"
+
+    def _resolve_request_actor(self, request: web.Request) -> str | None:
+        hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
+        if not hdr_tok:
+            return None
+        if hdr_tok == self.worker_token:
+            return "owner"
+        sess = self.sessions.get(hdr_tok)
+        return sess["actor"] if sess else None
 
     async def broadcast(self, event_type: str, payload: dict | None = None) -> None:
         if not self.ws_clients:
@@ -258,16 +321,28 @@ class VirtualOfficeApp:
             cmd.append("--allow-fallback")
         env = os.environ.copy()
         env["HALICHI_OFFICE_API"] = f"http://localhost:{self.port}"
+        env["HALICHI_WORKER_TOKEN"] = self.worker_token
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         subprocess.Popen(cmd, cwd=ROOT_DIR, env=env, stdout=log_out, stderr=log_err, creationflags=flags)
 
-    def _build_enriched_state(self) -> dict:
+    def _build_enriched_state(self, session_token: str = "", session_actor: str = "viewer") -> dict:
         state = self.db.load_state_dict()
+        clean_records = [
+            r
+            for r in (state.get("records") or [])
+            if isinstance(r, dict)
+            and not is_excluded_news_page(str(r.get("pageSlug") or ""))
+            and not is_excluded_news_page(str(r.get("page") or ""))
+        ]
         clean_pages = []
         for pg in state.get("pages") or []:
             if not isinstance(pg, dict):
                 continue
-            slug = pg.get("slug") or resolve_film_page_slug(str(pg.get("name") or ""), str(pg.get("market") or "Việt Nam"))
+            raw_slug = str(pg.get("slug") or "")
+            raw_name = str(pg.get("name") or "")
+            if is_excluded_news_page(raw_slug) or is_excluded_news_page(raw_name):
+                continue
+            slug = resolve_film_page_slug(raw_slug or raw_name, str(pg.get("market") or "Việt Nam"))
             if not slug or slug in EXCLUDED_SLUGS:
                 continue
             pg_out = dict(pg)
@@ -280,7 +355,7 @@ class VirtualOfficeApp:
 
         mem_ov = self.memory.get_overview()
         return {
-            "records": state["records"],
+            "records": clean_records,
             "staff": state["staff"],
             "roles": state["roles"],
             "strictAuth": state["strictAuth"],
@@ -298,12 +373,16 @@ class VirtualOfficeApp:
                 "totalRules": mem_ov["totalRules"],
                 "recentEvents": mem_ov["recentEvents"][:6],
             },
+            "sessionToken": session_token,
+            "sessionActor": session_actor,
             "wsClients": len(self.ws_clients),
             "engineVersion": "2.0-sqlite-fts5-agy",
         }
 
     # --- WebSocket Handler ---
-    async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
+    async def handle_ws(self, request: web.Request) -> web.StreamResponse:
+        if not self._is_allowed_origin(request):
+            return web.Response(text="Cross-origin WebSocket bị từ chối.", status=403)
         ws = web.WebSocketResponse(heartbeat=25.0)
         await ws.prepare(request)
         self.ws_clients.add(ws)
@@ -328,13 +407,32 @@ class VirtualOfficeApp:
             self.ws_clients.discard(ws)
         return ws
 
+    # --- Session Identity Handler ---
+    async def handle_session(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        tok = (request.headers.get("X-Halichi-Token") or "").strip()
+        raw_actor = str(body.get("actor") or "").strip()
+        actor_key = "viewer" if raw_actor.lower() == "viewer" else normalize_actor_key(raw_actor)
+        if actor_key not in VALID_SESSION_ACTORS:
+            return web.json_response(
+                {"ok": False, "error": f"Tài khoản nhân sự '{raw_actor}' không hợp lệ."},
+                status=400,
+            )
+        if tok == self.worker_token:
+            return web.json_response({"ok": True, "actor": actor_key})
+        if tok not in self.sessions:
+            return web.json_response({"ok": False, "error": "Phiên làm việc không hợp lệ."}, status=401)
+        self.sessions[tok]["actor"] = actor_key
+        return web.json_response({"ok": True, "actor": actor_key})
+
     # --- Legacy & Upgraded REST Handlers ---
     async def handle_records(self, request: web.Request) -> web.Response:
         state = self.db.load_state_dict()
         return web.json_response(state["records"])
 
     async def handle_state(self, request: web.Request) -> web.Response:
-        return web.json_response(self._build_enriched_state())
+        tok, actor = self._issue_or_get_session(request)
+        return web.json_response(self._build_enriched_state(session_token=tok, session_actor=actor))
 
     async def handle_profiles(self, request: web.Request) -> web.Response:
         ai_cfg = self.db.get_kv("aiConfig", {})
@@ -386,6 +484,7 @@ class VirtualOfficeApp:
         env = os.environ.copy()
         env["HALICHI_OFFICE_API"] = f"http://localhost:{self.port}"
         env["HALICHI_PAGES_ROOT"] = self.pages_write_root
+        env["HALICHI_WORKER_TOKEN"] = self.worker_token
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = await asyncio.create_subprocess_exec(
             *cmd,
@@ -425,6 +524,7 @@ class VirtualOfficeApp:
                 "scriptMode": r.get("scriptMode") or "antigravity_ai",
                 "notes": r.get("notes"),
                 "feedback": r.get("feedback"),
+                "returned": bool(r.get("returned")),
                 "source": r.get("source"),
                 "autoJobStatus": r.get("autoJobStatus"),
                 "autoJobPct": r.get("autoJobPct"),
@@ -435,11 +535,58 @@ class VirtualOfficeApp:
         ]
         return web.json_response({"ok": True, "count": len(items), "items": items})
 
+    async def handle_director_plan(self, request: web.Request) -> web.Response:
+        """Recalls 3-tier memory (including QA return lessons) and invokes agy.exe for a Stage-2 producer."""
+        body = await request.json()
+        rec_id = str(body.get("id") or "")
+        state = self.db.load_state_dict()
+        target = next((r for r in state["records"] if r.get("id") == rec_id), None)
+        if not target:
+            return web.json_response({"ok": False, "error": f"Không tìm thấy hồ sơ {rec_id}"}, status=404)
+
+        import muse_film_worker
+
+        producer_raw = str(target.get("producer") or "Hành")
+        sk = normalize_actor_key(producer_raw)
+        if sk not in STAFF_KEYS:
+            sk = "hanh"
+        page = str(target.get("pageSlug") or target.get("page") or "")
+        mkt = str(target.get("market") or "Việt Nam")
+        topic_q = f"{target.get('title') or ''} {target.get('feedback') or ''}".strip()
+        mem_bundle = self.memory.build_agent_memory_prompt(sk, page, mkt, topic_q, top_private=6)
+        prof_fp = os.path.join(self.nhan_su_dir, next(x["file"] for x in ROSTER_META if x["key"] == sk))
+        prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
+
+        base_plan = muse_film_worker.build_fallback_plan_from_record(target)
+        plan, ai_res = await self.agy.author_director_plan(
+            record=target,
+            base_plan=base_plan,
+            staff_key=sk,
+            staff_profile_md=prof_md,
+            memory_bundle=mem_bundle,
+            ai_config=state.get("aiConfig"),
+            timeout_sec=35,
+        )
+        return web.json_response(
+            {
+                "ok": True,
+                "id": rec_id,
+                "staff": sk,
+                "filmPlan": plan,
+                "engine": ai_res.get("engine"),
+                "model": ai_res.get("model"),
+                "requestedModel": ai_res.get("requestedModel"),
+                "reason": ai_res.get("reason"),
+                "memoryUsed": ai_res.get("memoryUsed"),
+            }
+        )
+
     async def handle_film_plan(self, request: web.Request) -> web.Response:
         body = await request.json()
         now_iso = utc_now_iso()
         rec_id = str(body.get("id") or "")
         plan_obj = body.get("filmPlan") or {}
+        no_muse = bool(body.get("noMuse"))
         state = self.db.load_state_dict()
         target = next((r for r in state["records"] if r.get("id") == rec_id), None)
         if not target:
@@ -454,21 +601,36 @@ class VirtualOfficeApp:
             )
         target["stage"] = 2
         target["substep"] = 0
-        target["autoJobStatus"] = "running"
-        target["autoJobPct"] = 8
-        target["autoJobMsg"] = "🎬 Đã nhận kịch bản từ Antigravity AI — đang bật Xưởng Phim Muse quay tự động..."
+        mem_ctx = plan_obj.get("memoryContext") or {}
+        eng_tag = f"{mem_ctx.get('engine')} ({mem_ctx.get('model') or 'nội bộ'})" if mem_ctx.get("engine") else "Antigravity AI"
+        if no_muse:
+            target["substep"] = 1
+            target["autoJobStatus"] = "script_ready"
+            target["autoJobPct"] = 25
+            target["autoJobMsg"] = f"📝 Đã lên kịch bản phân cảnh bằng {eng_tag} kèm Bộ nhớ 3 Tầng (chờ lệnh quay Muse)"
+        else:
+            target["autoJobStatus"] = "running"
+            target["autoJobPct"] = 8
+            target["autoJobMsg"] = f"🎬 Đã nhận kịch bản từ {eng_tag} — đang bật Xưởng Phim Muse quay tự động..."
         hist = list(target.get("history") or [])
-        hist.append({"t": now_iso, "msg": "Antigravity AI hoàn tất kịch bản phân cảnh & kích hoạt Xưởng Phim Muse"})
+        hist.append({"t": now_iso, "msg": f"Hoàn tất kịch bản phân cảnh ({eng_tag}) & nạp Bộ nhớ 3 Tầng"})
         target["history"] = hist
         target["rev"] = int(target.get("rev") or 1) + 1
 
         producer_key = normalize_actor_key(str(target.get("producer") or "hanh"))
-        self.memory.update_working_draft(producer_key, rec_id, "shooting_muse", "Đang quay trên 5 tài khoản Muse")
+        if producer_key in STAFF_KEYS:
+            self.memory.update_working_draft(
+                producer_key,
+                rec_id,
+                "script_ready" if no_muse else "shooting_muse",
+                "Đã soạn kịch bản kèm ký ức 3 tầng" if no_muse else "Đang quay trên 5 tài khoản Muse",
+            )
 
         self.db.save_state_dict(state)
-        self._spawn_muse_worker(rec_id, False)
+        if not no_muse:
+            self._spawn_muse_worker(rec_id, False)
         await self.broadcast("state_updated", {"id": rec_id, "event": "film_plan"})
-        return web.json_response({"ok": True, "id": rec_id, "status": "running"})
+        return web.json_response({"ok": True, "id": rec_id, "status": target["autoJobStatus"]})
 
     async def handle_film_trigger(self, request: web.Request) -> web.Response:
         body = await request.json()
@@ -510,7 +672,10 @@ class VirtualOfficeApp:
                 target["autoJobStatus"] = str(body["status"])
             self.db.save_state_dict(state)
             producer_key = normalize_actor_key(str(target.get("producer") or "hanh"))
-            self.memory.update_working_draft(producer_key, rec_id, str(body.get("status") or "running"), str(body.get("msg") or ""))
+            if producer_key in STAFF_KEYS:
+                self.memory.update_working_draft(
+                    producer_key, rec_id, str(body.get("status") or "running"), str(body.get("msg") or "")
+                )
             await self.broadcast("film_progress", {"id": rec_id, "pct": target.get("autoJobPct"), "msg": target.get("autoJobMsg")})
         return web.json_response({"ok": True})
 
@@ -524,6 +689,8 @@ class VirtualOfficeApp:
             return web.Response(text=f"Không tìm thấy hồ sơ {rec_id}", status=404)
 
         p_slug = str(body.get("pageSlug") or "")
+        if p_slug and is_excluded_news_page(p_slug):
+            return web.Response(text="Page tin tức nằm ngoài phạm vi luồng Phim AI.", status=400)
         target["pageSlug"] = p_slug
         target["itemFolder"] = str(body.get("itemFolder") or "")
         target["folderState"] = "cho-duyet"
@@ -584,7 +751,8 @@ class VirtualOfficeApp:
         state["notifications"] = notifs[:30]
 
         producer_key = normalize_actor_key(str(target.get("producer") or "hanh"))
-        self.memory.update_working_draft(producer_key, None, "idle", f"Đã bàn giao {rec_id} sang Kiểm duyệt")
+        if producer_key in STAFF_KEYS:
+            self.memory.update_working_draft(producer_key, None, "idle", f"Đã bàn giao {rec_id} sang Kiểm duyệt")
 
         self.db.save_state_dict(state)
         await self.broadcast("state_updated", {"id": rec_id, "stage": 3, "event": "film_complete"})
@@ -647,13 +815,17 @@ class VirtualOfficeApp:
     async def handle_write(self, request: web.Request) -> web.Response:
         body = await request.json()
         now_iso = utc_now_iso()
+        vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
         rec_id = str(body.get("id") or "")
         action = str(body.get("action") or "")
-        data = body.get("data") or {}
+        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        session_actor = self._resolve_request_actor(request) or "viewer"
         state = self.db.load_state_dict()
         recs = state["records"]
 
         if action == "delete" and rec_id:
+            if state["strictAuth"] and session_actor not in ("owner", "linh"):
+                return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền xóa hồ sơ.", status=403)
             state["records"] = [r for r in recs if r.get("id") != rec_id]
             self.db.save_state_dict(state)
             await self.broadcast("state_updated", {"deleted": rec_id})
@@ -754,6 +926,12 @@ class VirtualOfficeApp:
                                 "url": "https://facebook.com",
                             },
                         )
+                prod_raw = str(data.get("producer") or "Hành").strip() or "Hành"
+                if normalize_actor_key(prod_raw) not in STAFF_KEYS:
+                    return web.Response(
+                        text=f"Nhân sự sản xuất '{prod_raw}' không nằm trong danh sách 9 nhân sự AI.",
+                        status=400,
+                    )
                 new_rec = {
                     "id": new_id,
                     "kind": "key",
@@ -766,7 +944,7 @@ class VirtualOfficeApp:
                     "filmDuration": str(data.get("filmDuration") or "short_6"),
                     "scriptMode": "antigravity_ai",
                     "researcher": res_name,
-                    "producer": "Hành",
+                    "producer": prod_raw,
                     "source": str(data.get("source") or ""),
                     "observed": str(data.get("observed") or ""),
                     "notes": str(data.get("notes") or ""),
@@ -780,168 +958,203 @@ class VirtualOfficeApp:
             await self.broadcast("state_updated", {"id": new_id, "event": "create"})
             return web.json_response({"id": new_id, "ok": True})
 
-        target = next((r for r in recs if r.get("id") == rec_id), None)
-        if not target:
+        target_idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if target_idx < 0:
             return web.Response(text=f"Không tìm thấy hồ sơ {rec_id}", status=404)
+        target = recs[target_idx]
 
-        if isinstance(data, dict):
-            for k, v in data.items():
-                if k in ("v24", "e24", "v72", "e72", "amount", "substep"):
-                    target[k] = _parse_optional_num(v)
-                elif isinstance(v, (dict, list, bool)):
-                    target[k] = v
-                else:
-                    target[k] = str(v) if v is not None else ""
+        # Optimistic concurrency control (F7)
+        if body.get("revision") is not None:
+            try:
+                client_rev = int(body["revision"])
+            except (TypeError, ValueError):
+                return web.Response(text="Giá trị revision không hợp lệ.", status=400)
+            cur_rev = int(target.get("rev") or 1)
+            if client_rev != cur_rev:
+                return web.Response(
+                    text=f"Xung đột phiên bản trên [{rec_id}] (máy chủ đang ở rev {cur_rev}, biểu mẫu gửi rev {client_rev}). Đã tải lại dữ liệu mới nhất.",
+                    status=409,
+                )
 
-        if target.get("page"):
-            ensured = self._ensure_film_page_structure(str(target["page"]), str(target.get("market") or "Việt Nam"))
+        cur_stage = 0 if target.get("kind") == "issue" else int(target.get("stage") or 0)
+        if state["strictAuth"] and action in ("forward", "back", "close"):
+            if (target.get("kind") == "issue" or cur_stage == 1) and session_actor not in ("owner", "linh"):
+                return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền phê duyệt cổng này.", status=403)
+            if target.get("kind") == "key" and cur_stage == 3 and session_actor not in ("owner", "linh", "linhcute"):
+                return web.Response(text="Chỉ Linh Cute, CEO Linh hoặc Chủ dự án mới có quyền duyệt Kiểm duyệt.", status=403)
+
+        # Sanitize client editable fields (rejects id/stage tampering, strips rev/history/kind)
+        try:
+            patched = apply_editable_fields(target, data)
+        except ValueError as exc:
+            return web.Response(text=str(exc), status=400)
+
+        if patched.get("producer") and normalize_actor_key(str(patched["producer"])) not in STAFF_KEYS:
+            return web.Response(
+                text=f"Nhân sự sản xuất '{patched.get('producer')}' không thuộc danh sách 9 nhân sự AI.",
+                status=400,
+            )
+
+        if patched.get("page"):
+            ensured = self._ensure_film_page_structure(str(patched["page"]), str(patched.get("market") or "Việt Nam"))
             if not ensured:
                 return web.Response(
-                    text=f"Page '{target.get('page')}' nằm ngoài phạm vi tool sản xuất phim. Hãy chọn Page phim khác.",
+                    text=f"Page '{patched.get('page')}' nằm ngoài phạm vi tool sản xuất phim. Hãy chọn Page phim khác.",
                     status=400,
                 )
-            target["pageSlug"] = ensured
-            if not any(p.get("slug") == ensured or p.get("name") == target["page"] for p in state["pages"]):
+            patched["pageSlug"] = ensured
+            if not any(p.get("slug") == ensured or p.get("name") == patched["page"] for p in state["pages"]):
                 state["pages"].insert(
                     0,
                     {
                         "id": "pg-" + uuid.uuid4().hex[:6],
-                        "name": str(target["page"]),
+                        "name": str(patched["page"]),
                         "slug": ensured,
                         "kind": "Page BKT",
-                        "market": str(target.get("market") or "Việt Nam"),
-                        "owner": "Lan" if target.get("market") == "Nước ngoài" else "Thủy",
+                        "market": str(patched.get("market") or "Việt Nam"),
+                        "owner": "Lan" if patched.get("market") == "Nước ngoài" else "Thủy",
                         "status": "Đang vận hành",
                         "url": "https://facebook.com",
                     },
                 )
 
-        hist = list(target.get("history") or [])
-        cur_stage = 0 if target.get("kind") == "issue" else int(target.get("stage") or 0)
+        hist = list(patched.get("history") or [])
         log_msg = "Cập nhật hồ sơ"
         should_launch_worker = False
         launch_allow_fallback = False
         learned_doc = None
+        no_muse = bool(body.get("noMuse"))
 
         if action == "substep":
-            step_label = str(data.get("stepName") or "Bước tiếp theo") if isinstance(data, dict) else "Bước tiếp theo"
+            step_label = str(data.get("stepName") or "Bước tiếp theo")
             log_msg = f"Chuyển bước trong phòng → {step_label}"
+            patched["rev"] = int(patched.get("rev") or 1) + 1
         elif action == "close":
-            target["closed"] = True
+            patched["closed"] = True
             log_msg = "CEO đánh dấu đã xử lý"
-        elif action == "forward":
-            target["substep"] = 0
-            target["returned"] = False
-            if cur_stage == 0:
-                target["stage"] = 1
-                log_msg = f"{target.get('researcher', 'Nghiên cứu')} gửi CEO chốt key"
-            elif cur_stage == 1:
-                if not target.get("page"):
-                    def_pg = "US Family Drama Shorts" if target.get("market") == "Nước ngoài" else "VN Phim Gia Đình"
-                    target["page"] = def_pg
-                    target["pageSlug"] = self._ensure_film_page_structure(def_pg, str(target.get("market") or "Việt Nam"))
-                target["stage"] = 2
-                sc_mode = str(target.get("scriptMode") or "antigravity_ai")
-                launch_allow_fallback = sc_mode == "instant_auto"
-                target["autoJobPct"] = 5
-                if launch_allow_fallback or target.get("filmPlan") or (":" in str(target.get("script") or "")):
-                    target["autoJobStatus"] = "running"
-                    target["autoJobMsg"] = "🎬 Đang khởi chạy tự động Xưởng Sản Xuất Phim Việt (5 tài khoản Muse)..."
-                else:
-                    target["autoJobStatus"] = "waiting_ai_script"
-                    target["autoJobMsg"] = "🤖 Đã vào hàng đợi — chờ AI Đạo diễn viết kịch bản chuẩn 4 Skill & tự quay trên Muse..."
-                should_launch_worker = True
-                log_msg = f"CEO duyệt key → Kích hoạt sản xuất phim tự động 100% cho {target.get('producer')} (Page: {target.get('page')})"
-            elif cur_stage == 2:
-                vers = list(target.get("versions") or [])
-                vers.append(
-                    {
-                        "t": now_iso,
-                        "producer": target.get("producer"),
-                        "muse": target.get("muse"),
-                        "draft": target.get("draft"),
-                        "subs": target.get("subs"),
-                        "thumb": target.get("thumb"),
-                        "caption": target.get("caption"),
-                        "rights": target.get("rights"),
-                    }
+            patched["rev"] = int(patched.get("rev") or 1) + 1
+        elif action in ("forward", "back") and patched.get("kind") == "key":
+            # Execute formally verified state machine from backend/core/rules.py (F3)
+            req_feedback = str(data.get("feedback") or "") if "feedback" in data else ""
+            if action == "forward" and cur_stage == 1 and not patched.get("page"):
+                def_pg = "US Family Drama Shorts" if patched.get("market") == "Nước ngoài" else "VN Phim Gia Đình"
+                patched["page"] = def_pg
+                patched["pageSlug"] = self._ensure_film_page_structure(def_pg, str(patched.get("market") or "Việt Nam"))
+
+            try:
+                patched, lesson_event = compute_stage_transition(
+                    patched,
+                    action,
+                    feedback=req_feedback,
+                    date_tag=vn_date,
                 )
-                target["versions"] = vers
-                target["stage"] = 3
-                log_msg = f"{target.get('producer')} lưu phiên bản {len(vers)} và gửi Kiểm duyệt"
-            elif cur_stage == 3:
-                target["stage"] = 4
-                log_msg = "Kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
-            elif cur_stage == 4:
-                if not target.get("actual"):
-                    target["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
-                if target.get("pageSlug") and target.get("itemFolder"):
-                    for root_cand in (self.pages_write_root, self.pages_read_root):
-                        if root_cand != self.pages_write_root and os.environ.get("HALICHI_ALLOW_EXTERNAL_WRITE") != "1":
-                            continue
-                        src_f = os.path.join(root_cand, target["pageSlug"], "03-noi-dung", "cho-duyet", target["itemFolder"])
-                        dst_p = os.path.join(root_cand, target["pageSlug"], "03-noi-dung", "da-dang")
-                        dst_f = os.path.join(dst_p, target["itemFolder"])
-                        if os.path.isdir(src_f):
-                            os.makedirs(dst_p, exist_ok=True)
-                            if os.path.isdir(dst_f):
-                                shutil.rmtree(dst_f)
-                            shutil.move(src_f, dst_f)
-                            target["folderState"] = "da-dang"
-                            for uf in ("draft", "subs", "thumb"):
-                                if target.get(uf):
-                                    target[uf] = str(target[uf]).replace("/cho-duyet/", "/da-dang/")
-                            for vi in target.get("versions") or []:
+            except ValueError as exc:
+                return web.Response(text=str(exc), status=400)
+
+            if action == "forward":
+                if cur_stage == 0:
+                    log_msg = f"{patched.get('researcher', 'Nghiên cứu')} gửi CEO chốt key"
+                elif cur_stage == 1:
+                    sc_mode = str(patched.get("scriptMode") or "antigravity_ai")
+                    launch_allow_fallback = sc_mode == "instant_auto"
+                    patched["autoJobPct"] = 5
+                    if launch_allow_fallback or patched.get("filmPlan") or (":" in str(patched.get("script") or "")):
+                        patched["autoJobStatus"] = "running"
+                        patched["autoJobMsg"] = "🎬 Đang khởi chạy tự động Xưởng Sản Xuất Phim Việt (5 tài khoản Muse)..."
+                    else:
+                        patched["autoJobStatus"] = "waiting_ai_script"
+                        patched["autoJobMsg"] = "🤖 Đã vào hàng đợi — chờ AI Đạo diễn viết kịch bản chuẩn 4 Skill & tự quay trên Muse..."
+                    should_launch_worker = not no_muse
+                    log_msg = f"CEO duyệt key → Kích hoạt sản xuất phim tự động 100% cho {patched.get('producer')} (Page: {patched.get('page')})"
+                elif cur_stage == 2:
+                    vers = list(patched.get("versions") or [])
+                    vers.append(
+                        {
+                            "t": now_iso,
+                            "producer": patched.get("producer"),
+                            "muse": patched.get("muse"),
+                            "draft": patched.get("draft"),
+                            "subs": patched.get("subs"),
+                            "thumb": patched.get("thumb"),
+                            "caption": patched.get("caption"),
+                            "rights": patched.get("rights"),
+                        }
+                    )
+                    patched["versions"] = vers
+                    log_msg = f"{patched.get('producer')} lưu phiên bản {len(vers)} và gửi Kiểm duyệt"
+                elif cur_stage == 3:
+                    log_msg = "Kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
+                elif cur_stage == 4:
+                    if not patched.get("actual"):
+                        patched["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
+                    if patched.get("pageSlug") and patched.get("itemFolder"):
+                        for root_cand in (self.pages_write_root, self.pages_read_root):
+                            if root_cand != self.pages_write_root and os.environ.get("HALICHI_ALLOW_EXTERNAL_WRITE") != "1":
+                                continue
+                            src_f = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", "cho-duyet", patched["itemFolder"])
+                            dst_p = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", "da-dang")
+                            dst_f = os.path.join(dst_p, patched["itemFolder"])
+                            if os.path.isdir(src_f):
+                                os.makedirs(dst_p, exist_ok=True)
+                                if os.path.isdir(dst_f):
+                                    shutil.rmtree(dst_f)
+                                shutil.move(src_f, dst_f)
+                                patched["folderState"] = "da-dang"
                                 for uf in ("draft", "subs", "thumb"):
-                                    if isinstance(vi, dict) and vi.get(uf):
-                                        vi[uf] = str(vi[uf]).replace("/cho-duyet/", "/da-dang/")
-                target["stage"] = 5
-                who = "Thủy" if target.get("market") == "Việt Nam" else "Lan"
-                log_msg = f"{who} xác nhận đã đăng bài trên {target.get('page')} (đã tự dời thư mục sang ngăn da-dang/)"
-            elif cur_stage == 5:
-                target["stage"] = 6
-                log_msg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho CEO"
-        elif action == "back":
-            target["substep"] = 0
-            target["returned"] = True
-            if cur_stage == 1:
-                target["stage"] = 0
-                log_msg = f"CEO yêu cầu {target.get('researcher')} bổ sung nghiên cứu"
-            elif cur_stage == 3:
-                fb_note = str(target.get("feedback") or "").strip() or "Cần kiểm tra lại khẩu hình & phụ đề chuẩn QA BKT"
-                target["feedback"] = fb_note
-                target["stage"] = 2
-                target["autoJobStatus"] = "returned"
-                target["autoJobMsg"] = f"⚠ Phòng Kiểm duyệt trả sửa: {fb_note}"
-                log_msg = f"Phòng Kiểm duyệt trả bản dựng cho {target.get('producer')} chỉnh sửa (đã ghi vào Bộ nhớ riêng)"
-                learned_doc = self.memory.record_qa_return_lesson(target, fb_note)
-                notifs = list(state.get("notifications") or [])
-                notifs.insert(
-                    0,
-                    {
-                        "id": "nt-" + uuid.uuid4().hex[:7],
-                        "text": f"🧠 {target.get('producer', 'Đạo diễn')} vừa tự ghi nhớ bài học từ QA [{rec_id}]: {fb_note[:90]}",
-                        "room": 2,
-                        "read": False,
-                        "t": now_iso,
-                    },
-                )
-                state["notifications"] = notifs[:30]
+                                    if patched.get(uf):
+                                        patched[uf] = str(patched[uf]).replace("/cho-duyet/", "/da-dang/")
+                                for vi in patched.get("versions") or []:
+                                    for uf in ("draft", "subs", "thumb"):
+                                        if isinstance(vi, dict) and vi.get(uf):
+                                            vi[uf] = str(vi[uf]).replace("/cho-duyet/", "/da-dang/")
+                    who = "Thủy" if patched.get("market") == "Việt Nam" else "Lan"
+                    log_msg = f"{who} xác nhận đã đăng bài trên {patched.get('page')} (đã tự dời thư mục sang ngăn da-dang/)"
+                elif cur_stage == 5:
+                    log_msg = "Thảo hoàn tất số liệu 72h và gửi báo cáo cho CEO"
+            elif action == "back":
+                if cur_stage == 1:
+                    log_msg = f"CEO yêu cầu {patched.get('researcher')} bổ sung nghiên cứu"
+                elif cur_stage == 3 and lesson_event:
+                    fb_note = patched["feedback"]
+                    patched["autoJobMsg"] = f"⚠ Phòng Kiểm duyệt trả sửa: {fb_note}"
+                    log_msg = f"Phòng Kiểm duyệt trả bản dựng cho {patched.get('producer')} chỉnh sửa (đã ghi vào Bộ nhớ riêng)"
+                    learned_doc = self.memory.append_rule(
+                        lesson_event["actor"],
+                        lesson_event["tier"],
+                        lesson_event["target"],
+                        lesson_event["lesson"],
+                        event_kind="qa_return_learned",
+                    )
+                    notifs = list(state.get("notifications") or [])
+                    notifs.insert(
+                        0,
+                        {
+                            "id": "nt-" + uuid.uuid4().hex[:7],
+                            "text": f"🧠 {patched.get('producer', 'Đạo diễn')} vừa tự ghi nhớ bài học từ QA [{rec_id}]: {fb_note[:90]}",
+                            "room": 2,
+                            "read": False,
+                            "t": now_iso,
+                        },
+                    )
+                    state["notifications"] = notifs[:30]
         elif action == "save":
             if cur_stage == 4:
                 log_msg = "Lưu lịch đăng dự kiến"
             elif cur_stage >= 5:
                 log_msg = "Thảo cập nhật số liệu theo dõi"
+            patched["rev"] = int(patched.get("rev") or 1) + 1
+        else:
+            return web.Response(text=f"Hành động '{action}' không hợp lệ.", status=400)
 
         hist.append({"t": now_iso, "msg": log_msg})
-        target["history"] = hist
-        target["rev"] = int(target.get("rev") or 1) + 1
+        patched["history"] = hist
+        recs[target_idx] = patched
         self.db.save_state_dict(state)
 
         if should_launch_worker:
-            self._spawn_muse_worker(target["id"], launch_allow_fallback)
+            self._spawn_muse_worker(patched["id"], launch_allow_fallback)
 
-        await self.broadcast("state_updated", {"id": target["id"], "action": action, "stage": target.get("stage")})
+        await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
         if learned_doc:
             await self.broadcast(
                 "memory_learned",
@@ -953,7 +1166,8 @@ class VirtualOfficeApp:
             )
         return web.json_response(
             {
-                "id": target["id"],
+                "id": patched["id"],
+                "rev": patched["rev"],
                 "ok": True,
                 "memoryLearned": bool(learned_doc),
             }
@@ -963,12 +1177,28 @@ class VirtualOfficeApp:
         body = await request.json()
         now_iso = utc_now_iso()
         rec_id = str(body.get("id") or "")
-        data = body.get("data") or {}
+        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        session_actor = self._resolve_request_actor(request) or "viewer"
         state = self.db.load_state_dict()
+        if state["strictAuth"] and session_actor not in ("owner", "linh"):
+            return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền chốt vòng lặp 72h.", status=403)
+
         recs = state["records"]
         target = next((r for r in recs if r.get("id") == rec_id), None)
         if not target:
             return web.Response(text="Không tìm thấy hồ sơ", status=404)
+
+        # Restrict 72h outcome lessons strictly to Stage 6 cards with no prior decision (F11)
+        if int(target.get("stage", -1)) != 6:
+            return web.Response(
+                text="Chỉ hồ sơ đã hoàn tất đo kiểm 72h (Stage 6) mới được chốt quyết định vòng lặp.",
+                status=400,
+            )
+        if target.get("decision"):
+            return web.Response(text="Hồ sơ này đã chốt quyết định 72h trước đó.", status=400)
+
+        if body.get("revision") is not None and int(body["revision"]) != int(target.get("rev") or 1):
+            return web.Response(text="Xung đột phiên bản hồ sơ, vui lòng tải lại trước khi chốt.", status=409)
 
         dec = str(data.get("decision") or "Đổi góc")
         direction = str(data.get("direction") or "")
@@ -1050,7 +1280,14 @@ class VirtualOfficeApp:
                 else f"Tóm tắt tình hình trực chiến tại Phòng {ROOM_NAMES[rm]} và ưu tiên cần xử lý."
             )
             ai_res = await self.agy.ask_staff(sk, prof_md, mem_bundle, task_q, state.get("aiConfig"), timeout_sec=35)
-            return web.json_response({"answer": ai_res["text"], "engine": ai_res["engine"], "model": ai_res["model"]})
+            return web.json_response(
+                {
+                    "answer": ai_res["text"],
+                    "engine": ai_res["engine"],
+                    "model": ai_res["model"],
+                    "reason": ai_res.get("reason"),
+                }
+            )
 
         if target:
             priv_top = (mem_bundle.get("privateRules") or ["Giữ chuẩn 4 file sạch Page BKT."])[0]
@@ -1294,7 +1531,14 @@ class VirtualOfficeApp:
 
     async def handle_memory_write(self, request: web.Request) -> web.Response:
         body = await request.json()
-        actor = str(body.get("actor") or "owner")
+        # Server decides actor from authenticated session token — never defaults to 'owner' (F1)
+        actor = self._resolve_request_actor(request) or "viewer"
+        claimed = str(body.get("actor") or "").strip()
+        if claimed and normalize_actor_key(claimed) != actor:
+            return web.json_response(
+                {"ok": False, "error": f"Từ chối giả mạo quyền '{claimed}' từ phiên làm việc '{actor}'."},
+                status=403,
+            )
         tier = str(body.get("tier") or "")
         target = str(body.get("target") or "")
         mode = str(body.get("mode") or "append")
@@ -1303,7 +1547,7 @@ class VirtualOfficeApp:
             return web.json_response(
                 {
                     "ok": False,
-                    "error": f"Từ chối phân quyền: Nhân sự '{actor}' không được phép ghi vào bộ nhớ tầng '{tier}' ({target}).",
+                    "error": f"Từ chối phân quyền: Phiên '{actor}' không được phép ghi vào bộ nhớ tầng '{tier}' ({target}).",
                 },
                 status=403,
             )
@@ -1321,10 +1565,17 @@ class VirtualOfficeApp:
 
     async def handle_memory_compact(self, request: web.Request) -> web.Response:
         body = await request.json()
-        actor = str(body.get("actor") or "owner")
+        actor = self._resolve_request_actor(request) or "viewer"
+        claimed = str(body.get("actor") or "").strip()
+        if claimed and normalize_actor_key(claimed) != actor:
+            return web.json_response(
+                {"ok": False, "error": f"Từ chối giả mạo quyền '{claimed}' từ phiên làm việc '{actor}'."},
+                status=403,
+            )
         tier = str(body.get("tier") or "rieng")
         target = str(body.get("target") or "hanh")
-        max_items = int(body.get("maxItems") or 50)
+        raw_max = body.get("maxItems")
+        max_items = int(raw_max) if raw_max is not None and str(raw_max).strip() else None
         try:
             doc = self.memory.compact_doc(actor, tier, target, max_items=max_items)
             await self.broadcast("memory_learned", {"tier": doc["tier"], "target": doc["target"], "compacted": True})
@@ -1333,6 +1584,60 @@ class VirtualOfficeApp:
             return web.json_response({"ok": False, "error": str(exc)}, status=403)
         except (ValueError, FileNotFoundError) as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_memory_simulate_qa(self, request: web.Request) -> web.Response:
+        """Runs a non-destructive QA-return -> Markdown -> FTS5 -> Prompt simulation in a throwaway sandbox (F4)."""
+        tmp = tempfile.mkdtemp(prefix="halichi_qa_sim_")
+        try:
+            sim_db = os.path.join(tmp, "sim.db")
+            sim_mem_dir = os.path.join(tmp, "bo-nho")
+            tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
+            sim_mm = MemoryManager(memory_root=sim_mem_dir, db_path=sim_db, template_root=tpl_root)
+            sim_rec = {
+                "id": "SANDBOX-QA01",
+                "kind": "key",
+                "rev": 3,
+                "stage": 3,
+                "substep": 0,
+                "returned": False,
+                "title": "Việt | Phim ngắn | Hộp cát kiểm thử phản xạ QA Tự học | Tập 01",
+                "market": "Việt Nam",
+                "page": "VN Rạp Phim Hào Môn",
+                "producer": "Hành",
+            }
+            defect_note = "Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ"
+            vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+            next_rec, lesson_ev = compute_stage_transition(sim_rec, "back", feedback=defect_note, date_tag=vn_date)
+            doc = sim_mm.append_rule(
+                lesson_ev["actor"],
+                lesson_ev["tier"],
+                lesson_ev["target"],
+                lesson_ev["lesson"],
+                event_kind="qa_return_sandbox",
+            )
+            hits = sim_mm.search_fts("hộp gỗ sát mép bàn 0.1s", tier="rieng", target="hanh", limit=8)
+            bundle = sim_mm.build_agent_memory_prompt(
+                staff_key="hanh",
+                page_slug_or_name="VN Rạp Phim Hào Môn",
+                market="Việt Nam",
+                topic_query="hộp gỗ sát mép bàn 0.1s",
+            )
+            del sim_mm
+            return web.json_response(
+                {
+                    "ok": True,
+                    "sandbox": True,
+                    "transitionedStage": next_rec["stage"],
+                    "learnedRule": doc["rules"][-1] if doc.get("rules") else "",
+                    "count": len(hits),
+                    "agentPromptPreview": bundle,
+                }
+            )
+        finally:
+            import gc
+
+            gc.collect()
+            shutil.rmtree(tmp, ignore_errors=True)
 
     async def handle_memory_search(self, request: web.Request) -> web.Response:
         body = await request.json() if request.method == "POST" else dict(request.query)
@@ -1355,7 +1660,7 @@ class VirtualOfficeApp:
     async def handle_ai_engine_status(self, request: web.Request) -> web.Response:
         force = request.query.get("refresh") == "1"
         if force:
-            self.agy.discover_models(force_refresh=True)
+            await self.agy.discover_models_async(force_refresh=True)
         ai_cfg = self.db.get_kv("aiConfig", {})
         return web.json_response(self.agy.get_status(ai_cfg))
 
@@ -1393,11 +1698,19 @@ class VirtualOfficeApp:
         res = await self.agy.ask_staff(sk, prof_md, mem_bundle, prompt_q, ai_cfg, timeout_sec=50)
         return web.json_response(res)
 
-    # --- Background Scheduler (Stretch Feature) ---
+    # --- Background Scheduler (Stretch Feature, Hardened with Backoff & Error Reporting — F8) ---
     async def handle_scheduler_get(self, request: web.Request) -> web.Response:
         cfg = self.db.get_kv(
             "schedulerConfig",
-            {"enabled": False, "intervalMinutes": 30, "autoCeo": False, "lastRunAt": None, "nextRunAt": None},
+            {
+                "enabled": False,
+                "intervalMinutes": 30,
+                "autoCeo": False,
+                "lastRunAt": None,
+                "nextRunAt": None,
+                "lastError": "",
+                "consecutiveFailures": 0,
+            },
         )
         return web.json_response({"ok": True, "scheduler": cfg})
 
@@ -1405,7 +1718,15 @@ class VirtualOfficeApp:
         body = await request.json()
         cfg = self.db.get_kv(
             "schedulerConfig",
-            {"enabled": False, "intervalMinutes": 30, "autoCeo": False, "lastRunAt": None, "nextRunAt": None},
+            {
+                "enabled": False,
+                "intervalMinutes": 30,
+                "autoCeo": False,
+                "lastRunAt": None,
+                "nextRunAt": None,
+                "lastError": "",
+                "consecutiveFailures": 0,
+            },
         )
         if "enabled" in body:
             cfg["enabled"] = bool(body["enabled"])
@@ -1414,6 +1735,8 @@ class VirtualOfficeApp:
         if "autoCeo" in body:
             cfg["autoCeo"] = bool(body["autoCeo"])
         if cfg["enabled"]:
+            cfg["consecutiveFailures"] = 0
+            cfg["lastError"] = ""
             nxt = datetime.now(timezone.utc) + timedelta(minutes=int(cfg["intervalMinutes"]))
             cfg["nextRunAt"] = nxt.strftime("%Y-%m-%dT%H:%M:%SZ")
         else:
@@ -1435,18 +1758,33 @@ class VirtualOfficeApp:
                     nxt_dt = datetime.fromisoformat(next_str.replace("Z", "+00:00"))
                     if now < nxt_dt:
                         continue
-                await self._run_dispatcher_subprocess({"mode": "all", "autoCeo": bool(cfg.get("autoCeo")), "noMuse": True})
-                cfg["lastRunAt"] = utc_now_iso()
-                nxt = now + timedelta(minutes=int(cfg.get("intervalMinutes") or 30))
-                cfg["nextRunAt"] = nxt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                self.db.set_kv("schedulerConfig", cfg)
-                await self.broadcast("scheduler_updated", cfg)
+
+                base_mins = max(5, int(cfg.get("intervalMinutes") or 30))
+                delay_mins = base_mins
+                try:
+                    await self._run_dispatcher_subprocess(
+                        {"mode": "all", "autoCeo": bool(cfg.get("autoCeo")), "noMuse": True}
+                    )
+                    cfg["lastRunAt"] = utc_now_iso()
+                    cfg["lastError"] = ""
+                    cfg["consecutiveFailures"] = 0
+                except Exception as run_exc:
+                    fails = int(cfg.get("consecutiveFailures") or 0) + 1
+                    cfg["consecutiveFailures"] = fails
+                    cfg["lastError"] = str(run_exc)[:240]
+                    delay_mins = min(240, base_mins * (2 ** min(fails - 1, 3)))
+                    self.db.log_audit("scheduler", "scheduler_error", cfg["lastError"])
+                finally:
+                    nxt = datetime.now(timezone.utc) + timedelta(minutes=delay_mins)
+                    cfg["nextRunAt"] = nxt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                    self.db.set_kv("schedulerConfig", cfg)
+                    await self.broadcast("scheduler_updated", cfg)
             except asyncio.CancelledError:
                 break
             except Exception:
                 pass
 
-    # --- Media & Static Files ---
+    # --- Media & Static Files (Safe os.path.commonpath containment — F16) ---
     async def handle_media_pages(self, request: web.Request) -> web.StreamResponse:
         rel_media = request.match_info.get("tail", "").lstrip("/")
         parts = [p for p in rel_media.split("/") if p]
@@ -1454,13 +1792,13 @@ class VirtualOfficeApp:
             return web.Response(text="Đường dẫn media không hợp lệ", status=400)
         p_slug, p_state, p_folder = parts[0], parts[1], parts[2]
         p_file = os.path.join(*parts[3:])
-        if p_slug in EXCLUDED_SLUGS or p_state not in ("cho-duyet", "da-dang"):
+        if is_excluded_news_page(p_slug) or p_state not in ("cho-duyet", "da-dang"):
             return web.Response(text="Page hoặc thư mục nằm ngoài phạm vi tool phim", status=403)
 
         for root_cand in (self.pages_write_root, self.pages_read_root):
             root_full = os.path.abspath(root_cand)
             target_media = os.path.abspath(os.path.join(root_full, p_slug, "03-noi-dung", p_state, p_folder, p_file))
-            if target_media.startswith(root_full) and os.path.isfile(target_media):
+            if _is_subpath(root_full, target_media) and os.path.isfile(target_media):
                 return web.FileResponse(target_media)
         return web.Response(text="Không tìm thấy file media", status=404)
 
@@ -1474,7 +1812,7 @@ class VirtualOfficeApp:
             rel = "luong-ban-giao.png"
         pub_full = os.path.abspath(self.public_dir)
         target = os.path.abspath(os.path.join(pub_full, *rel.split("/")))
-        if not target.startswith(pub_full) or not os.path.isfile(target):
+        if not _is_subpath(pub_full, target) or not os.path.isfile(target):
             return web.Response(text="404 Not Found", status=404)
         ctype, _ = mimetypes.guess_type(target)
         headers = {"Cache-Control": "no-cache"}
@@ -1484,24 +1822,49 @@ class VirtualOfficeApp:
 
     def create_web_app(self) -> web.Application:
         @web.middleware
-        async def cors_and_nocache(request: web.Request, handler):
+        async def origin_and_session_guard(request: web.Request, handler):
             if request.method == "OPTIONS":
-                return web.Response(
-                    status=204,
-                    headers={
-                        "Access-Control-Allow-Origin": "*",
-                        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                        "Access-Control-Allow-Headers": "Content-Type",
-                    },
-                )
+                if not self._is_allowed_origin(request):
+                    return web.Response(text="Cross-origin preflight bị từ chối.", status=403)
+                origin = (request.headers.get("Origin") or "").strip()
+                hdrs = {
+                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Headers": "Content-Type, X-Halichi-Token",
+                }
+                if origin:
+                    hdrs["Access-Control-Allow-Origin"] = origin
+                return web.Response(status=204, headers=hdrs)
+
+            if request.path.startswith("/api/"):
+                if not self._is_allowed_origin(request):
+                    return web.json_response(
+                        {"ok": False, "error": "Truy cập chéo miền (Cross-Origin) bị khóa để bảo vệ dữ liệu cục bộ."},
+                        status=403,
+                    )
+                if request.method == "POST":
+                    ctype = (request.headers.get("Content-Type") or "").lower()
+                    if not ctype.startswith("application/json"):
+                        return web.json_response(
+                            {"ok": False, "error": "Bắt buộc Content-Type: application/json cho mọi lệnh ghi."},
+                            status=415,
+                        )
+                    if self._resolve_request_actor(request) is None:
+                        return web.json_response(
+                            {"ok": False, "error": "Thiếu hoặc sai mã phiên cục bộ X-Halichi-Token."},
+                            status=401,
+                        )
+
             resp = await handler(request)
-            resp.headers["Access-Control-Allow-Origin"] = "*"
+            origin = (request.headers.get("Origin") or "").strip()
+            if origin and self._is_allowed_origin(request):
+                resp.headers["Access-Control-Allow-Origin"] = origin
             if request.path.startswith("/api/"):
                 resp.headers["Cache-Control"] = "no-store"
             return resp
 
-        app = web.Application(middlewares=[cors_and_nocache], client_max_size=16 * 1024 * 1024)
+        app = web.Application(middlewares=[origin_and_session_guard], client_max_size=16 * 1024 * 1024)
         app.router.add_get("/ws", self.handle_ws)
+        app.router.add_post("/api/session", self.handle_session)
         app.router.add_get("/api/records", self.handle_records)
         app.router.add_get("/api/state", self.handle_state)
         app.router.add_get("/api/ai-staff/profiles", self.handle_profiles)
@@ -1524,12 +1887,14 @@ class VirtualOfficeApp:
         app.router.add_get("/api/memory/doc", self.handle_memory_doc)
         app.router.add_post("/api/memory/write", self.handle_memory_write)
         app.router.add_post("/api/memory/compact", self.handle_memory_compact)
+        app.router.add_post("/api/memory/simulate-qa", self.handle_memory_simulate_qa)
         app.router.add_get("/api/memory/search", self.handle_memory_search)
         app.router.add_post("/api/memory/search", self.handle_memory_search)
 
         app.router.add_get("/api/ai-engine/status", self.handle_ai_engine_status)
         app.router.add_post("/api/ai-engine/config", self.handle_ai_engine_config)
         app.router.add_post("/api/ai-engine/ask", self.handle_ai_engine_ask)
+        app.router.add_post("/api/ai-engine/director-plan", self.handle_director_plan)
 
         app.router.add_get("/api/scheduler", self.handle_scheduler_get)
         app.router.add_post("/api/scheduler", self.handle_scheduler_post)
@@ -1538,15 +1903,17 @@ class VirtualOfficeApp:
         app.router.add_get("/{tail:.*}", self.handle_static)
 
         async def on_startup(_app: web.Application):
+            self._model_warmup_task = asyncio.create_task(self.agy.discover_models_async(force_refresh=True))
             self._scheduler_task = asyncio.create_task(self._scheduler_loop())
 
         async def on_cleanup(_app: web.Application):
-            if self._scheduler_task:
-                self._scheduler_task.cancel()
-                try:
-                    await self._scheduler_task
-                except asyncio.CancelledError:
-                    pass
+            for t in (self._model_warmup_task, self._scheduler_task):
+                if t:
+                    t.cancel()
+                    try:
+                        await t
+                    except asyncio.CancelledError:
+                        pass
             for ws in list(self.ws_clients):
                 await ws.close()
 
@@ -1563,9 +1930,9 @@ def main() -> None:
 
     office = VirtualOfficeApp(port=args.port)
     app = office.create_web_app()
-    print("==========================================================")
-    print("  HALICHI VIRTUAL OFFICE v2.0 (SQLite WAL + FTS5 + AGY)   ")
-    print(f"  http://localhost:{args.port}/                            ")
+    print("==========================================================", flush=True)
+    print("  HALICHI VIRTUAL OFFICE v2.0 (SQLite WAL + FTS5 + AGY)   ", flush=True)
+    print(f"  http://localhost:{args.port}/                            ", flush=True)
     print("==========================================================", flush=True)
     web.run_app(app, host=args.host, port=args.port, print=None)
 

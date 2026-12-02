@@ -12,8 +12,8 @@ Hệ thống **Văn phòng ảo v2.0 (Python Async + SQLite WAL + WebSocket + B�
 |---|---|
 | `Chay-Van-Phong-Ao.bat` | Khởi động ngay máy chủ v2.0 tại `http://localhost:8787/` (hỗ trợ `--auto` chạy ngầm và `--legacy-ps1` để lùi về bản cũ tức thì) |
 | `backend/app.py` | Máy chủ bất đồng bộ `aiohttp` + **WebSocket `/ws`** đẩy trạng thái tức thì không cần tải lại trang |
-| `backend/core/database.py` | Kho dữ liệu **SQLite WAL** (`data/office.db`), tự sao lưu `data/db.backup.json` và chuyển đổi nguyên vẹn 100% hồ sơ từ `data/db.json` |
-| `backend/core/memory_manager.py` | **Bộ nhớ Sống 3 Tầng** lưu bằng file chữ `.md` (`bo-nho/chung/`, `bo-nho/pages/`, `bo-nho/rieng/<9-nhan-su>/`) kèm chỉ mục tìm kiếm **SQLite FTS5** |
+| `backend/core/database.py` | Kho dữ liệu **SQLite WAL** (`data/office.db`, loại khỏi Git), tự tạo bản sao lưu cục bộ `data/db.backup.json`, xuất gương `data/db.mirror.json` và tự động nhập lại nếu phát hiện `data/db.json` mới hơn sau khi chạy `--legacy-ps1` |
+| `backend/core/memory_manager.py` | **Bộ nhớ Sống 3 Tầng** khởi tạo từ khuôn `bo-nho-mau/` sang thư mục chạy `bo-nho/` (`chung/`, `pages/`, `rieng/<9-nhan-su>/`, loại khỏi Git để không vướng `git pull`) kèm chỉ mục **SQLite FTS5** |
 | `backend/core/agy_engine.py` | **Bộ định tuyến AI Thuê bao (`agy.exe`)** — quét model trực tiếp từ `agy.exe models`, phân bổ model theo vai trò với **0 đồng phí API lẻ** |
 | `public/` & `docs/` | Giao diện Văn phòng ảo + **Phòng Bộ nhớ 3 Tầng & AI** (`public/v2-studio.js`), đồng bộ tự động 100% qua `python backend/sync_docs.py` |
 

@@ -14,16 +14,44 @@ from .rules import STAFF_KEYS, normalize_actor_key
 
 CREATIVE_STAFF = frozenset({"linh", "hanh", "tuan", "vu"})
 
+DEFAULT_MODEL_CATALOG: list[dict] = [
+    {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "vendor": "Google (via AGY)"},
+    {"id": "gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen (High)", "vendor": "Google (via AGY)"},
+    {"id": "gemini-4-carbon-high", "label": "Gemini 4 Carbon (High)", "vendor": "Google (via AGY)"},
+    {"id": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)", "vendor": "Google (via AGY)"},
+    {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)", "vendor": "Anthropic (via AGY)"},
+]
+
 ROLE_PREFERRED_MODELS: dict[str, list[str]] = {
     "linh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
     "hanh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
     "tuan": ["gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"],
     "vu": ["gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"],
-    "van": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium"],
-    "linhcute": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium"],
-    "thuy": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"],
-    "lan": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"],
-    "thao": ["gemini-4-hydrogen-medium", "gemini-4-carbon-medium"],
+    "van": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
+    "linhcute": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
+    "thuy": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],
+    "lan": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],
+    "thao": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
+}
+
+DIRECTOR_PLAN_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "caption": {"type": "string"},
+        "scenes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "idx": {"type": "integer"},
+                    "speaker": {"type": "string"},
+                    "dialogue": {"type": "string"},
+                },
+                "required": ["idx", "speaker", "dialogue"],
+            },
+        },
+    },
+    "required": ["caption", "scenes"],
 }
 
 
@@ -58,57 +86,68 @@ def find_claude_binary() -> str | None:
     return str(cand) if cand.is_file() else None
 
 
+def _parse_models_output(combined: str) -> list[dict]:
+    models: list[dict] = []
+    for raw_line in (combined or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.lower().startswith("fetching"):
+            continue
+        if "\t" in line:
+            mid, label = line.split("\t", 1)
+            mid, label = mid.strip(), label.strip()
+            if mid and " " not in mid:
+                vendor = "Anthropic (via AGY)" if "claude" in mid.lower() else "Google (via AGY)"
+                models.append({"id": mid, "label": label, "vendor": vendor})
+    return models
+
+
 class AgySubscriptionEngine:
-    """Manages model discovery and prompt execution through signed-in subscription CLIs."""
+    """Manages non-blocking model discovery and prompt execution through signed-in subscription CLIs."""
 
     def __init__(self):
         self.agy_bin = find_agy_binary()
         self.claude_bin = find_claude_binary()
-        self._cached_models: list[dict] | None = None
-        self._cache_time: float = 0.0
-        # Warm model catalog once at init; subsequent HTTP reads never block the event loop
-        self.discover_models(force_refresh=True)
+        self._cached_models: list[dict] = list(DEFAULT_MODEL_CATALOG)
+        self._discovered_live: bool = False
+        self._cache_time: float = time.time()
 
-    def discover_models(self, force_refresh: bool = False) -> list[dict]:
-        if not force_refresh and self._cached_models is not None:
-            return self._cached_models
+    def discover_models(self) -> list[dict]:
+        """Non-blocking synchronous getter returning the warmed or default model catalog."""
+        return list(self._cached_models)
 
-        models: list[dict] = []
+    async def discover_models_async(self, force_refresh: bool = False) -> list[dict]:
+        """Asynchronously queries `agy.exe models` without blocking the HTTP/WebSocket event loop."""
+        if not force_refresh and self._discovered_live:
+            return list(self._cached_models)
+
         if self.agy_bin and os.environ.get("HALICHI_AI_MODE") != "offline":
+            proc: asyncio.subprocess.Process | None = None
             try:
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                proc = subprocess.run(
-                    [self.agy_bin, "models"],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=8,
+                proc = await asyncio.create_subprocess_exec(
+                    self.agy_bin,
+                    "models",
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                     creationflags=flags,
                 )
-                combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
-                for raw_line in combined.splitlines():
-                    line = raw_line.strip()
-                    if not line or line.lower().startswith("fetching"):
-                        continue
-                    if "\t" in line:
-                        mid, label = line.split("\t", 1)
-                        mid, label = mid.strip(), label.strip()
-                        if mid and " " not in mid:
-                            vendor = "Anthropic (via AGY)" if "claude" in mid.lower() else "Google (via AGY)"
-                            models.append({"id": mid, "label": label, "vendor": vendor})
+                stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=8.0)
+                combined = (stdout_b or b"").decode("utf-8", errors="replace") + "\n" + (
+                    stderr_b or b""
+                ).decode("utf-8", errors="replace")
+                parsed = _parse_models_output(combined)
+                if parsed:
+                    self._cached_models = parsed
+                    self._discovered_live = True
+                    self._cache_time = time.time()
             except Exception:
-                pass
-
-        if not models:
-            models = [
-                {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "vendor": "Google (via AGY)"},
-                {"id": "gemini-4-carbon-high", "label": "Gemini 4 Carbon (High)", "vendor": "Google (via AGY)"},
-                {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)", "vendor": "Anthropic (via AGY)"},
-            ]
-        self._cached_models = models
-        self._cache_time = time.time()
-        return models
+                if proc is not None and proc.returncode is None:
+                    try:
+                        proc.kill()
+                        await proc.wait()
+                    except Exception:
+                        pass
+        return list(self._cached_models)
 
     def resolve_staff_models(self, custom_overrides: dict | None = None) -> dict[str, str]:
         catalog = self.discover_models()
@@ -175,6 +214,8 @@ class AgySubscriptionEngine:
         )
 
         started = time.perf_counter()
+        fallback_reason = "offline_mode_configured" if mode != "agy_cli" else "agy_binary_not_found"
+
         if mode == "agy_cli" and self.agy_bin:
             cmd = [
                 self.agy_bin,
@@ -185,6 +226,7 @@ class AgySubscriptionEngine:
             ]
             if json_schema:
                 cmd.extend(["--json-schema", json.dumps(json_schema, ensure_ascii=False)])
+            proc: asyncio.subprocess.Process | None = None
             try:
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 proc = await asyncio.create_subprocess_exec(
@@ -207,6 +249,8 @@ class AgySubscriptionEngine:
                         "ok": True,
                         "engine": "agy_cli",
                         "model": chosen_model,
+                        "requestedModel": chosen_model,
+                        "reason": None,
                         "elapsedMs": elapsed_ms,
                         "text": out_txt,
                         "memoryUsed": {
@@ -215,10 +259,25 @@ class AgySubscriptionEngine:
                             "private": memory_bundle.get("privateCount", 0),
                         },
                     }
-            except Exception:
-                pass
+                err_txt = (stderr_b or b"").decode("utf-8", errors="replace").strip()
+                fallback_reason = f"agy_exit_{proc.returncode}: {err_txt[:120]}" if err_txt else f"agy_exit_{proc.returncode}"
+            except asyncio.TimeoutError:
+                fallback_reason = f"agy_timeout_{timeout_sec}s"
+                if proc is not None and proc.returncode is None:
+                    try:
+                        proc.kill()
+                        await proc.wait()
+                    except Exception:
+                        pass
+            except Exception as exc:
+                fallback_reason = f"agy_error: {str(exc)[:100]}"
+                if proc is not None and proc.returncode is None:
+                    try:
+                        proc.kill()
+                        await proc.wait()
+                    except Exception:
+                        pass
 
-        # Memory-aware deterministic fallback (guarantees zero downtime when offline or in fast tests)
         priv_rules = memory_bundle.get("privateRules") or []
         page_rules = memory_bundle.get("pageRules") or []
         chung_rules = memory_bundle.get("chungRules") or []
@@ -236,7 +295,9 @@ class AgySubscriptionEngine:
         return {
             "ok": True,
             "engine": "offline_fallback",
-            "model": chosen_model,
+            "model": None,
+            "requestedModel": chosen_model,
+            "reason": fallback_reason,
             "elapsedMs": elapsed_ms,
             "text": fallback_text,
             "memoryUsed": {
@@ -245,3 +306,73 @@ class AgySubscriptionEngine:
                 "private": memory_bundle.get("privateCount", 0),
             },
         }
+
+    async def author_director_plan(
+        self,
+        record: dict,
+        base_plan: dict,
+        staff_key: str,
+        staff_profile_md: str,
+        memory_bundle: dict,
+        ai_config: dict | None = None,
+        timeout_sec: int = 35,
+    ) -> tuple[dict, dict]:
+        """Authors or reworks a Stage-2 director filmPlan using agy.exe + 3-tier recalled memory (with QA defect lessons)."""
+        plan = json.loads(json.dumps(base_plan))
+        scenes_count = max(1, len(plan.get("scenes") or []))
+        mkt = str(record.get("market") or "Việt Nam")
+        lang_hint = "natural American English (12-18 words per line)" if mkt == "Nước ngoài" else "tiếng Việt tự nhiên, sắc gọn (14-20 chữ mỗi câu)"
+        qa_note = str(record.get("feedback") or "").strip()
+        rework_clause = (
+            f"\nĐẶC BIỆT LƯU Ý SỬA LỖI TỪ QA TRẢ VỀ: {qa_note}\nHãy khắc phục triệt để lỗi này và tuân thủ các bài học trong Sổ tay riêng của bạn."
+            if record.get("returned") and qa_note
+            else ""
+        )
+        prompt = (
+            f"Biên kịch phân cảnh cho hồ sơ [{record.get('id')}] '{record.get('title')}' "
+            f"(Page: {record.get('page') or 'Phim AI'}, Thị trường: {mkt}).\n"
+            f"Viết đúng {scenes_count} câu thoại phân cảnh bằng {lang_hint} và 1 caption cuốn hút cuối bài có câu hỏi mở.{rework_clause}\n"
+            f"Trả về đúng cấu trúc JSON gồm `caption` và mảng `scenes` (`idx`, `speaker`, `dialogue`)."
+        )
+        ai_res = await self.ask_staff(
+            staff_key=staff_key,
+            staff_profile_md=staff_profile_md,
+            memory_bundle=memory_bundle,
+            task_prompt=prompt,
+            ai_config=ai_config,
+            json_schema=DIRECTOR_PLAN_SCHEMA,
+            timeout_sec=timeout_sec,
+        )
+        if ai_res.get("engine") == "agy_cli" and ai_res.get("text"):
+            try:
+                raw_txt = ai_res["text"].strip()
+                if raw_txt.startswith("```"):
+                    raw_txt = raw_txt.strip("`")
+                    if raw_txt.lower().startswith("json"):
+                        raw_txt = raw_txt[4:].strip()
+                parsed = json.loads(raw_txt)
+                ai_scenes = parsed.get("scenes") if isinstance(parsed, dict) else None
+                if isinstance(ai_scenes, list) and ai_scenes:
+                    orig_scenes = plan.get("scenes") or []
+                    for i, orig_sc in enumerate(orig_scenes):
+                        if i < len(ai_scenes) and isinstance(ai_scenes[i], dict):
+                            if ai_scenes[i].get("dialogue"):
+                                orig_sc["dialogue"] = str(ai_scenes[i]["dialogue"]).strip()
+                            if ai_scenes[i].get("speaker"):
+                                orig_sc["speaker"] = str(ai_scenes[i]["speaker"]).strip()
+                    if parsed.get("caption"):
+                        plan["caption"] = str(parsed["caption"]).strip()
+            except Exception:
+                pass
+
+        plan["memoryContext"] = {
+            "staff": staff_key,
+            "engine": ai_res.get("engine"),
+            "model": ai_res.get("model"),
+            "requestedModel": ai_res.get("requestedModel"),
+            "reason": ai_res.get("reason"),
+            "recalledPrivateRules": (memory_bundle.get("privateRules") or [])[:3],
+            "recalledPageRules": (memory_bundle.get("pageRules") or [])[:3],
+            "returnedRework": bool(record.get("returned")),
+        }
+        return plan, ai_res

@@ -1,5 +1,5 @@
 # language: Python 3.11, file: verify/test_phase1_proofs.py, target: Windows 11
-"""End-to-end proof tests for Phase 1 Asks 6 & 7 (Planted QA-return learning, Permission guards, Control migration)."""
+"""End-to-end proof tests for Phase 1 Asks 6 & 7 + Round-1 Security, State Machine, and AGY Director Recall."""
 from __future__ import annotations
 
 import asyncio
@@ -11,12 +11,16 @@ import tempfile
 
 from aiohttp.test_utils import TestClient, TestServer
 
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from app import VirtualOfficeApp
+from core.rules import is_excluded_news_page
 
 
 async def run_proof_suite() -> None:
@@ -26,8 +30,23 @@ async def run_proof_suite() -> None:
         with open(real_db_json, "r", encoding="utf-8-sig") as f:
             orig_json = json.load(f)
 
+        # Seed an extra excluded-display-name record into test copy to prove migration drops "Tin Này Nghĩa Là Gì" & "@tinnaynghialagi"
+        seeded_json = json.loads(json.dumps(orig_json))
+        seeded_json.setdefault("records", []).append(
+            {
+                "id": "NEWS-DROP-01",
+                "kind": "key",
+                "stage": 0,
+                "rev": 1,
+                "title": "Bản tin thời sự",
+                "page": "Tin Này Nghĩa Là Gì",
+                "market": "Việt Nam",
+            }
+        )
         test_json = os.path.join(tmp_dir, "db.json")
-        shutil.copy2(real_db_json, test_json)
+        with open(test_json, "w", encoding="utf-8") as f:
+            json.dump(seeded_json, f, ensure_ascii=False, indent=2)
+
         test_sqlite = os.path.join(tmp_dir, "office.db")
         test_mem = os.path.join(tmp_dir, "bo-nho")
         test_pages = os.path.join(tmp_dir, "pages_sandbox")
@@ -44,45 +63,114 @@ async def run_proof_suite() -> None:
         app = office.create_web_app()
 
         async with TestClient(TestServer(app)) as client:
+            # --- SECURITY GATE (F1): Unauthenticated / Cross-Origin POSTs must be blocked ---
+            no_tok = await client.post("/api/write", json={"id": "M-101", "action": "delete"})
+            assert no_tok.status == 401, f"Expected 401 without X-Halichi-Token, got {no_tok.status}"
+
             # --- ASK 7: Control & Lossless Migration Proof ---
             st_resp = await client.get("/api/state")
             assert st_resp.status == 200, f"Expected 200 on /api/state, got {st_resp.status}"
+            assert st_resp.headers.get("Access-Control-Allow-Origin") != "*", "Wildcard CORS must not be present"
             st = await st_resp.json()
+            tok = st["sessionToken"]
+            assert tok and st["sessionActor"] == "viewer", "New session must default to least-privileged 'viewer'"
+            hdrs = {"X-Halichi-Token": tok}
 
-            orig_ids = [r["id"] for r in orig_json.get("records", []) if "tin-nay-nghia-la-gi" not in str(r.get("page", ""))]
+            cross_orig = await client.post(
+                "/api/write",
+                json={"id": "M-101", "action": "delete"},
+                headers={**hdrs, "Origin": "https://evil.example"},
+            )
+            assert cross_orig.status == 403, f"Expected 403 for foreign Origin, got {cross_orig.status}"
+
+            orig_ids = [
+                r["id"]
+                for r in orig_json.get("records", [])
+                if not is_excluded_news_page(str(r.get("page") or ""))
+                and not is_excluded_news_page(str(r.get("pageSlug") or ""))
+            ]
             migrated_ids = [r["id"] for r in st["records"]]
             assert migrated_ids == orig_ids, f"Migrated IDs mismatch: {migrated_ids} != {orig_ids}"
+            assert "NEWS-DROP-01" not in migrated_ids, "Display-name news record must be filtered at migration"
             assert len(st["staff"]) == 6, "6 rooms must be preserved"
             assert os.path.isfile(os.path.join(tmp_dir, "db.backup.json")), "Backup db.backup.json must be created"
 
-            # Control: News channel tin-nay-nghia-la-gi strictly blocked
-            bad_pg = await client.post("/api/hub", json={"action": "add_page", "name": "tin-nay-nghia-la-gi", "market": "Việt Nam"})
-            assert bad_pg.status == 400, f"Expected 400 rejecting tin-nay-nghia-la-gi, got {bad_pg.status}"
+            # Default 'viewer' session cannot write to chung even if omitting actor in body
+            viewer_write = await client.post(
+                "/api/memory/write",
+                headers=hdrs,
+                json={"tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Viewer tự ghi"},
+            )
+            assert viewer_write.status == 403, f"Viewer session must get 403 on memory write, got {viewer_write.status}"
+
+            # Switch session to CEO Linh for workflow operations
+            sw_linh = await client.post("/api/session", headers=hdrs, json={"actor": "linh"})
+            assert sw_linh.status == 200
+
+            # Control: News channel blocked across slug, @handle, and Vietnamese display name (F5)
+            for bad_nm in ("tin-nay-nghia-la-gi", "@tinnaynghialagi", "Tin Này Nghĩa Là Gì", "TinNayNghiaLaGi"):
+                bad_pg = await client.post(
+                    "/api/hub", headers=hdrs, json={"action": "add_page", "name": bad_nm, "market": "Việt Nam"}
+                )
+                assert bad_pg.status == 400, f"Expected 400 rejecting {bad_nm}, got {bad_pg.status}"
 
             # Control: Clean QA pass (stage 3 -> 4) emits NO false error lesson
             create_clean = await client.post(
                 "/api/write",
+                headers=hdrs,
                 json={
                     "kind": "key",
-                    "data": {"title": "Việt | Phim ngắn | Kiểm chứng Control Sạch | Tập 01", "market": "Việt Nam", "page": "VN Phim Gia Đình"},
+                    "data": {
+                        "title": "Việt | Phim ngắn | Kiểm chứng Control Sạch | Tập 01",
+                        "market": "Việt Nam",
+                        "page": "VN Phim Gia Đình",
+                    },
                 },
             )
             clean_id = (await create_clean.json())["id"]
+
+            # Field tampering & premature 72h decision checks (F7, F11)
+            tamper_stage = await client.post(
+                "/api/write", headers=hdrs, json={"id": clean_id, "action": "save", "data": {"stage": 6}}
+            )
+            assert tamper_stage.status == 400, "Direct stage overwrite in data must be rejected (400)"
+            premature_dec = await client.post(
+                "/api/decision", headers=hdrs, json={"id": clean_id, "data": {"decision": "Làm tiếp"}}
+            )
+            assert premature_dec.status == 400, "72h decision before stage 6 must be rejected (400)"
+
             # Move 0 -> 1 -> 2 -> 3
             for _ in range(3):
-                r_fw = await client.post("/api/write", json={"id": clean_id, "action": "forward", "data": {"producer": "Tuân"}})
+                r_fw = await client.post(
+                    "/api/write", headers=hdrs, json={"id": clean_id, "action": "forward", "data": {"producer": "Tuân"}}
+                )
                 assert r_fw.status == 200
+
+            # Revision conflict check (F7)
+            stale_rev = await client.post(
+                "/api/write",
+                headers=hdrs,
+                json={"id": clean_id, "revision": 1, "action": "save", "data": {"notes": "Ghi đè cũ"}},
+            )
+            assert stale_rev.status == 409, f"Expected 409 on stale revision, got {stale_rev.status}"
+
+            # Empty QA return note must be refused with 400 by compute_stage_transition (F3)
+            empty_qa = await client.post(
+                "/api/write", headers=hdrs, json={"id": clean_id, "action": "back", "data": {"feedback": "   "}}
+            )
+            assert empty_qa.status == 400, f"Empty QA return feedback must return 400, got {empty_qa.status}"
+
             tuan_before = (await (await client.get("/api/memory/doc?tier=rieng&target=tuan")).json())["rules"]
-            # Clean QA pass 3 -> 4
-            r_pass = await client.post("/api/write", json={"id": clean_id, "action": "forward", "data": {}})
+            r_pass = await client.post("/api/write", headers=hdrs, json={"id": clean_id, "action": "forward", "data": {}})
             pass_json = await r_pass.json()
             assert pass_json["ok"] is True and pass_json["memoryLearned"] is False
             tuan_after = (await (await client.get("/api/memory/doc?tier=rieng&target=tuan")).json())["rules"]
             assert tuan_before == tuan_after, "Clean QA pass must not add a false defect lesson"
 
-            # --- ASK 6: Planted Defect QA Rejection + FTS5 Recall + Permission Guard ---
+            # --- ASK 6: Planted Defect QA Rejection + FTS5 Recall + Stage-2 Director Plan Recall + Permission Guard ---
             create_planted = await client.post(
                 "/api/write",
+                headers=hdrs,
                 json={
                     "kind": "key",
                     "data": {
@@ -94,25 +182,42 @@ async def run_proof_suite() -> None:
             )
             planted_id = (await create_planted.json())["id"]
             for _ in range(3):
-                await client.post("/api/write", json={"id": planted_id, "action": "forward", "data": {"producer": "Hành"}})
+                await client.post(
+                    "/api/write", headers=hdrs, json={"id": planted_id, "action": "forward", "data": {"producer": "Hành"}}
+                )
 
             planted_defect = "Cảnh 02 lộ 2 nhân vật cùng mở miệng nói và âm lượng Peak RMS chỉ đạt 640 dưới ngưỡng 900"
             qa_ret = await client.post(
                 "/api/write",
+                headers=hdrs,
                 json={"id": planted_id, "action": "back", "data": {"feedback": planted_defect}},
             )
             ret_json = await qa_ret.json()
             assert qa_ret.status == 200 and ret_json["memoryLearned"] is True, "QA rejection must trigger private memory learning"
 
-            # Verify disk file bo-nho/rieng/hanh/bai-hoc.md holds the planted lesson
             hanh_md_path = os.path.join(test_mem, "rieng", "hanh", "bai-hoc.md")
             with open(hanh_md_path, "r", encoding="utf-8") as f:
                 disk_md = f.read()
             assert "Peak RMS chỉ đạt 640" in disk_md, "Disk Markdown file must contain the learned QA defect"
 
-            # Verify FTS5 search & agent prompt builder immediately surface the lesson for Hành
+            # Verify Stage-2 Director Plan endpoint recalls the learned QA lesson for rework (F2)
+            dir_plan_resp = await client.post("/api/ai-engine/director-plan", headers=hdrs, json={"id": planted_id})
+            assert dir_plan_resp.status == 200
+            dir_plan_json = await dir_plan_resp.json()
+            recalled_priv = "\n".join(dir_plan_json["filmPlan"]["memoryContext"]["recalledPrivateRules"])
+            assert "Peak RMS chỉ đạt 640" in recalled_priv, "Stage-2 director rework must recall the newly learned QA defect"
+
+            # Sandbox QA simulation must not touch Hành's real notebook (F4)
+            hanh_before_sim = open(hanh_md_path, "r", encoding="utf-8").read()
+            sim_resp = await client.post("/api/memory/simulate-qa", headers=hdrs, json={})
+            assert sim_resp.status == 200 and (await sim_resp.json())["sandbox"] is True
+            hanh_after_sim = open(hanh_md_path, "r", encoding="utf-8").read()
+            assert hanh_before_sim == hanh_after_sim, "Sandbox simulation must leave real bai-hoc.md untouched"
+
+            # Verify FTS5 search & agent prompt builder surface the lesson
             fts_resp = await client.post(
                 "/api/memory/search",
+                headers=hdrs,
                 json={"staff": "hanh", "page": "VN Rạp Phim Hào Môn", "query": "mở miệng nói Peak RMS 640"},
             )
             fts_data = await fts_resp.json()
@@ -120,27 +225,37 @@ async def run_proof_suite() -> None:
             prompt_preview = fts_data["agentPromptPreview"]["promptBlock"]
             assert "Peak RMS chỉ đạt 640" in prompt_preview, "Hành's assembled 3-tier prompt must include the learned lesson"
 
-            # Verify unauthorized write by Hành into bo-nho/chung/ is strictly rejected (403)
+            # Switch session to Hành: unauthorized write into bo-nho/chung/ AND spoofing 'owner' must both fail (403)
+            await client.post("/api/session", headers=hdrs, json={"actor": "hanh"})
             chung_before = open(os.path.join(test_mem, "chung", "luat-an-toan-bkt.md"), "r", encoding="utf-8").read()
             unauth_resp = await client.post(
                 "/api/memory/write",
-                json={"actor": "hanh", "tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Hành tự ý sửa luật công ty"},
+                headers=hdrs,
+                json={"tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Hành tự ý sửa luật công ty"},
             )
             assert unauth_resp.status == 403, f"Expected 403 when hanh writes to chung, got {unauth_resp.status}"
+            spoof_resp = await client.post(
+                "/api/memory/write",
+                headers=hdrs,
+                json={"actor": "owner", "tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Giả mạo owner"},
+            )
+            assert spoof_resp.status == 403, f"Expected 403 when hanh spoofs owner, got {spoof_resp.status}"
             chung_after = open(os.path.join(test_mem, "chung", "luat-an-toan-bkt.md"), "r", encoding="utf-8").read()
             assert chung_before == chung_after, "Rejected write must leave chung Markdown byte-for-byte unchanged"
 
-            # Verify authorized write by Linh Cute into bo-nho/chung/ succeeds (200)
+            # Switch session to Linh Cute: authorized write into bo-nho/chung/ succeeds (200)
+            await client.post("/api/session", headers=hdrs, json={"actor": "linhcute"})
             auth_resp = await client.post(
                 "/api/memory/write",
-                json={"actor": "linhcute", "tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Cấm chèn nhạc bản quyền TikTok thương mại"},
+                headers=hdrs,
+                json={"tier": "chung", "target": "luat-an-toan-bkt", "mode": "append", "rule": "Cấm chèn nhạc bản quyền TikTok thương mại"},
             )
             assert auth_resp.status == 200, "Linh Cute must be permitted to append BKT safety rules to chung"
 
             print(
                 f"PROOF SUITE PASS: migrated {len(migrated_ids)}/{len(orig_ids)} records, "
-                f"control clean pass 0 false lessons, planted QA defect learned & recalled via FTS5, "
-                f"unauthorized chung write blocked (403), authorized write accepted (200)."
+                f"origin/token/session guards verified (401/403), revision & stage guards verified (400/409), "
+                f"planted QA defect learned, recalled in Stage-2 director plan & FTS5, sandbox isolated."
             )
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)

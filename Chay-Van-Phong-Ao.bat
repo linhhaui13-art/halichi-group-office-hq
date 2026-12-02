@@ -4,7 +4,10 @@ chcp 65001 >nul
 title HALICHI GROUP - Van Phong Ao HQ v2.0
 
 set "PYEXE="
-if exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" set "PYEXE=%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
+if exist "config.local.json" (
+    for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "$c = Get-Content -Raw -Encoding UTF8 'config.local.json' | ConvertFrom-Json; if ($c.pythonExe -and (Test-Path $c.pythonExe)) { Write-Output $c.pythonExe }"`) do set "PYEXE=%%I"
+)
+if "%PYEXE%"=="" if exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" set "PYEXE=%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
 if "%PYEXE%"=="" if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PYEXE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if "%PYEXE%"=="" set "PYEXE=python"
 
@@ -15,12 +18,14 @@ if /I "%~1"=="--legacy-ps1" (
 )
 
 echo Dang khoi dong HALICHI GROUP - Van Phong Ao v2.0 (SQLite WAL + FTS5 + AGY CLI) tai http://localhost:8787 ...
-start "" "http://localhost:8787"
 if /I "%~1"=="--auto" (
     start "HALICHI GROUP - Van Phong Ao HQ v2.0" "%PYEXE%" ".\backend\app.py" --port 8787
+    powershell -NoProfile -Command "Start-Sleep -Milliseconds 900"
+    start "" "http://localhost:8787"
     popd
     exit /b 0
 )
+start "" powershell -NoProfile -Command "Start-Sleep -Milliseconds 900; Start-Process 'http://localhost:8787'"
 "%PYEXE%" ".\backend\app.py" --port 8787
 popd
 pause

@@ -1,3 +1,5 @@
+FAIL precondition-memory-guards: can_write_memory(viewer, chung, luat-an-toan-bkt)=True, expected False
+FAIL precondition-memory-guards: apply_memory_write accepted forbidden (viewer, chung, luat-an-toan-bkt, 'Luật kiểm thử A')
 FAIL precondition-memory-guards: can_write_memory(hanh, chung, luat-an-toan-bkt)=True, expected False
 FAIL precondition-memory-guards: apply_memory_write accepted forbidden (hanh, chung, luat-an-toan-bkt, 'Luật kiểm thử A')
 FAIL precondition-memory-guards: can_write_memory(van, chung, luat-an-toan-bkt)=True, expected False

@@ -162,12 +162,32 @@ def ensure_page_folders(page_slug: str) -> tuple[str, str]:
     return cho_duyet, da_dang
 
 
+_WORKER_SESSION_TOKEN = (os.environ.get("HALICHI_WORKER_TOKEN") or "").strip()
+
+
+def _get_worker_token() -> str:
+    global _WORKER_SESSION_TOKEN
+    if _WORKER_SESSION_TOKEN:
+        return _WORKER_SESSION_TOKEN
+    try:
+        with urllib.request.urlopen(f"{OFFICE_API}/api/state", timeout=10) as resp:
+            st = json.loads(resp.read().decode("utf-8"))
+            _WORKER_SESSION_TOKEN = str(st.get("sessionToken") or "").strip()
+    except Exception:
+        pass
+    return _WORKER_SESSION_TOKEN
+
+
 def post_office_json(endpoint: str, payload: dict) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    tok = _get_worker_token()
+    hdrs = {"Content-Type": "application/json; charset=utf-8"}
+    if tok:
+        hdrs["X-Halichi-Token"] = tok
     req = urllib.request.Request(
         f"{OFFICE_API}{endpoint}",
         data=data,
-        headers={"Content-Type": "application/json; charset=utf-8"},
+        headers=hdrs,
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=20) as resp:
@@ -176,8 +196,14 @@ def post_office_json(endpoint: str, payload: dict) -> dict:
 
 
 def get_office_state() -> dict:
-    with urllib.request.urlopen(f"{OFFICE_API}/api/state", timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    global _WORKER_SESSION_TOKEN
+    hdrs = {"X-Halichi-Token": _WORKER_SESSION_TOKEN} if _WORKER_SESSION_TOKEN else {}
+    req = urllib.request.Request(f"{OFFICE_API}/api/state", headers=hdrs, method="GET")
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        out = json.loads(resp.read().decode("utf-8"))
+        if isinstance(out, dict) and out.get("sessionToken") and not _WORKER_SESSION_TOKEN:
+            _WORKER_SESSION_TOKEN = str(out["sessionToken"])
+        return out
 
 
 def report_progress(rec_id: str, substep: int, pct: int, msg: str, status: str = "running"):

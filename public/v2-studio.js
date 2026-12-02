@@ -36,8 +36,13 @@
   }
 
   function actorKeyFromProfile() {
-    if (typeof currentProfile === 'undefined' || !currentProfile?.name) return 'owner';
+    if (window.halichiSessionActor && window.halichiSessionActor !== 'viewer') {
+      return window.halichiSessionActor;
+    }
+    if (typeof currentProfile === 'undefined' || !currentProfile?.name) return 'linh';
+    if (currentProfile.username) return String(currentProfile.username).toLowerCase();
     const nm = String(currentProfile.name).trim().toLowerCase();
+    if (nm.includes('chủ dự án') || nm === 'owner') return 'owner';
     if (nm.includes('linh cute')) return 'linhcute';
     if (nm.startsWith('linh')) return 'linh';
     if (nm.includes('vân') || nm.includes('van')) return 'van';
@@ -47,11 +52,10 @@
     if (nm.includes('thủy') || nm.includes('thuy')) return 'thuy';
     if (nm.includes('lan')) return 'lan';
     if (nm.includes('thảo') || nm.includes('thao')) return 'thao';
-    return 'owner';
+    return 'viewer';
   }
 
   function canCurrentActorWrite(tier, target) {
-    if (!strictAuth) return true;
     const ak = actorKeyFromProfile();
     if (ak === 'owner') return true;
     if (tier === 'chung') return ['linh', 'linhcute'].includes(ak);
@@ -60,13 +64,37 @@
     return false;
   }
 
+  async function ensureSessionToken() {
+    if (window.halichiSessionToken) return window.halichiSessionToken;
+    const st = await fetch('./api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (st && st.sessionToken) {
+      window.halichiSessionToken = st.sessionToken;
+      if (st.sessionActor === 'viewer') {
+        const ak = actorKeyFromProfile() || 'linh';
+        await fetch('./api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Halichi-Token': st.sessionToken },
+          body: JSON.stringify({ actor: ak }),
+        }).catch(() => {});
+        window.halichiSessionActor = ak;
+      } else if (st.sessionActor) {
+        window.halichiSessionActor = st.sessionActor;
+      }
+    }
+    return window.halichiSessionToken || '';
+  }
+
   async function v2Api(path, body) {
     if (typeof staticHostMode !== 'undefined' && staticHostMode) {
       return v2OfflineFallback(path, body);
     }
+    const tok = await ensureSessionToken();
+    const hdrs = {};
+    if (body) hdrs['Content-Type'] = 'application/json';
+    if (tok) hdrs['X-Halichi-Token'] = tok;
     const res = await fetch('./api/' + path, {
       method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: hdrs,
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(async () => ({ ok: false, error: await res.text() }));
@@ -188,8 +216,14 @@
         </button>
       </div>
       <div class="v2-tele-right">
-        <button type="button" class="v2-pill ${schedOn ? 'live' : ''}" data-v2-sched="1" style="min-height:44px">
-          Lịch trực nền: ${schedOn ? `Mỗi ${V2.scheduler.intervalMinutes} phút` : 'Đang tắt'}
+        <button type="button" class="v2-pill ${V2.scheduler?.lastError ? 'warn' : schedOn ? 'live' : ''}" data-v2-sched="1" style="min-height:44px" title="${esc(V2.scheduler?.lastError || '')}">
+          Lịch trực nền: ${
+            V2.scheduler?.lastError
+              ? 'Lỗi ca trực (xem chi tiết)'
+              : schedOn
+                ? `Mỗi ${V2.scheduler.intervalMinutes} phút`
+                : 'Đang tắt'
+          }
         </button>
         <button type="button" class="v2-pill" data-v2-toggle-look="1" style="min-height:44px" title="Đổi giao diện màu Ngọc Lục Bảo hoặc Tím Hoàng Gia">
           Giao diện: ${V2.look === 'emerald' ? 'Ngọc Lục Bảo' : 'Tím Hoàng Gia'}
@@ -217,8 +251,8 @@
     if (!w) return;
     const ov = V2.memoryOverview || v2OfflineFallback('memory/overview');
     const doc = V2.selectedDoc || v2OfflineFallback('memory/doc');
-    const actorName = typeof currentProfile !== 'undefined' ? currentProfile.name : 'Chủ dự án';
-    const actorKey = actorKeyFromProfile();
+    const actorName = typeof currentProfile !== 'undefined' ? currentProfile.name : 'Linh';
+    const actorRole = typeof currentProfile !== 'undefined' && currentProfile.role ? currentProfile.role : 'CEO · Điều phối';
     const writable = canCurrentActorWrite(doc.tier, doc.target);
 
     const renderDocButtons = (list) =>
@@ -264,15 +298,15 @@
             <p class="muted">Mọi bài học lưu gốc bằng file <code>.md</code> mở đọc được trực tiếp, tự động đánh chỉ mục tìm kiếm siêu tốc.</p>
           </div>
           <div class="actions" style="margin-top:0">
-            <button type="button" class="primary" data-v2-demo-moment="1" title="Chạy thử luồng Linh Cute trả sửa ở Stage 3 và xem Hành tự động ghi nhớ vào Sổ tay riêng + FTS5">
+            <button type="button" class="primary" data-v2-demo-moment="1" title="Chạy hộp cát cô lập (không ghi đè dữ liệu thật, không bật worker) kiểm chứng QA trả sửa Stage 3 → FTS5">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              Mô phỏng QA Trả sửa → Tự học tức thì
+              Hộp cát kiểm thử: QA Trả sửa → FTS5
             </button>
             <a href="./api/memory/export" download="HALICHI-Bo-Nho-3-Tang.md" class="v2-pill live" style="text-decoration:none;min-height:44px">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"/></svg>
               Xuất toàn bộ Bộ nhớ (.md)
             </a>
-            <span class="chip work">Quyền hiện tại: ${esc(actorName)} (${strictAuth ? 'Khóa phân quyền' : 'Chủ dự án'})</span>
+            <span class="chip work">Phân quyền Bộ nhớ: ${esc(actorName)} (${esc(actorRole)}) · Khóa 3 tầng bật</span>
           </div>
         </div>
 
@@ -458,11 +492,16 @@
   }
 
   function openSchedulerModal() {
-    const s = V2.scheduler || { enabled: false, intervalMinutes: 30, autoCeo: false };
+    const s = V2.scheduler || { enabled: false, intervalMinutes: 30, autoCeo: false, lastError: '' };
     openModal(`
       <div class="kicker">TỰ ĐỘNG HOÁ CA TRỰC NỀN</div>
       <h2>Lịch trực tự động 9 Nhân sự AI</h2>
       <p class="muted">Máy chủ Python tự động đánh thức các phòng ban theo chu kỳ cố định mà không cần mở trình duyệt.</p>
+      ${
+        s.lastError
+          ? `<div class="mem-perm-banner locked" style="margin-top:12px">⚠ Ca trực gần nhất gặp lỗi (đã tự giãn chu kỳ chống lặp): ${esc(s.lastError)}</div>`
+          : ''
+      }
       <form id="v2SchedForm" style="margin-top:14px">
         <div class="pair">
           <label>Trạng thái lịch chạy nền
@@ -488,19 +527,17 @@
     `);
   }
 
-  // Hook into global sync() and draw() cleanly
+  // Hook into global sync() and draw() cleanly without minting duplicate sessions
   const origSync = window.sync;
   if (typeof origSync === 'function') {
     window.sync = async function () {
       const res = await origSync.apply(this, arguments);
       try {
-        if (!(typeof staticHostMode !== 'undefined' && staticHostMode)) {
-          const st = await fetch('./api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-          if (st) {
-            if (st.memorySummary) V2.memorySummary = st.memorySummary;
-            if (st.aiEngine) V2.aiEngine = st.aiEngine;
-            if (st.scheduler) V2.scheduler = st.scheduler;
-          }
+        const st = window.lastStatePayload;
+        if (st) {
+          if (st.memorySummary) V2.memorySummary = st.memorySummary;
+          if (st.aiEngine) V2.aiEngine = st.aiEngine;
+          if (st.scheduler) V2.scheduler = st.scheduler;
         }
       } catch {}
       renderTelemetryStrip();
@@ -618,7 +655,6 @@
     } else if (d.memCompact) {
       try {
         const res = await v2Api('memory/compact', {
-          actor: strictAuth ? actorKeyFromProfile() : 'owner',
           tier: V2.selectedTier,
           target: V2.selectedTarget,
         });
@@ -643,43 +679,24 @@
     } else if (d.v2DemoMoment) {
       b.disabled = true;
       try {
-        const created = await v2Api('write', {
-          kind: 'key',
-          data: {
-            title: 'Việt | Phim ngắn | Thử nghiệm phản xạ QA Tự học | Tập 01',
-            market: 'Việt Nam',
-            page: 'VN Rạp Phim Hào Môn',
-          },
-        });
-        const cid = created.id;
-        for (let i = 0; i < 3; i++) {
-          await v2Api('write', { id: cid, action: 'forward', data: { producer: 'Hành' } });
-        }
-        const defectMsg = 'Cảnh 01 đạo cụ hộp gỗ chưa sát mép bàn 0.1s & phụ đề dòng 2 dài 24 chữ';
-        await v2Api('write', { id: cid, action: 'back', data: { feedback: defectMsg } });
-        await v2Api('write', { id: cid, action: 'delete' });
-
+        const simRes = await v2Api('memory/simulate-qa', {});
         V2.selectedTier = 'rieng';
         V2.selectedTarget = 'hanh';
         V2.rawEditMode = false;
         V2.justFlashed = true;
         await loadMemoryStudioData();
-        const searchRes = await v2Api('memory/search', {
-          staff: 'hanh',
-          page: 'VN Rạp Phim Hào Môn',
-          query: 'hộp gỗ sát mép bàn 0.1s',
-        });
         V2.ftsStaff = 'hanh';
         V2.ftsQuery = 'hộp gỗ sát mép bàn 0.1s';
         V2.ftsResult = {
-          engineLabel: `Tự động nạp tức thì vào prompt kế tiếp của HÀNH (${searchRes.count} dòng khớp)`,
-          text: searchRes.agentPromptPreview?.promptBlock || '',
+          engineLabel: `Hộp cát cô lập — Không ghi đè dữ liệu thật (${simRes.count} dòng khớp FTS5)`,
+          text: simRes.agentPromptPreview?.promptBlock || '',
         };
         renderMemoryWorkspace();
+        document.getElementById('ftsPreviewBox')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         setTimeout(() => {
           V2.justFlashed = false;
         }, 900);
-        toast('Đã kích hoạt QA Trả sửa → Hành vừa tự ghi bài học vào Sổ tay riêng & FTS5!');
+        toast('Đã kiểm thử QA Trả sửa → FTS5 trong hộp cát sạch (0 rác ghi vào sổ thật)!');
       } catch (err) {
         toast(err.message);
       } finally {
@@ -714,7 +731,6 @@
       const rule = new FormData(f).get('rule');
       try {
         V2.selectedDoc = await v2Api('memory/write', {
-          actor: strictAuth ? actorKeyFromProfile() : 'owner',
           tier: V2.selectedTier,
           target: V2.selectedTarget,
           mode: 'append',
@@ -731,7 +747,6 @@
       const rawMarkdown = new FormData(f).get('rawMarkdown');
       try {
         V2.selectedDoc = await v2Api('memory/write', {
-          actor: strictAuth ? actorKeyFromProfile() : 'owner',
           tier: V2.selectedTier,
           target: V2.selectedTarget,
           mode: 'raw',
@@ -750,7 +765,6 @@
       const rule = new FormData(f).get('rule');
       try {
         await v2Api('memory/write', {
-          actor: strictAuth ? actorKeyFromProfile() : 'owner',
           tier: 'rieng',
           target: sk,
           mode: 'append',
@@ -778,8 +792,9 @@
             page: V2.ftsPage,
             prompt: V2.ftsQuery || 'Tóm tắt các nguyên tắc quan trọng nhất bạn đang nhớ.',
           });
+          const modelLabel = ans.model || ans.reason || 'tổng hợp nội bộ';
           V2.ftsResult = {
-            engineLabel: `${ans.engine} · ${ans.model} (${ans.elapsedMs}ms)`,
+            engineLabel: `${ans.engine} · ${modelLabel} (${ans.elapsedMs}ms)`,
             text: ans.text,
           };
         } else {

@@ -196,7 +196,17 @@ let items = [];
 let staff = structuredClone(defaultStaff);
 let roles = { reviewer: 'linhcute@halichi.vn' };
 let strictAuth = false;
+window.halichiSessionToken = '';
+window.halichiSessionActor = 'viewer';
+const OWNER_ACCOUNT_ENTRY = {
+  username: 'owner',
+  name: 'Chủ dự án',
+  role: 'Toàn quyền hệ thống & Bộ nhớ',
+  roleType: 'ceo',
+  homeRoom: 0,
+};
 let accounts = [
+  OWNER_ACCOUNT_ENTRY,
   { username: 'linh', name: 'Linh', role: 'CEO · Điều phối', roleType: 'ceo', homeRoom: 0 },
   { username: 'van', name: 'Vân', role: 'Nghiên cứu Key Ngoại', roleType: 'member', homeRoom: 1 },
   { username: 'hanh', name: 'Hành', role: 'Sản xuất Video chính', roleType: 'member', homeRoom: 2 },
@@ -2238,21 +2248,35 @@ let staticHostMode = location.protocol === 'file:' || location.hostname.endsWith
 
 async function api(path, body) {
   if (staticHostMode) return localApiFallback(path, body);
+  let res;
   try {
-    const res = await fetch('./api/' + path, {
+    const hdrs = {};
+    if (body) hdrs['Content-Type'] = 'application/json';
+    if (window.halichiSessionToken) hdrs['X-Halichi-Token'] = window.halichiSessionToken;
+    res = await fetch('./api/' + path, {
       method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: hdrs,
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (res.status === 404 || res.status === 405) {
-      if (path === 'state' || path === 'records') staticHostMode = true;
-      return localApiFallback(path, body);
-    }
-    if (!res.ok) throw Error((await res.text()).slice(0, 220));
-    return await res.json();
-  } catch (err) {
+  } catch {
     return localApiFallback(path, body);
   }
+  if (res.status === 404 || res.status === 405) {
+    if (path === 'state' || path === 'records') {
+      staticHostMode = true;
+      return localApiFallback(path, body);
+    }
+  }
+  if (!res.ok) {
+    const rawErr = await res.text();
+    let msg = rawErr;
+    try {
+      const parsed = JSON.parse(rawErr);
+      if (parsed && parsed.error) msg = parsed.error;
+    } catch {}
+    throw Error(String(msg || `HTTP ${res.status}`).slice(0, 240));
+  }
+  return await res.json();
 }
 
 function localApiFallback(path, body) {
@@ -2444,18 +2468,33 @@ function localApiFallback(path, body) {
 async function sync() {
   try {
     const st = await api('state');
+    window.lastStatePayload = st;
+    if (st && st.sessionToken) {
+      window.halichiSessionToken = st.sessionToken;
+      window.halichiSessionActor = st.sessionActor || window.halichiSessionActor;
+    }
     if (st && Array.isArray(st.records)) {
       items = st.records;
       if (Array.isArray(st.staff) && st.staff.length === 6) staff = st.staff;
       if (st.roles) roles = st.roles;
       if (typeof st.strictAuth === 'boolean') strictAuth = st.strictAuth;
-      if (Array.isArray(st.accounts) && st.accounts.length) accounts = st.accounts;
+      if (Array.isArray(st.accounts) && st.accounts.length) {
+        accounts = st.accounts.some((a) => a.username === 'owner')
+          ? st.accounts
+          : [OWNER_ACCOUNT_ENTRY, ...st.accounts];
+      }
       if (Array.isArray(st.pages)) pages = st.pages;
       if (Array.isArray(st.meetings) && st.meetings.length === 6) meetings = st.meetings;
       if (Array.isArray(st.eodReports)) eodReports = st.eodReports;
       if (Array.isArray(st.docs)) docs = st.docs;
       if (st.roomChats) roomChats = st.roomChats;
       if (Array.isArray(st.notifications)) notifications = st.notifications;
+      if (!staticHostMode && window.halichiSessionToken && st.sessionActor === 'viewer') {
+        const curAcc = accounts.find((a) => sameName(a.name, currentProfile.name));
+        const initActor = curAcc ? curAcc.username : 'linh';
+        const sRes = await api('session', { actor: initActor }).catch(() => null);
+        if (sRes && sRes.actor) window.halichiSessionActor = sRes.actor;
+      }
     } else {
       items = await api('records');
     }
@@ -2720,12 +2759,17 @@ document.addEventListener('click', async (e) => {
       const ini =
         parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : acc.name.slice(0, 2).toUpperCase();
       currentProfile = {
+        username: acc.username,
         name: acc.name,
         role: acc.role,
         initials: ini,
         roleType: acc.roleType || 'member',
         homeRoom: acc.homeRoom || 0,
       };
+      if (!staticHostMode && window.halichiSessionToken) {
+        const sRes = await api('session', { actor: acc.username }).catch(() => null);
+        if (sRes && sRes.actor) window.halichiSessionActor = sRes.actor;
+      }
       draw();
       openAccountModal();
       toast(`Đã chuyển sang tài khoản: ${acc.name} (${acc.role})`);

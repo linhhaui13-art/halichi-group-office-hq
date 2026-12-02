@@ -1,5 +1,5 @@
 # language: Python 3.11, file: backend/core/rules.py, target: Windows 11
-"""Pure domain rules for 3-tier memory access control, page slug isolation, and Kanban stage transitions."""
+"""Pure domain rules for 3-tier memory access control, page slug isolation, record sanitization, and Kanban stage transitions."""
 from __future__ import annotations
 
 import copy
@@ -7,6 +7,8 @@ import re
 import unicodedata
 
 EXCLUDED_SLUGS: frozenset[str] = frozenset({"tin-nay-nghia-la-gi"})
+EXCLUDED_COMPACT_TOKENS: frozenset[str] = frozenset({"tinnaynghialagi"})
+
 CHUNG_WRITERS: frozenset[str] = frozenset({"owner", "linh", "linhcute"})
 PAGES_WRITERS: frozenset[str] = frozenset({"owner", "linh", "thuy", "lan", "thao"})
 STAFF_KEYS: tuple[str, ...] = (
@@ -40,6 +42,54 @@ PRODUCER_TO_KEY: dict[str, str] = {
     "thao": "thao",
 }
 
+EDITABLE_NUM_FIELDS: frozenset[str] = frozenset({"v24", "e24", "v72", "e72", "amount", "substep"})
+EDITABLE_STR_FIELDS: frozenset[str] = frozenset(
+    {
+        "title",
+        "category",
+        "source",
+        "notes",
+        "deadline",
+        "market",
+        "page",
+        "filmDuration",
+        "scriptMode",
+        "researcher",
+        "producer",
+        "observed",
+        "script",
+        "draft",
+        "subs",
+        "thumb",
+        "muse",
+        "caption",
+        "rights",
+        "format",
+        "slot",
+        "planned",
+        "link",
+        "actual",
+        "feedback",
+        "conclusion",
+    }
+)
+EDITABLE_OBJ_FIELDS: frozenset[str] = frozenset({"filmPlan"})
+FORBIDDEN_CLIENT_FIELDS: frozenset[str] = frozenset(
+    {
+        "id",
+        "stage",
+        "rev",
+        "kind",
+        "history",
+        "versions",
+        "returned",
+        "closed",
+        "decision",
+        "childId",
+        "parentId",
+    }
+)
+
 
 def normalize_vi_slug(text: str) -> str:
     if not text:
@@ -50,11 +100,22 @@ def normalize_vi_slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", stripped.lower()).strip("-")
 
 
+def is_excluded_news_page(text: str) -> bool:
+    """Blocks tin-nay-nghia-la-gi in slug, @handle, CamelCase, URL, or Vietnamese display-name form."""
+    if not text:
+        return False
+    slug = normalize_vi_slug(text)
+    if slug in EXCLUDED_SLUGS or "tin-nay-nghia-la-gi" in slug:
+        return True
+    compact = slug.replace("-", "")
+    return any(tok in compact for tok in EXCLUDED_COMPACT_TOKENS)
+
+
 def normalize_actor_key(actor: str) -> str:
     if not actor:
         return ""
     raw = str(actor).strip().lower()
-    if raw in ("owner", "ethan", "admin", "an0n"):
+    if raw == "owner":
         return "owner"
     if raw in PRODUCER_TO_KEY:
         return PRODUCER_TO_KEY[raw]
@@ -77,10 +138,12 @@ def normalize_actor_key(actor: str) -> str:
 
 
 def resolve_film_page_slug(page_name: str, market: str = "Việt Nam") -> str | None:
+    if is_excluded_news_page(page_name):
+        return None
     raw = normalize_vi_slug(page_name)
     if not raw:
         raw = "phim-gia-dinh"
-    if raw in EXCLUDED_SLUGS or "tin-nay-nghia-la-gi" in raw:
+    if is_excluded_news_page(raw):
         return None
     mkt_raw = normalize_vi_slug(market)
     prefix = "us-" if mkt_raw in ("nuoc-ngoai", "us", "global", "english") else "vn-"
@@ -90,7 +153,7 @@ def resolve_film_page_slug(page_name: str, market: str = "Việt Nam") -> str | 
         slug = f"vn-phim-{raw}"
     else:
         slug = f"{prefix}{raw}"
-    if slug in EXCLUDED_SLUGS or "tin-nay-nghia-la-gi" in slug:
+    if is_excluded_news_page(slug):
         return None
     return slug
 
@@ -102,6 +165,8 @@ def can_write_memory(actor: str, tier: str, target: str = "") -> bool:
         return actor_key in CHUNG_WRITERS
     if tier_norm == "pages":
         if actor_key not in PAGES_WRITERS:
+            return False
+        if not (target or "").strip() or is_excluded_news_page(target):
             return False
         slug = resolve_film_page_slug(target)
         return slug is not None
@@ -163,8 +228,8 @@ def apply_memory_write(
     return next_state
 
 
-def compact_rules_list(lines: list[str], max_items: int = 50) -> list[str]:
-    if max_items < 1:
+def compact_rules_list(lines: list[str], max_items: int | None = None) -> list[str]:
+    if max_items is not None and max_items < 1:
         raise ValueError("max_items phải >= 1")
     seen: set[str] = set()
     unique_reversed: list[str] = []
@@ -178,9 +243,44 @@ def compact_rules_list(lines: list[str], max_items: int = 50) -> list[str]:
         seen.add(key)
         unique_reversed.append(stripped)
     unique_ordered = list(reversed(unique_reversed))
-    if len(unique_ordered) > max_items:
+    if max_items is not None and len(unique_ordered) > max_items:
         unique_ordered = unique_ordered[-max_items:]
     return unique_ordered
+
+
+def _parse_optional_number(val):
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        f = float(s)
+        return int(f) if f.is_integer() else f
+    except ValueError:
+        return None
+
+
+def apply_editable_fields(record: dict, data: dict) -> dict:
+    """Applies only allow-listed editable fields onto a copy of record; rejects direct id or stage tampering."""
+    if not isinstance(data, dict):
+        return copy.deepcopy(record)
+    if "id" in data and str(data["id"] or "").strip() and str(data["id"]).strip() != str(record.get("id") or ""):
+        raise ValueError("Không được phép ghi đè mã định danh (id) của hồ sơ.")
+    if "stage" in data and str(data["stage"]) != str(record.get("stage", 0)):
+        raise ValueError("Không được phép nhảy cóc hoặc ghi đè trực tiếp trường stage.")
+
+    updated = copy.deepcopy(record)
+    for k, v in data.items():
+        if k in FORBIDDEN_CLIENT_FIELDS or k == "stepName":
+            continue
+        if k in EDITABLE_NUM_FIELDS:
+            updated[k] = _parse_optional_number(v)
+        elif k in EDITABLE_OBJ_FIELDS and isinstance(v, dict):
+            updated[k] = copy.deepcopy(v)
+        elif k in EDITABLE_STR_FIELDS:
+            updated[k] = str(v) if v is not None else ""
+    return updated
 
 
 def compute_stage_transition(
@@ -191,9 +291,10 @@ def compute_stage_transition(
 ) -> tuple[dict, dict | None]:
     if not isinstance(record, dict):
         raise ValueError("Hồ sơ không hợp lệ.")
-    page_val = str(record.get("page") or record.get("pageSlug") or "").strip()
-    if page_val and resolve_film_page_slug(page_val, str(record.get("market") or "Việt Nam")) is None:
-        raise ValueError("Page tin tức không được phép đi vào luồng sản xuất phim.")
+    for pg_field in ("page", "pageSlug"):
+        pg_val = str(record.get(pg_field) or "").strip()
+        if pg_val and resolve_film_page_slug(pg_val, str(record.get("market") or "Việt Nam")) is None:
+            raise ValueError("Page tin tức không được phép đi vào luồng sản xuất phim.")
 
     cur_stage = int(record.get("stage", 0))
     if cur_stage < 0 or cur_stage > 6:
@@ -213,20 +314,24 @@ def compute_stage_transition(
             updated["feedback"] = feedback.strip()
     elif act in ("back", "qa_return"):
         if cur_stage == 3:
-            note = (feedback or updated.get("feedback") or "").strip()
+            note = (feedback or "").strip()
             if not note:
                 raise ValueError("Trả sửa từ Kiểm duyệt (stage 3 -> 2) bắt buộc phải có ghi chú lỗi.")
-            producer_raw = str(updated.get("producer") or "Hành")
+            producer_raw = str(updated.get("producer") or "Hành").strip()
             producer_key = normalize_actor_key(producer_raw)
             if producer_key not in STAFF_KEYS:
-                producer_key = "hanh"
+                raise ValueError(
+                    f"Nhân sự sản xuất '{producer_raw}' không hợp lệ (chỉ gán cho 9 nhân sự AI chuẩn)."
+                )
             updated["stage"] = 2
             updated["substep"] = 0
             updated["returned"] = True
             updated["feedback"] = note
             updated["autoJobStatus"] = "returned"
             rec_id = str(updated.get("id") or "HL-UNKNOWN")
-            lesson_text = f"[{date_tag}] [{rec_id}] Tránh lỗi QA trả sửa: {note}"
+            title_short = str(updated.get("title") or "").split("|")[-1].strip()[:60]
+            title_part = f" ({title_short})" if title_short else ""
+            lesson_text = f"[{date_tag}] [QA Trả sửa · {rec_id}]{title_part} Lỗi cần tránh: {note}"
             lesson_event = {
                 "actor": producer_key,
                 "tier": "rieng",

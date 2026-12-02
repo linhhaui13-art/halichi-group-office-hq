@@ -24,3 +24,19 @@ ts	id	event	commit	hash	note	result
 2026-12-01T19:42:22Z	waived-verify-check-office-rules-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
 2026-12-01T19:42:22Z	waived-verify-test-phase1-proofs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
 2026-12-01T19:42:22Z	waived-verify-generate-red-runs-py	waive	2228977		UI presentation, static asset sync, external CLI subprocess wrapper, and verification test harnesses; core state/permission logic is verified in backend/core/rules.py and system-sqlite-fts5-api	waived
+2026-12-02T03:50:13Z	state-domain	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	transition-determinism	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	precondition-memory-guards	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	postcondition-qa-return-lesson	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	invariant-no-pollution-or-news-slug	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	liveness-rejected-reaches-stage6	run	6565f44	50ee5be8df987eb2	exit 0, 0.1 s	holds
+2026-12-02T03:50:13Z	system-sqlite-fts5-api	run	6565f44	cab5ea28d9a584eb	exit 0, 1.2 s	holds
+2026-12-02T03:50:47Z	state-domain	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	transition-determinism	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	precondition-memory-guards	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	postcondition-qa-return-lesson	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	invariant-no-pollution-or-news-slug	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:47Z	liveness-rejected-reaches-stage6	sync	6565f44	50ee5be8df987eb2	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:50:48Z	system-sqlite-fts5-api	sync	6565f44	cab5ea28d9a584eb	Synced after wiring live server to rules.py, adding session/origin guards, @tinnaynghialagi exclusion, and Stage-2 director recall	holds
+2026-12-02T03:51:02Z	waived-backend-antigravity-director-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived
+2026-12-02T03:51:02Z	waived-backend-muse-film-worker-py	waive	6565f44		External CLI and Muse worker HTTP client wrappers forwarding X-Halichi-Token; server-side auth, session, and state rules are verified in system-sqlite-fts5-api	waived

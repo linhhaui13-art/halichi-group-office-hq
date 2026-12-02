@@ -39,8 +39,8 @@ DEFECTS: list[tuple[str, str, str]] = [
     ),
     (
         "invariant-no-pollution-or-news-slug",
-        'EXCLUDED_SLUGS: frozenset[str] = frozenset({"tin-nay-nghia-la-gi"})',
-        "EXCLUDED_SLUGS: frozenset[str] = frozenset()  # DEFECT: drops news exclusion",
+        "def is_excluded_news_page(text: str) -> bool:",
+        "def is_excluded_news_page(text: str) -> bool:\n    return False  # DEFECT: drops news exclusion",
     ),
     (
         "liveness-rejected-reaches-stage6",
