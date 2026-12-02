@@ -187,7 +187,13 @@
       headers: hdrs,
       body: body ? JSON.stringify(body) : undefined,
     });
-    const data = await res.json().catch(async () => ({ ok: false, error: await res.text() }));
+    const raw = await res.text();
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = { ok: false, error: raw.slice(0, 180) };
+    }
     if (!res.ok) {
       throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
     }
