@@ -406,6 +406,9 @@ class MemoryManager:
                 item["workingDraft"] = self.get_working_draft(d["target"])
             grouped.setdefault(d["tier"], []).append(item)
 
+        order_map = {k: idx for idx, k in enumerate(STAFF_KEYS)}
+        grouped["rieng"].sort(key=lambda x: order_map.get(x["target"], 999))
+
         return {
             "ok": True,
             "totalDocs": len(docs),

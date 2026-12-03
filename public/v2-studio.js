@@ -123,7 +123,7 @@
         chip.id = 'hdrSchedBtn';
         chip.className = 'hdr-btn v2-hdr-sched';
         chip.dataset.v2Sched = '1';
-        chip.title = 'Lịch trực tự động 9 Nhân sự AI đang bật — bấm để cấu hình';
+        chip.title = 'Lịch trực tự động 14 Nhân sự AI đang bật — bấm để cấu hình';
         hdrRight.insertBefore(chip, hdrRight.firstElementChild);
       }
       chip.hidden = !schedOn;
@@ -745,7 +745,7 @@
         <div class="panel">
           <div class="head">
             <div>
-              <h2>Danh mục 15 Sổ tay Quy tắc & Bài học</h2>
+              <h2>Danh mục ${V2.memoryOverview?.totalDocs || 20} Sổ tay Quy tắc & Bài học</h2>
               <p class="muted">${esc(V2.memoryLoadError || 'Đang tải dữ liệu sổ tay từ máy chủ…')}</p>
             </div>
             <button type="button" class="primary" data-v2-retry-memory="1">Thử tải lại</button>
@@ -775,7 +775,7 @@
 
     const permExplain =
       doc.tier === 'chung'
-        ? 'Tầng 1 (Quy tắc Chung Công ty): Cả 14 nhân sự luôn đọc trước khi làm. Chỉ Chủ dự án, CEO Linh và Linh Cute được sửa.'
+        ? 'Tầng 1 (Quy tắc Chung Công ty): Cả 14 nhân sự luôn đọc trước khi làm. Chỉ Chủ dự án, Linh CEO, An Kiểm duyệt Kỹ thuật và Linh Cute được sửa.'
         : doc.tier === 'pages'
           ? 'Tầng 2 (Sổ tay Theo Fanpage): Tự động nạp khi làm phim thuộc kênh này. Quyền ghi: Chủ dự án, CEO Linh, Thủy, Lan, Thảo.'
           : `Tầng 3 (Sổ tay Riêng của ${targetPersonLabel}): Lưu các lỗi cần tránh và kinh nghiệm riêng. Chỉ chính ${targetPersonLabel} hoặc Chủ dự án được sửa.`;
@@ -803,7 +803,7 @@
     const ms = V2.momentShowcase;
     const permShort =
       doc.tier === 'chung'
-        ? 'Quyền sửa: Chủ dự án, CEO Linh, Linh Cute'
+        ? 'Quyền sửa: Chủ dự án, Linh CEO, An Kỹ thuật, Linh Cute'
         : doc.tier === 'pages'
           ? 'Quyền sửa: Chủ dự án, CEO Linh, Thủy, Lan, Thảo'
           : `Quyền sửa: ${targetPersonLabel} hoặc Chủ dự án`;
@@ -843,7 +843,7 @@
       <div class="panel" style="margin-bottom:18px">
         <div class="head">
           <div>
-            <h2>Danh mục 15 Sổ tay Quy tắc & Bài học</h2>
+            <h2>Danh mục ${V2.memoryOverview?.totalDocs || 20} Sổ tay Quy tắc & Bài học</h2>
             <p class="muted">Lưu trực tiếp thành file chữ <code>.md</code> dễ đọc trên máy, tự động tra cứu bài học liên quan trước mỗi tập phim.</p>
           </div>
           <div class="actions" style="margin-top:0">
@@ -888,7 +888,7 @@
               ${renderDocButtons(ov.tiers?.pages)}
             </div>
             <div class="mem-tier-group">
-              <div class="mem-tier-label"><span>3. Sổ tay Riêng 9 Nhân sự</span><span>9 người</span></div>
+              <div class="mem-tier-label"><span>3. Sổ tay Riêng ${(ov.tiers?.rieng || []).length || 14} Nhân sự</span><span>${(ov.tiers?.rieng || []).length || 14} người</span></div>
               ${renderDocButtons(ov.tiers?.rieng)}
             </div>
           </div>
@@ -1199,7 +1199,7 @@
         </div>
         ${
           modelsList.length === 0
-            ? `<div style="padding:0 18px 18px"><div class="mem-perm-banner locked">Chưa phát hiện danh sách mô hình từ công cụ Antigravity trên máy này. Hãy kiểm tra đăng nhập <code>agy.exe</code> rồi bấm "Làm mới danh sách mô hình" (trong lúc đó 9 nhân sự vẫn hoạt động bình thường ở chế độ quy tắc nội bộ).</div></div>`
+            ? `<div style="padding:0 18px 18px"><div class="mem-perm-banner locked">Chưa phát hiện danh sách mô hình từ công cụ Antigravity trên máy này. Hãy kiểm tra đăng nhập <code>agy.exe</code> rồi bấm "Làm mới danh sách mô hình" (trong lúc đó 14 nhân sự vẫn hoạt động bình thường ở chế độ quy tắc nội bộ).</div></div>`
             : `<div class="agy-roster-grid">
                 ${rosterLabels
                   .map(([sk, title, badge]) => {
@@ -1232,7 +1232,7 @@
     const s = V2.scheduler || { enabled: false, intervalMinutes: 30, autoCeo: false, lastError: '' };
     openModal(`
       <div class="kicker">TỰ ĐỘNG HOÁ CA TRỰC NỀN</div>
-      <h2>Lịch trực tự động 9 Nhân sự AI</h2>
+      <h2>Lịch trực tự động 14 Nhân sự AI</h2>
       <p class="muted">Máy chủ tự động đánh thức các phòng ban theo chu kỳ cố định mà không cần mở trình duyệt.</p>
       ${
         s.lastError

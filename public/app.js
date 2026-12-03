@@ -814,7 +814,7 @@ function renderMapScene() {
           <button type="button" data-rfilter="chill" class="${roomStateFilter === 'chill' ? 'sel' : ''}">Rảnh (${chillRooms})</button>
         </div>
         <button type="button" data-v2-demo-moment="1" title="Chạy thử khoảnh khắc Linh Cute trả sửa QA và Hành tự ghi nhớ bài học (Hộp cát)">Thử khoảnh khắc học bài (Hộp cát)</button>
-        <button type="button" class="primary" data-ai-run-all="1" title="Xem kế hoạch và xác nhận chạy ca trực 9 Nhân sự AI">Chạy Ca Trực 9 Nhân Sự AI…</button>
+        <button type="button" class="primary" data-ai-run-all="1" title="Xem kế hoạch và xác nhận chạy ca trực 14 Nhân sự AI">Chạy Ca Trực 14 Nhân Sự AI…</button>
       </div>
     </div>
     ${window.lastShiftSummaryHtml || ''}
@@ -972,7 +972,7 @@ function renderKpiView() {
       <div class="head">
         <h2>${icon(1)} Báo cáo cuối ngày của Đội ngũ (${eodReports.length})</h2>
         <div class="actions" style="margin-top:0">
-          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 9 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">9 Nhân sự AI tự nộp EOD</button>
+          <button type="button" data-ai-eod-person="all" title="Yêu cầu cả 14 nhân sự AI tự tổng hợp tiến độ thực tế và nộp báo cáo cuối ngày">14 Nhân sự AI tự nộp EOD</button>
           <button type="button" class="primary" data-open-eod="1">＋ Viết báo cáo hôm nay</button>
         </div>
       </div>
@@ -2823,7 +2823,7 @@ document.addEventListener('click', async (e) => {
     const stageCounts = [0, 1, 2, 3, 4, 5].map((rmIdx) => `${short[rmIdx]}: ${cnt(rmIdx)} hồ sơ`).join(' · ');
     openModal(`
       <div class="kicker">XÁC NHẬN CHẠY CA TRỰC TỰ ĐỘNG</div>
-      <h2>Chạy Ca Trực 9 Nhân Sự AI</h2>
+      <h2>Chạy Ca Trực 14 Nhân Sự AI</h2>
       <p class="muted">Ca trực sẽ quét qua 6 phòng ban theo chế độ Trợ lý an toàn (chuẩn bị tờ trình cho CEO, chưa tự bật quay video nặng).</p>
       <div class="note" style="margin:12px 0"><strong>Tình trạng hàng đợi hiện tại:</strong><br>${esc(stageCounts)}</div>
       <div class="actions">
@@ -2833,7 +2833,7 @@ document.addEventListener('click', async (e) => {
     `);
   } else if (d.aiRunAllConfirm) {
     b.disabled = true;
-    b.textContent = 'Đang chạy ca trực 9 nhân sự…';
+    b.textContent = 'Đang chạy ca trực 14 nhân sự…';
     try {
       const res = await api('ai-staff/run', { mode: 'all', noMuse: true });
       await sync();
