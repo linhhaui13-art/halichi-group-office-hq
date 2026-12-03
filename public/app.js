@@ -82,22 +82,28 @@ const duties = [
 ];
 
 const defaultStaff = [
-  [{ id: 's-ceo-linh', name: 'Linh', role: 'CEO · Điều phối', gender: 'f', color: '#e5c58e', mode: 'auto' }],
+  [{ id: 's-ceo-linh', name: 'Linh CEO', role: 'Tổng đạo diễn · Showrunner', gender: 'f', color: '#e5c58e', mode: 'auto' }],
   [
-    { id: 's-nc-linh', name: 'Linh', role: 'Key Việt Nam', gender: 'f', color: '#cca2fa', mode: 'auto' },
-    { id: 's-nc-van', name: 'Vân', role: 'Key Nước ngoài', gender: 'f', color: '#83cabc', mode: 'auto' },
+    { id: 's-nc-minh', name: 'Minh Xu hướng Việt', role: 'Săn Trend & Hook Việt', gender: 'm', color: '#c084fc', mode: 'auto' },
+    { id: 's-nc-van', name: 'Vân Xu hướng Ngoại', role: 'Săn Trend & Hook Mỹ', gender: 'f', color: '#83cabc', mode: 'auto' },
   ],
   [
-    { id: 's-sx-hanh', name: 'Hành', role: 'Video chính', gender: 'm', color: '#7dd3fc', mode: 'auto' },
-    { id: 's-sx-tuan', name: 'Tuân', role: 'Video & Hình ảnh', gender: 'm', color: '#8dcbd0', mode: 'auto' },
-    { id: 's-sx-vu', name: 'Vũ', role: 'Video & Hình ảnh', gender: 'm', color: '#c4b5fd', mode: 'auto' },
+    { id: 's-sx-hanh-bk', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', gender: 'f', color: '#f9a8d4', mode: 'auto' },
+    { id: 's-sx-hanh', name: 'Hành Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', gender: 'm', color: '#7dd3fc', mode: 'auto' },
+    { id: 's-sx-vu', name: 'Vũ Đạo diễn', role: 'Shotlist 20 cảnh 180°', gender: 'm', color: '#c4b5fd', mode: 'auto' },
+    { id: 's-sx-nhi', name: 'Nhi Mỹ thuật', role: 'Khóa DNA & Keyframe', gender: 'f', color: '#fda4af', mode: 'auto' },
+    { id: 's-sx-tuan', name: 'Tuân Quay AI', role: 'Muse I2V & Giọng Hz', gender: 'm', color: '#8dcbd0', mode: 'auto' },
+    { id: 's-sx-chi', name: 'Chi Hậu kỳ', role: '15-30CPM & -14 LUFS', gender: 'f', color: '#fde047', mode: 'auto' },
   ],
-  [{ id: 's-kd-linhcute', name: 'Linh Cute', role: 'Kiểm duyệt nội dung', gender: 'f', color: '#f5a9cb', mode: 'auto' }],
   [
-    { id: 's-vh-thuy', name: 'Thủy', role: 'Page & Nhóm Việt', gender: 'f', color: '#86efac', mode: 'auto' },
-    { id: 's-vh-lan', name: 'Lan', role: 'Page & Nhóm Ngoại', gender: 'f', color: '#93c5fd', mode: 'auto' },
+    { id: 's-kd-an', name: 'An Kiểm duyệt Kỹ thuật', role: 'QA SafeZone & LipSync', gender: 'm', color: '#67e8f9', mode: 'auto' },
+    { id: 's-kd-linhcute', name: 'Linh Cute Kiểm duyệt BKT', role: 'QA Luật xanh BKT & 3s', gender: 'f', color: '#f5a9cb', mode: 'auto' },
   ],
-  [{ id: 's-dl-thao', name: 'Thảo', role: 'Số liệu 24h / 72h', gender: 'f', color: '#fcd34d', mode: 'auto' }],
+  [
+    { id: 's-vh-thuy', name: 'Thủy Page Việt', role: 'Phát hành Giờ vàng VN', gender: 'f', color: '#86efac', mode: 'auto' },
+    { id: 's-vh-lan', name: 'Lan Page Ngoại', role: 'Phát hành Giờ vàng US', gender: 'f', color: '#93c5fd', mode: 'auto' },
+  ],
+  [{ id: 's-dl-thao', name: 'Thảo Số liệu', role: 'Retention 24h / 72h', gender: 'f', color: '#fcd34d', mode: 'auto' }],
 ];
 
 const defaultRecords = [
@@ -209,15 +215,20 @@ const OWNER_ACCOUNT_ENTRY = {
 };
 let accounts = [
   OWNER_ACCOUNT_ENTRY,
-  { username: 'linh', name: 'Linh', role: 'CEO · Điều phối', roleType: 'ceo', homeRoom: 0 },
-  { username: 'van', name: 'Vân', role: 'Nghiên cứu Key Ngoại', roleType: 'member', homeRoom: 1 },
-  { username: 'hanh', name: 'Hành', role: 'Sản xuất Video chính', roleType: 'member', homeRoom: 2 },
-  { username: 'tuan', name: 'Tuân', role: 'Sản xuất Video & Ảnh', roleType: 'member', homeRoom: 2 },
-  { username: 'vu', name: 'Vũ', role: 'Sản xuất Video & Ảnh', roleType: 'member', homeRoom: 2 },
-  { username: 'linhcute', name: 'Linh Cute', role: 'Kiểm duyệt nội dung', roleType: 'reviewer', homeRoom: 3 },
-  { username: 'thuy', name: 'Thủy', role: 'Page & Nhóm Việt', roleType: 'member', homeRoom: 4 },
-  { username: 'lan', name: 'Lan', role: 'Page & Nhóm Ngoại', roleType: 'member', homeRoom: 4 },
-  { username: 'thao', name: 'Thảo', role: 'Dữ liệu & Báo cáo 24h/72h', roleType: 'member', homeRoom: 5 },
+  { username: 'linh', name: 'Linh CEO', role: 'Tổng đạo diễn · Showrunner', roleType: 'ceo', homeRoom: 0 },
+  { username: 'minh', name: 'Minh Xu hướng Việt', role: 'Săn Trend & Hook Việt', roleType: 'member', homeRoom: 1 },
+  { username: 'van', name: 'Vân Xu hướng Ngoại', role: 'Săn Trend & Hook Mỹ', roleType: 'member', homeRoom: 1 },
+  { username: 'hanh_bk', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', roleType: 'member', homeRoom: 2 },
+  { username: 'hanh', name: 'Hành Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', roleType: 'member', homeRoom: 2 },
+  { username: 'vu', name: 'Vũ Đạo diễn', role: 'Shotlist 20 cảnh 180°', roleType: 'member', homeRoom: 2 },
+  { username: 'nhi', name: 'Nhi Mỹ thuật', role: 'Khóa DNA & Keyframe', roleType: 'member', homeRoom: 2 },
+  { username: 'tuan', name: 'Tuân Quay AI', role: 'Muse I2V & Giọng Hz', roleType: 'member', homeRoom: 2 },
+  { username: 'chi', name: 'Chi Hậu kỳ', role: 'Dựng 15-30CPM & -14 LUFS', roleType: 'member', homeRoom: 2 },
+  { username: 'an', name: 'An Kiểm duyệt Kỹ thuật', role: 'QA SafeZone & LipSync', roleType: 'reviewer', homeRoom: 3 },
+  { username: 'linhcute', name: 'Linh Cute Kiểm duyệt BKT', role: 'QA Luật xanh BKT & 3s', roleType: 'reviewer', homeRoom: 3 },
+  { username: 'thuy', name: 'Thủy Page Việt', role: 'Phát hành Giờ vàng VN', roleType: 'member', homeRoom: 4 },
+  { username: 'lan', name: 'Lan Page Ngoại', role: 'Phát hành Giờ vàng US', roleType: 'member', homeRoom: 4 },
+  { username: 'thao', name: 'Thảo Số liệu', role: 'Retention 24h / 72h', roleType: 'member', homeRoom: 5 },
 ];
 let pages = [];
 let meetings = [0, 1, 2, 3, 4, 5].map((i) => ({
@@ -242,106 +253,40 @@ let busy = false;
 let currentProfile = { name: 'Linh', role: 'CEO · Điều phối', initials: 'LL', roleType: 'ceo', homeRoom: 0 };
 
 const DEFAULT_AI_PROFILES = {
-  linh: {
-    username: 'linh',
-    name: 'Linh',
-    summary: 'CEO Điều phối trung tâm, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt',
-    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: 'nhan-su/linh-ceo-va-key-viet.md',
-    markdown: '',
-  },
-  van: {
-    username: 'van',
-    name: 'Vân',
-    summary: 'Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)',
-    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: 'nhan-su/van-nghien-cuu-key-ngoai.md',
-    markdown: '',
-  },
-  hanh: {
-    username: 'hanh',
-    name: 'Hành',
-    summary: 'Tổng Đạo diễn Phim Hào môn, Thương trường & Tập chuẩn 10–20 cảnh',
-    skills: [
-      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
-      'xay-dung-kich-ban-phim-ngan-trieu-view',
-      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
-      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
-    ],
-    profileRelPath: 'nhan-su/hanh-dao-dien-video-chinh.md',
-    markdown: '',
-  },
-  tuan: {
-    username: 'tuan',
-    name: 'Tuân',
-    summary: 'Đạo diễn Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe',
-    skills: [
-      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
-      'xay-dung-kich-ban-phim-ngan-trieu-view',
-      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
-      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
-    ],
-    profileRelPath: 'nhan-su/tuan-san-xuat-phim-viet.md',
-    markdown: '',
-  },
-  vu: {
-    username: 'vu',
-    name: 'Vũ',
-    summary: 'Đạo diễn US Family Drama Shorts (Thoại & Phụ đề tiếng Anh Mỹ)',
-    skills: [
-      'bien-kich-cau-chuyen-va-hoi-thoai-phim',
-      'xay-dung-kich-ban-phim-ngan-trieu-view',
-      'kiem-duyet-keyframe-va-bo-cuc-dao-dien',
-      'kiem-duyet-video-am-thanh-va-hau-ky-phim',
-    ],
-    profileRelPath: 'nhan-su/vu-san-xuat-phim-ngoai.md',
-    markdown: '',
-  },
-  linhcute: {
-    username: 'linhcute',
-    name: 'Linh Cute',
-    summary: 'Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn Page BKT)',
-    skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'],
-    profileRelPath: 'nhan-su/linh-cute-kiem-duyet-bkt.md',
-    markdown: '',
-  },
-  thuy: {
-    username: 'thuy',
-    name: 'Thủy',
-    summary: 'Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN',
-    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
-    profileRelPath: 'nhan-su/thuy-van-hanh-page-viet.md',
-    markdown: '',
-  },
-  lan: {
-    username: 'lan',
-    name: 'Lan',
-    summary: 'Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ',
-    skills: ['dieu-hanh-nhan-su-van-phong-ao'],
-    profileRelPath: 'nhan-su/lan-van-hanh-page-ngoai.md',
-    markdown: '',
-  },
-  thao: {
-    username: 'thao',
-    name: 'Thảo',
-    summary: 'Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series',
-    skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'],
-    profileRelPath: 'nhan-su/thao-du-lieu-bao-cao.md',
-    markdown: '',
-  },
+  linh: { username: 'linh', name: 'Linh CEO', summary: 'Tổng đạo diễn Showrunner: phản biện Hook 3s đầu vào & chốt vòng Series 72h', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/linh-ceo-showrunner.md', markdown: '' },
+  minh: { username: 'minh', name: 'Minh Xu hướng Việt', summary: 'Săn xu hướng Douyin/Reels Việt & lập Brief 3 phương án Hard Hook 0–3s', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/minh-xu-huong-viet.md', markdown: '' },
+  van: { username: 'van', name: 'Vân Xu hướng Ngoại', summary: 'Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept cho chuỗi us-*', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/van-xu-huong-ngoai.md', markdown: '' },
+  hanh_bk: { username: 'hanh_bk', name: 'Hạnh Biên kịch Việt', summary: 'Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại 10–18 từ/cảnh', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-viet.md', markdown: '' },
+  hanh: { username: 'hanh', name: 'Hành Biên kịch Mỹ', summary: 'Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ, thoại 10–16 words', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-my.md', markdown: '' },
+  vu: { username: 'vu', name: 'Vũ Đạo diễn', summary: 'Tổng Đạo diễn Phân cảnh 9:16: Shotlist 20 cảnh, khóa trục 180° & Z-Axis', skills: ['xay-dung-kich-ban-phim-ngan-trieu-view'], profileRelPath: 'nhan-su/vu-dao-dien-phan-canh.md', markdown: '' },
+  nhi: { username: 'nhi', name: 'Nhi Mỹ thuật', summary: 'Character/Location Bible data/refs/, 20 Keyframe 9:16 Safe Zone & Thumbnail', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien'], profileRelPath: 'nhan-su/nhi-my-thuat-dna.md', markdown: '' },
+  tuan: { username: 'tuan', name: 'Tuân Quay AI', summary: 'Vận hành 5 tài khoản Muse I2V (account_id, thread_url=NULL Trio, giọng Hz)', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/tuan-quay-ai-muse.md', markdown: '' },
+  chi: { username: 'chi', name: 'Chi Hậu kỳ', summary: 'Dựng nhịp 15–30 CPM Zero Dead Frames, mix loa điện thoại -14 LUFS & SRT', skills: ['kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/chi-hau-ky-am-thanh.md', markdown: '' },
+  an: { username: 'an', name: 'An Kiểm duyệt Kỹ thuật', summary: 'Thanh tra QA Gates 2, 3, 4 (FFprobe, Safe Zone, faster-whisper & -14 LUFS)', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/an-kiem-duyet-ky-thuat.md', markdown: '' },
+  linhcute: { username: 'linhcute', name: 'Linh Cute Kiểm duyệt BKT', summary: 'Thanh tra tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh BKT Reels', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/linh-cute-kiem-duyet-bkt.md', markdown: '' },
+  thuy: { username: 'thuy', name: 'Thủy Page Việt', summary: 'Quản trị chuỗi Page Việt (vn-*), tối ưu Caption & lên lịch Giờ vàng VN', skills: ['dieu-hanh-nhan-su-van-phong-ao'], profileRelPath: 'nhan-su/thuy-page-viet.md', markdown: '' },
+  lan: { username: 'lan', name: 'Lan Page Ngoại', summary: 'Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption Anh Mỹ & Giờ vàng EST', skills: ['dieu-hanh-nhan-su-van-phong-ao'], profileRelPath: 'nhan-su/lan-page-ngoai.md', markdown: '' },
+  thao: { username: 'thao', name: 'Thảo Số liệu', summary: 'Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off) & tham mưu Series', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/thao-so-lieu.md', markdown: '' },
 };
 
 let aiProfiles = structuredClone(DEFAULT_AI_PROFILES);
 let aiProfilesLoaded = false;
 
 function staffKeyFromName(nm) {
-  const clean = String(nm || '')
+  const raw = String(nm || '').trim().toLowerCase();
+  if (raw.startsWith('hạnh') || raw === 'hanh_bk') return 'hanh_bk';
+  if (raw.startsWith('hành') || raw === 'hanh') return 'hanh';
+  if (raw.includes('linh cute')) return 'linhcute';
+  const clean = raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
-  return DEFAULT_AI_PROFILES[clean] ? clean : null;
+  if (DEFAULT_AI_PROFILES[clean]) return clean;
+  for (const k of Object.keys(DEFAULT_AI_PROFILES)) {
+    if (clean.startsWith(k.replace('_', ''))) return k;
+  }
+  return null;
 }
 
 // Pleasant Web Audio two-tone office knock / chime
@@ -415,17 +360,18 @@ const ROOM_FLOWS = {
   },
   2: {
     orderNum: 3,
-    inTitle: 'Key đã chốt từ CEO Linh (hoặc Bản trả sửa từ Linh Cute)',
-    inDesc: 'Nhận đề bài đã duyệt kèm định hướng đầu ra từ Linh, hoặc nhận lại bản dựng kèm mốc giây cần sửa từ Kiểm duyệt.',
-    outTitle: 'Chuyển sang Phòng Kiểm duyệt (Linh Cute)',
-    outDesc: 'Lưu snapshot phiên bản (v1, v2...) kèm bản dựng, phụ đề, caption, quyền tư liệu để Linh Cute rà soát.',
+    inTitle: 'Key đã chốt từ Linh CEO (hoặc Phiếu Trả sửa Đúng Khâu từ An & Linh Cute)',
+    inDesc: 'Dây chuyền 6 chuyên gia nối tiếp nhau qua 5 công đoạn; nếu bị trả sửa sẽ nhảy thẳng về đúng khâu gây lỗi.',
+    outTitle: 'Chuyển sang Phòng Kiểm duyệt (An Kỹ thuật & Linh Cute BKT)',
+    outDesc: 'Đóng gói đúng 4 tệp sạch (video-chinh.mp4, anh-bia.png, phu-de.srt, caption.txt) bàn giao sang Phòng 3.',
     nextRoom: 3,
-    forwardLabel: 'Gửi Kiểm duyệt →',
+    forwardLabel: 'Gửi Kiểm duyệt 4 Cổng →',
     steps: [
-      { title: 'Kịch bản & Phân cảnh', desc: 'Viết kịch bản chi tiết, chia cảnh 3s đầu - thân - kết và tạo prompt hình ảnh/video.' },
-      { title: 'Dựng Video / Ảnh & Muse', desc: 'Quay dựng thực tế hoặc tạo bằng Muse, đính kèm Link dự án Muse và Link bản dựng.' },
-      { title: 'Phụ đề, Caption & Tư liệu', desc: 'Xuất file phụ đề khớp lời, viết caption bàn giao và ghi rõ nguồn gốc bản quyền tư liệu.' },
-      { title: 'Đóng gói Phiên bản & Bàn giao', desc: 'Kiểm tra đủ link mở xem được ngay, lưu phiên bản mới và gửi sang Phòng Kiểm duyệt.' },
+      { title: 'Kịch bản 5 Nhịp (Hạnh VN / Hành US)', desc: 'Viết kịch bản văn học 60–90s, thoại Móc Đuôi — Đốp Đầu nén gọn 10–18 từ/cảnh.' },
+      { title: 'Shotlist 20 Cảnh 180° (Vũ Đạo diễn)', desc: 'Chia 20 cảnh 9:16, khóa trục 180°, Z-Axis 3 lớp, 1 miệng nói & tách Prompt T2I/I2V.' },
+      { title: 'DNA & Keyframe SafeZone (Nhi Mỹ thuật)', desc: 'Khóa Character/Location Bible data/refs/, sinh 20 Keyframe 9:16, ốp lưới Safe Zone & Ảnh bìa.' },
+      { title: 'Quay Muse I2V & Giọng Hz (Tuân Quay AI)', desc: 'Chạy 5 nick Muse (account_id khóa vai, thread_url=NULL cho Trio, giọng Hz & khởi thoại 0.08s).' },
+      { title: 'Dựng 15–30CPM & -14LUFS (Chi Hậu kỳ)', desc: 'Cắt Zero Dead Frames (-0.10s/+0.14s), mix loa điện thoại -14 LUFS, phụ đề Y<=1200px & đóng gói.' },
     ],
   },
   3: {
@@ -499,15 +445,17 @@ function recordSubstep(roomIdx, r) {
     if (r.source && r.notes) auto = 2;
     else if (r.source) auto = 1;
   } else if (roomIdx === 2) {
-    if (r.draft && r.caption && r.rights) auto = 3;
-    else if (r.draft) auto = 2;
-    else if (r.script) auto = 1;
+    if (r.draft && r.caption && r.rights) auto = 4;
+    else if (r.draft) auto = 3;
+    else if (r.thumb) auto = 2;
+    else if (r.filmPlan) auto = 1;
   } else if (roomIdx === 4) {
     if (r.link) auto = 3;
     else if (r.scheduled) auto = 2;
     else if (r.page) auto = 1;
   }
-  return Math.min(3, Math.max(manual >= 0 ? manual : 0, auto));
+  const maxStep = (ROOM_FLOWS[roomIdx]?.steps?.length || 4) - 1;
+  return Math.min(maxStep, Math.max(manual >= 0 ? manual : 0, auto));
 }
 
 function recordChecks(roomIdx, r) {
@@ -1287,7 +1235,8 @@ function draw() {
       }).join('')}
     </div>`;
 
-    const stepCounts = [0, 1, 2, 3].map((sIdx) => roomRecs.filter((r) => recordSubstep(room, r) === sIdx).length);
+    const totalSteps = rf.steps.length;
+    const stepCounts = rf.steps.map((_, sIdx) => roomRecs.filter((r) => recordSubstep(room, r) === sIdx).length);
 
     const flowBannerHtml = `<div class="room-flow-banner">
       <div class="io-box in">
@@ -1295,11 +1244,11 @@ function draw() {
         <strong>${esc(rf.inTitle)}</strong>
         <small>${esc(rf.inDesc)}</small>
       </div>
-      <div class="mini-pipeline">
+      <div class="mini-pipeline ${totalSteps === 5 ? 'cols-5' : ''}">
         ${rf.steps
           .map(
             (st, sIdx) => `<div class="mp-step ${stepCounts[sIdx] > 0 ? 'has-items' : ''}">
-              <div class="mp-num"><span>BƯỚC ${sIdx + 1}/4</span><b>${stepCounts[sIdx]}</b></div>
+              <div class="mp-num"><span>BƯỚC ${sIdx + 1}/${totalSteps}</span><b>${stepCounts[sIdx]}</b></div>
               <strong>${esc(st.title)}</strong>
             </div>`
           )
@@ -1312,7 +1261,7 @@ function draw() {
       </div>
     </div>`;
 
-    const kanbanHtml = `<div class="kanban-board">
+    const kanbanHtml = `<div class="kanban-board ${totalSteps === 5 ? 'cols-5' : ''}">
       ${rf.steps
         .map((st, sIdx) => {
           const colRecs = roomRecs.filter((r) => recordSubstep(room, r) === sIdx);
@@ -1320,8 +1269,8 @@ function draw() {
             ? colRecs
                 .map((r) => {
                   const checks = recordChecks(room, r);
-                  const canStepNext = room !== 0 && !(room === 5 && sIdx >= 2) && sIdx < 3;
-                  const isFinalStep = (room === 0 && (r.stage === 1 || (r.stage === 6 && !r.decision))) || (room !== 0 && sIdx === 3) || (room === 5 && sIdx === 2);
+                  const canStepNext = room !== 0 && !(room === 5 && sIdx >= 2) && sIdx < totalSteps - 1;
+                  const isFinalStep = (room === 0 && (r.stage === 1 || (r.stage === 6 && !r.decision))) || (room !== 0 && sIdx === totalSteps - 1) || (room === 5 && sIdx === 2);
 
                   return `<div class="k-card ${r.returned ? 'returned' : ''}">
                     <div class="k-card-meta">
@@ -1362,7 +1311,7 @@ function draw() {
           return `<div class="kanban-col">
             <div class="kanban-col-head">
               <div class="k-col-top">
-                <span class="k-step-tag">Bước ${sIdx + 1} / 4</span>
+                <span class="k-step-tag">Bước ${sIdx + 1} / ${totalSteps}</span>
                 <span class="chip">${colRecs.length} hồ sơ</span>
               </div>
               <span class="k-col-head-title">${esc(st.title)}</span>
@@ -1846,9 +1795,18 @@ function detail(id) {
       btn('forward', 'Lưu phiên bản và gửi kiểm duyệt', 'primary') +
       `</div>`;
   } else if (s === 3) {
+    const reworkChips = `<div style="margin:8px 0 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      <small class="muted" style="width:100%">Định tuyến Trả sửa Đúng Khâu (An Kỹ thuật & Linh Cute BKT):</small>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Biên kịch] ">1. Biên kịch (Hạnh/Hành)</button>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Phân cảnh] ">2. Phân cảnh 180° (Vũ)</button>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Mỹ thuật] ">3. Keyframe/SafeZone (Nhi)</button>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Quay AI] ">4. Muse/Giọng Hz (Tuân)</button>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Hậu kỳ] ">5. Âm thanh -14LUFS/SRT (Chi)</button>
+    </div>`;
     body =
       `<div class="note">${esc(r.caption || 'Chưa có caption')}\nTư liệu: ${esc(r.rights || 'Chưa ghi nhận')}</div>` +
-      ta('feedback', 'Ghi chú lỗi của Linh Cute (bắt buộc khi trả sửa)', r.returned ? r.feedback : '') +
+      reworkChips +
+      ta('feedback', 'Ghi chú lỗi của Phòng Kiểm duyệt (bắt buộc khi trả sửa)', r.returned ? r.feedback : '') +
       `<div id="qaFeedbackError" class="mem-perm-banner locked" style="display:none;margin:8px 0"></div>` +
       `<div class="actions">` +
       btn('forward', 'Duyệt để lên lịch', 'primary') +

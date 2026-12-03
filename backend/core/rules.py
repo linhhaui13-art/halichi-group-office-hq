@@ -1,5 +1,5 @@
 # language: Python 3.11, file: backend/core/rules.py, target: Windows 11
-"""Pure domain rules for 3-tier memory access control, page slug isolation, record sanitization, and Kanban stage transitions."""
+"""Pure domain rules for 14-staff 4-Brain access control, page slug isolation, Smart Substep Rework, and Kanban transitions."""
 from __future__ import annotations
 
 import copy
@@ -9,36 +9,84 @@ import unicodedata
 EXCLUDED_SLUGS: frozenset[str] = frozenset({"tin-nay-nghia-la-gi"})
 EXCLUDED_COMPACT_TOKENS: frozenset[str] = frozenset({"tinnaynghialagi"})
 
-CHUNG_WRITERS: frozenset[str] = frozenset({"owner", "linh", "linhcute"})
+CHUNG_WRITERS: frozenset[str] = frozenset({"owner", "linh", "linhcute", "an"})
 PAGES_WRITERS: frozenset[str] = frozenset({"owner", "linh", "thuy", "lan", "thao"})
 STAFF_KEYS: tuple[str, ...] = (
     "linh",
+    "minh",
     "van",
+    "hanh_bk",
     "hanh",
-    "tuan",
     "vu",
+    "nhi",
+    "tuan",
+    "chi",
+    "an",
     "linhcute",
     "thuy",
     "lan",
     "thao",
 )
 
+STAFF_LABELS: dict[str, str] = {
+    "linh": "Linh CEO",
+    "minh": "Minh Xu hướng Việt",
+    "van": "Vân Xu hướng Ngoại",
+    "hanh_bk": "Hạnh Biên kịch Việt",
+    "hanh": "Hành Biên kịch Mỹ",
+    "vu": "Vũ Đạo diễn",
+    "nhi": "Nhi Mỹ thuật",
+    "tuan": "Tuân Quay AI",
+    "chi": "Chi Hậu kỳ",
+    "an": "An Kiểm duyệt Kỹ thuật",
+    "linhcute": "Linh Cute Kiểm duyệt BKT",
+    "thuy": "Thủy Page Việt",
+    "lan": "Lan Page Ngoại",
+    "thao": "Thảo Số liệu",
+}
+
 PRODUCER_TO_KEY: dict[str, str] = {
+    "hạnh": "hanh_bk",
+    "hạnh biên kịch": "hanh_bk",
+    "hạnh biên kịch việt": "hanh_bk",
+    "hanh_bk": "hanh_bk",
+    "hanh-bk": "hanh_bk",
     "hành": "hanh",
+    "hành biên kịch mỹ": "hanh",
+    "hành biên kịch": "hanh",
     "hanh": "hanh",
-    "tuân": "tuan",
-    "tuan": "tuan",
     "vũ": "vu",
+    "vũ đạo diễn": "vu",
     "vu": "vu",
+    "nhi": "nhi",
+    "nhi mỹ thuật": "nhi",
+    "tuân": "tuan",
+    "tuân quay ai": "tuan",
+    "tuân hình ảnh": "tuan",
+    "tuan": "tuan",
+    "chi": "chi",
+    "chi hậu kỳ": "chi",
+    "an": "an",
+    "an kiểm duyệt": "an",
+    "an kiểm duyệt kỹ thuật": "an",
     "linh": "linh",
+    "linh ceo": "linh",
+    "linh tổng đạo diễn": "linh",
+    "minh": "minh",
+    "minh xu hướng việt": "minh",
     "vân": "van",
+    "vân xu hướng ngoại": "van",
     "van": "van",
     "linh cute": "linhcute",
+    "linh cute kiểm duyệt bkt": "linhcute",
     "linhcute": "linhcute",
     "thủy": "thuy",
+    "thủy page việt": "thuy",
     "thuy": "thuy",
     "lan": "lan",
+    "lan page ngoại": "lan",
     "thảo": "thao",
+    "thảo số liệu": "thao",
     "thao": "thao",
 }
 
@@ -119,18 +167,46 @@ def normalize_actor_key(actor: str) -> str:
         return "owner"
     if raw in PRODUCER_TO_KEY:
         return PRODUCER_TO_KEY[raw]
-    slug = normalize_vi_slug(raw).replace("-", "")
+    # Check diacritic-sensitive prefix before stripping accents so "Hạnh ..." -> hanh_bk vs "Hành ..." -> hanh
+    if raw.startswith("hạnh"):
+        return "hanh_bk"
+    if raw.startswith("hành"):
+        return "hanh"
+    slug_hyphen = normalize_vi_slug(raw)
+    if slug_hyphen in ("hanh-bk", "s-sx-hanh-bk", "hanh-bien-kich", "hanh-bien-kich-viet"):
+        return "hanh_bk"
+    slug = slug_hyphen.replace("-", "")
     alias_map = {
         "sceolinh": "linh",
         "snclinh": "linh",
+        "sncminh": "minh",
+        "minhxuhuongviet": "minh",
         "sncvan": "van",
+        "vanxuhuongngoai": "van",
+        "ssxhanhbk": "hanh_bk",
+        "hanhbk": "hanh_bk",
         "ssxhanh": "hanh",
-        "ssxtuan": "tuan",
+        "hanhbienkichmy": "hanh",
         "ssxvu": "vu",
+        "vudaodien": "vu",
+        "ssxnhi": "nhi",
+        "nhimythuat": "nhi",
+        "ssxtuan": "tuan",
+        "tuanquayai": "tuan",
+        "tuanhinhanh": "tuan",
+        "ssxchi": "chi",
+        "chihauky": "chi",
+        "skdan": "an",
+        "ankiemduyet": "an",
+        "ankiemduyetkythuat": "an",
         "skdlinhcute": "linhcute",
+        "linhcutekiemduyetbkt": "linhcute",
         "svhthuy": "thuy",
+        "thuypageviet": "thuy",
         "svhlan": "lan",
+        "lanpagengoai": "lan",
         "sdlthao": "thao",
+        "thaosolieu": "thao",
     }
     if slug in STAFF_KEYS:
         return slug
@@ -283,11 +359,38 @@ def apply_editable_fields(record: dict, data: dict) -> dict:
     return updated
 
 
+def resolve_qa_rework_target(record: dict, feedback: str) -> tuple[int, str, bool]:
+    """Routes explicit QA stage-tag defects to exact (substep 0..4, specialist_key, explicit_tag_used)."""
+    norm_fb = normalize_vi_slug(feedback)
+    mkt_norm = normalize_vi_slug(str(record.get("market") or "Việt Nam"))
+    is_us = mkt_norm in ("nuoc-ngoai", "us", "global", "english") or str(record.get("pageSlug") or "").startswith("us-")
+
+    tag_routes = (
+        (("loi-hau-ky", "substep-4", "chi-hau-ky"), (4, "chi")),
+        (("loi-quay-ai", "loi-quay", "substep-3", "tuan-quay-ai"), (3, "tuan")),
+        (("loi-my-thuat", "loi-keyframe", "substep-2", "nhi-my-thuat"), (2, "nhi")),
+        (("loi-phan-canh", "loi-dao-dien", "substep-1", "vu-dao-dien"), (1, "vu")),
+        (("loi-bien-kich", "substep-0", "hanh-bien-kich"), (0, "hanh" if is_us else "hanh_bk")),
+    )
+    for prefixes, (step_idx, sk) in tag_routes:
+        if any(norm_fb.startswith(p) or f"-{p}-" in f"-{norm_fb}-" for p in prefixes):
+            return step_idx, sk, True
+
+    producer_raw = str(record.get("producer") or ("Hành Biên kịch Mỹ" if is_us else "Hạnh Biên kịch Việt")).strip()
+    producer_key = normalize_actor_key(producer_raw)
+    if producer_key not in STAFF_KEYS:
+        raise ValueError(
+            f"Nhân sự sản xuất '{producer_raw}' không hợp lệ (chỉ gán cho 14 nhân sự AI chuẩn)."
+        )
+    substep_by_key = {"hanh_bk": 0, "hanh": 0, "vu": 1, "nhi": 2, "tuan": 3, "chi": 4}
+    return substep_by_key.get(producer_key, 0), producer_key, False
+
+
 def compute_stage_transition(
     record: dict,
     action: str,
     feedback: str = "",
-    date_tag: str = "2026-12-02",
+    date_tag: str = "2026-12-03",
 ) -> tuple[dict, dict | None]:
     if not isinstance(record, dict):
         raise ValueError("Hồ sơ không hợp lệ.")
@@ -317,25 +420,23 @@ def compute_stage_transition(
             note = " ".join((feedback or "").split())
             if not note:
                 raise ValueError("Trả sửa từ Kiểm duyệt (stage 3 -> 2) bắt buộc phải có ghi chú lỗi.")
-            producer_raw = str(updated.get("producer") or "Hành").strip()
-            producer_key = normalize_actor_key(producer_raw)
-            if producer_key not in STAFF_KEYS:
-                raise ValueError(
-                    f"Nhân sự sản xuất '{producer_raw}' không hợp lệ (chỉ gán cho 9 nhân sự AI chuẩn)."
-                )
+            rework_substep, target_key, explicit_tag = resolve_qa_rework_target(updated, note)
             updated["stage"] = 2
-            updated["substep"] = 0
+            updated["substep"] = rework_substep
             updated["returned"] = True
             updated["feedback"] = note
             updated["autoJobStatus"] = "returned"
+            if explicit_tag:
+                updated["producer"] = STAFF_LABELS.get(target_key, updated.get("producer") or target_key)
             rec_id = str(updated.get("id") or "HL-UNKNOWN")
             title_short = str(updated.get("title") or "").split("|")[-1].strip()[:60]
             title_part = f" ({title_short})" if title_short else ""
             lesson_text = f"[{date_tag}] [QA Trả sửa · {rec_id}]{title_part} Lỗi cần tránh: {note}"
             lesson_event = {
-                "actor": producer_key,
+                "actor": target_key,
                 "tier": "rieng",
-                "target": producer_key,
+                "target": target_key,
+                "substep": rework_substep,
                 "lesson": lesson_text,
             }
         elif cur_stage == 1:

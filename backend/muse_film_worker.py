@@ -413,12 +413,22 @@ def format_srt_ts(seconds: float) -> str:
 
 def set_producer_seat_mode(producer_name: str, mode: str = "working"):
     seat_map = {
+        "hạnh": "s-sx-hanh-bk",
+        "hạnh biên kịch việt": "s-sx-hanh-bk",
+        "hanh_bk": "s-sx-hanh-bk",
         "hành": "s-sx-hanh",
+        "hành biên kịch mỹ": "s-sx-hanh",
         "hanh": "s-sx-hanh",
-        "tuân": "s-sx-tuan",
-        "tuan": "s-sx-tuan",
         "vũ": "s-sx-vu",
+        "vũ đạo diễn": "s-sx-vu",
         "vu": "s-sx-vu",
+        "nhi": "s-sx-nhi",
+        "nhi mỹ thuật": "s-sx-nhi",
+        "tuân": "s-sx-tuan",
+        "tuân quay ai": "s-sx-tuan",
+        "tuan": "s-sx-tuan",
+        "chi": "s-sx-chi",
+        "chi hậu kỳ": "s-sx-chi",
     }
     pid = seat_map.get((producer_name or "").strip().lower())
     if not pid:

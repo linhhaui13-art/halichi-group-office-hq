@@ -12,6 +12,49 @@ from datetime import datetime, timezone
 
 from .rules import EXCLUDED_SLUGS, is_excluded_news_page, resolve_film_page_slug
 
+V21_DEFAULT_STAFF = [
+    [{"id": "s-ceo-linh", "name": "Linh CEO", "role": "Tổng đạo diễn · Showrunner", "gender": "f", "color": "#e5c58e", "mode": "auto"}],
+    [
+        {"id": "s-nc-minh", "name": "Minh Xu hướng Việt", "role": "Săn Trend & Hook Việt", "gender": "m", "color": "#c084fc", "mode": "auto"},
+        {"id": "s-nc-van", "name": "Vân Xu hướng Ngoại", "role": "Săn Trend & Hook Mỹ", "gender": "f", "color": "#83cabc", "mode": "auto"},
+    ],
+    [
+        {"id": "s-sx-hanh-bk", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "gender": "f", "color": "#f9a8d4", "mode": "auto"},
+        {"id": "s-sx-hanh", "name": "Hành Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "gender": "m", "color": "#7dd3fc", "mode": "auto"},
+        {"id": "s-sx-vu", "name": "Vũ Đạo diễn", "role": "Shotlist 20 cảnh 180°", "gender": "m", "color": "#c4b5fd", "mode": "auto"},
+        {"id": "s-sx-nhi", "name": "Nhi Mỹ thuật", "role": "Khóa DNA & Keyframe", "gender": "f", "color": "#fda4af", "mode": "auto"},
+        {"id": "s-sx-tuan", "name": "Tuân Quay AI", "role": "Muse I2V & Giọng Hz", "gender": "m", "color": "#8dcbd0", "mode": "auto"},
+        {"id": "s-sx-chi", "name": "Chi Hậu kỳ", "role": "15-30CPM & -14 LUFS", "gender": "f", "color": "#fde047", "mode": "auto"},
+    ],
+    [
+        {"id": "s-kd-an", "name": "An Kiểm duyệt Kỹ thuật", "role": "QA SafeZone & LipSync", "gender": "m", "color": "#67e8f9", "mode": "auto"},
+        {"id": "s-kd-linhcute", "name": "Linh Cute Kiểm duyệt BKT", "role": "QA Luật xanh BKT & 3s", "gender": "f", "color": "#f5a9cb", "mode": "auto"},
+    ],
+    [
+        {"id": "s-vh-thuy", "name": "Thủy Page Việt", "role": "Phát hành Giờ vàng VN", "gender": "f", "color": "#86efac", "mode": "auto"},
+        {"id": "s-vh-lan", "name": "Lan Page Ngoại", "role": "Phát hành Giờ vàng US", "gender": "f", "color": "#93c5fd", "mode": "auto"},
+    ],
+    [{"id": "s-dl-thao", "name": "Thảo Số liệu", "role": "Retention 24h / 72h", "gender": "f", "color": "#fcd34d", "mode": "auto"}],
+]
+
+V21_DEFAULT_ACCOUNTS = [
+    {"username": "owner", "name": "Chủ dự án", "role": "Toàn quyền hệ thống & Bộ nhớ", "roleType": "ceo", "homeRoom": 0},
+    {"username": "linh", "name": "Linh CEO", "role": "Tổng đạo diễn · Showrunner", "roleType": "ceo", "homeRoom": 0},
+    {"username": "minh", "name": "Minh Xu hướng Việt", "role": "Săn Trend & Hook Việt", "roleType": "member", "homeRoom": 1},
+    {"username": "van", "name": "Vân Xu hướng Ngoại", "role": "Săn Trend & Hook Mỹ", "roleType": "member", "homeRoom": 1},
+    {"username": "hanh_bk", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "roleType": "member", "homeRoom": 2},
+    {"username": "hanh", "name": "Hành Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "roleType": "member", "homeRoom": 2},
+    {"username": "vu", "name": "Vũ Đạo diễn", "role": "Shotlist 20 cảnh 180°", "roleType": "member", "homeRoom": 2},
+    {"username": "nhi", "name": "Nhi Mỹ thuật", "role": "Khóa DNA & Keyframe", "roleType": "member", "homeRoom": 2},
+    {"username": "tuan", "name": "Tuân Quay AI", "role": "Muse I2V & Giọng Hz", "roleType": "member", "homeRoom": 2},
+    {"username": "chi", "name": "Chi Hậu kỳ", "role": "Dựng 15-30CPM & -14 LUFS", "roleType": "member", "homeRoom": 2},
+    {"username": "an", "name": "An Kiểm duyệt Kỹ thuật", "role": "QA SafeZone & LipSync", "roleType": "reviewer", "homeRoom": 3},
+    {"username": "linhcute", "name": "Linh Cute Kiểm duyệt BKT", "role": "QA Luật xanh BKT & 3s", "roleType": "reviewer", "homeRoom": 3},
+    {"username": "thuy", "name": "Thủy Page Việt", "role": "Phát hành Giờ vàng VN", "roleType": "member", "homeRoom": 4},
+    {"username": "lan", "name": "Lan Page Ngoại", "role": "Phát hành Giờ vàng US", "roleType": "member", "homeRoom": 4},
+    {"username": "thao", "name": "Thảo Số liệu", "role": "Retention 24h / 72h", "roleType": "member", "homeRoom": 5},
+]
+
 KV_KEYS = (
     "staff",
     "roles",
@@ -51,6 +94,7 @@ class OfficeDatabase:
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_schema()
         self._migrate_legacy_if_empty()
+        self._ensure_v21_roster()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=15.0)
@@ -147,10 +191,10 @@ class OfficeDatabase:
         }
 
         defaults = {
-            "staff": seed_data.get("staff") or [[] for _ in range(6)],
+            "staff": copy.deepcopy(V21_DEFAULT_STAFF),
             "roles": seed_data.get("roles") or {"reviewer": "Linh Cute"},
             "strictAuth": bool(seed_data.get("strictAuth", False)),
-            "accounts": seed_data.get("accounts") or [],
+            "accounts": copy.deepcopy(V21_DEFAULT_ACCOUNTS),
             "pages": pages_clean,
             "meetings": seed_data.get("meetings")
             or [{"room": i, "active": False, "link": "", "topic": ""} for i in range(6)],
@@ -198,6 +242,27 @@ class OfficeDatabase:
                 with open(self.legacy_json_path, "r", encoding="utf-8-sig") as f:
                     seed_data = json.load(f)
             self._import_seed_payload(conn, seed_data, legacy_mtime, "migration")
+
+    def _ensure_v21_roster(self) -> None:
+        """Upgrades legacy 9-seat staff/accounts tables in SQLite to the 14-seat v2.1 layout without touching Kanban records."""
+        with self._lock, self._connect() as conn:
+            cur_staff = self._get_kv_in_conn(conn, "staff")
+            total_seats = sum(len(rm) for rm in cur_staff if isinstance(rm, list)) if isinstance(cur_staff, list) else 0
+            has_old_linh_dup = any(
+                isinstance(rm, list) and any(isinstance(p, dict) and p.get("id") == "s-nc-linh" for p in rm)
+                for rm in (cur_staff or [])
+            )
+            if total_seats != 14 or has_old_linh_dup:
+                now = utc_now_iso()
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)",
+                    ("staff", json.dumps(V21_DEFAULT_STAFF, ensure_ascii=False), now),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)",
+                    ("accounts", json.dumps(V21_DEFAULT_ACCOUNTS, ensure_ascii=False), now),
+                )
+                conn.commit()
 
     def explicit_reimport_from_legacy(self) -> str:
         """Explicitly backs up current office.db and re-imports data/db.json only when operator passes --reimport-legacy."""

@@ -25,15 +25,20 @@ from .rules import (
 VN_TZ = timezone(timedelta(hours=7))
 
 STAFF_DISPLAY_NAMES: dict[str, str] = {
-    "linh": "Linh (CEO & Key Việt)",
-    "van": "Vân (Nghiên cứu Key Ngoại)",
-    "hanh": "Hành (Tổng Đạo diễn Hào môn)",
-    "tuan": "Tuân (Đạo diễn Gia đình Việt)",
-    "vu": "Vũ (Đạo diễn Phim Mỹ US)",
-    "linhcute": "Linh Cute (Thanh tra QA BKT)",
-    "thuy": "Thủy (Vận hành Page Việt)",
-    "lan": "Lan (Vận hành Page Ngoại)",
-    "thao": "Thảo (Số liệu 24h / 72h)",
+    "linh": "Linh CEO",
+    "minh": "Minh Xu hướng Việt",
+    "van": "Vân Xu hướng Ngoại",
+    "hanh_bk": "Hạnh Biên kịch Việt",
+    "hanh": "Hành Biên kịch Mỹ",
+    "vu": "Vũ Đạo diễn",
+    "nhi": "Nhi Mỹ thuật",
+    "tuan": "Tuân Quay AI",
+    "chi": "Chi Hậu kỳ",
+    "an": "An Kiểm duyệt Kỹ thuật",
+    "linhcute": "Linh Cute Kiểm duyệt BKT",
+    "thuy": "Thủy Page Việt",
+    "lan": "Lan Page Ngoại",
+    "thao": "Thảo Số liệu",
 }
 
 DEFAULT_CHUNG_DOCS: dict[str, tuple[str, list[str]]] = {
@@ -92,15 +97,20 @@ DEFAULT_PAGE_DOCS: dict[str, tuple[str, list[str]]] = {
 }
 
 DEFAULT_RIENG_SEED: dict[str, list[str]] = {
-    "linh": ["[2026-12-02] Luôn kiểm tra tải ghế trống của Hành/Tuân/Vũ trước khi gán producer ở stage 1."],
-    "van": ["[2026-12-02] Khi săn Key ReelShort Mỹ, luôn ghi rõ Hero Prop 0.1s để Vũ dựng cảnh mở màn không bị trễ nhịp."],
-    "hanh": ["[2026-12-02] Khóa chặt account_id và thread_url trên Muse cho từng nhân vật chính để không nhảy mặt giữa các cảnh."],
-    "tuan": ["[2026-12-02] Góc máy cảnh bàn ăn gia đình luôn giữ ngang ngực 45mm 0°, tránh góc chụp chúc từ trần nhà xuống."],
-    "vu": ["[2026-12-02] Giữ mỗi câu thoại tiếng Anh dưới 18 từ để phụ đề .srt không tràn 2 dòng trên màn hình dọc 9:16."],
-    "linhcute": ["[2026-12-02] Kiểm tra kỹ Peak RMS >= 900 và khớp mã ngôn ngữ phụ đề trước khi đóng dấu QA PASS."],
-    "thuy": ["[2026-12-02] Không xếp 2 bài cùng Page sát nhau dưới 3 tiếng trong khung giờ vàng Việt Nam."],
-    "lan": ["[2026-12-02] Quy đổi chính xác giờ EST/PST sang GMT+7 trước khi chốt lịch đăng cho US Family Drama Shorts."],
-    "thao": ["[2026-12-02] Chỉ kết luận Outlier khi view 72h vượt rõ rệt trung bình Page cùng định dạng; chưa đủ giờ giữ nguyên null."],
+    "linh": ["[2026-12-03] Phản biện độc lập Brief từ Minh/Vân ở stage 1; chỉ mở Series 5-10 tập khi 3s Hook Rate >= 65% và vượt Baseline."],
+    "minh": ["[2026-12-03] Mọi Brief kênh Việt phải đính kèm 3 phương án Hard Hook 0-3s và đạo cụ mỏ neo vùng ngực-bụng Y: 850-1200px."],
+    "van": ["[2026-12-03] Khi săn Key ReelShort Mỹ, luôn chuyển sang mỏ neo pháp lý chuẩn Mỹ (Prenup, Trust Fund, HOA) thay vì mô-típ Á Đông."],
+    "hanh_bk": ["[2026-12-03] Giữ mỗi câu thoại tiếng Việt gói gọn trong 10-18 từ (3-4.8 giây) theo luật Móc Đuôi Câu Trước - Đốp Đầu Câu Sau."],
+    "hanh": ["[2026-12-03] Viết thoại tiếng Anh Mỹ bản xứ 10-16 words/cảnh để vừa khít 2 dòng phụ đề trong khung dọc 9:16."],
+    "vu": ["[2026-12-03] Khóa cứng trục sân khấu 180° (frame-left vs frame-right), mắt ở Y: 350-850px và tách bạch Prompt Keyframe T2I khỏi Prompt I2V 6 lớp."],
+    "nhi": ["[2026-12-03] Luôn chạy 02-tools/safe-zone-9x16/generate_safe_zones.py --qa kiểm 20 Keyframe 9:16 và loại bỏ áo in chữ/kẻ caro trước khi giao quay."],
+    "tuan": ["[2026-12-03] Gán cố định 1 account_id Muse cho 1 nhân vật, ép thread_url = NULL cho cảnh Trio và khóa tần số giọng Hz + khởi thoại 0.08s."],
+    "chi": ["[2026-12-03] Cắt mở cảnh tại w_first.start - 0.10s, mix chuẩn loa điện thoại -14 LUFS / -1.0 dBTP (cấm dùng asetrate) và giữ phụ đề Y <= 1200px."],
+    "an": ["[2026-12-03] Kiểm định độc lập FFprobe 1080x1920, lưới Safe Zone, faster-whisper và -14 LUFS; sai khâu nào bắn trả thẳng về đúng substep 1..4."],
+    "linhcute": ["[2026-12-03] Luôn chạy bài test tắt tiếng 5 giây đầu và rà quét Luật Xanh Kiếm tiền Facebook Reels trước khi đóng dấu sang Phòng 4."],
+    "thuy": ["[2026-12-03] Giãn cách tối thiểu 3 tiếng giữa 2 bài cùng Page Việt và ghim bình luận mồi dẫn link Tập tiếp theo ngay khi lên sóng."],
+    "lan": ["[2026-12-03] Quy đổi chính xác giờ EST/PST sang GMT+7 và kiểm tra 0% sót chữ tiếng Việt trong Caption/SRT của US Family Drama Shorts."],
+    "thao": ["[2026-12-03] Đo đủ 3s Hook Rate, 15s Drop-off và Completion Rate ở mốc 24h/72h; chưa đủ giờ giữ nguyên null, tuyệt đối không điền số giả."],
 }
 
 

@@ -121,119 +121,151 @@ VN_TZ = timezone(timedelta(hours=7))
 STAFF_REGISTRY = {
     "linh": {
         "username": "linh",
-        "name": "Linh",
-        "role": "CEO · Điều phối & Key Việt",
-        "rooms": [0, 1],
-        "seats": [(0, "s-ceo-linh"), (1, "s-nc-linh")],
-        "profile_file": "linh-ceo-va-key-viet.md",
+        "name": "Linh CEO",
+        "role": "Tổng đạo diễn · Showrunner",
+        "rooms": [0],
+        "seats": [(0, "s-ceo-linh")],
+        "profile_file": "linh-ceo-showrunner.md",
+        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "dieu-hanh-nhan-su-van-phong-ao"],
+        "summary": "Showrunner phản biện Concept Hook 3s (stage 1) & chốt vòng lặp Series 72h (stage 6)",
+    },
+    "minh": {
+        "username": "minh",
+        "name": "Minh Xu hướng Việt",
+        "role": "Săn Trend & Hook Việt",
+        "rooms": [1],
+        "seats": [(1, "s-nc-minh")],
+        "profile_file": "minh-xu-huong-viet.md",
         "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
-        "summary": "Thẩm định Key, cân bằng tải Sản xuất, chốt vòng 72h & Săn Key Phim Việt",
+        "summary": "Săn xu hướng Douyin/Reels Việt, giải phẫu 14 yếu tố & lập Brief 3 phương án Hard Hook 0–3s",
     },
     "van": {
         "username": "van",
-        "name": "Vân",
-        "role": "Nghiên cứu Key Ngoại",
+        "name": "Vân Xu hướng Ngoại",
+        "role": "Săn Trend & Hook Mỹ",
         "rooms": [1],
         "seats": [(1, "s-nc-van")],
-        "profile_file": "van-nghien-cuu-key-ngoai.md",
+        "profile_file": "van-xu-huong-ngoai.md",
         "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
-        "summary": "Săn xu hướng ReelShort/Shorts Mỹ & Tái tạo Key Phim Ngoại (US)",
+        "summary": "Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept nguyên gốc cho chuỗi us-*",
+    },
+    "hanh_bk": {
+        "username": "hanh_bk",
+        "name": "Hạnh Biên kịch Việt",
+        "role": "Kịch bản 5 nhịp VN",
+        "rooms": [2],
+        "seats": [(2, "s-sx-hanh-bk")],
+        "profile_file": "hanh-bien-kich-viet.md",
+        "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
+        "summary": "Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại Móc Đuôi — Đốp Đầu nén gọn 10–18 từ/cảnh",
     },
     "hanh": {
         "username": "hanh",
-        "name": "Hành",
-        "role": "Sản xuất Video chính",
+        "name": "Hành Biên kịch Mỹ",
+        "role": "Kịch bản 5 nhịp US",
         "rooms": [2],
         "seats": [(2, "s-sx-hanh")],
-        "profile_file": "hanh-dao-dien-video-chinh.md",
-        "skills": [
-            "bien-kich-cau-chuyen-va-hoi-thoai-phim",
-            "xay-dung-kich-ban-phim-ngan-trieu-view",
-            "kiem-duyet-keyframe-va-bo-cuc-dao-dien",
-            "kiem-duyet-video-am-thanh-va-hau-ky-phim",
-        ],
-        "summary": "Tổng Đạo diễn Phim Hào môn, Thương trường & Tập chuẩn 10–20 cảnh",
-    },
-    "tuan": {
-        "username": "tuan",
-        "name": "Tuân",
-        "role": "Sản xuất Video & Ảnh",
-        "rooms": [2],
-        "seats": [(2, "s-sx-tuan")],
-        "profile_file": "tuan-san-xuat-phim-viet.md",
-        "skills": [
-            "bien-kich-cau-chuyen-va-hoi-thoai-phim",
-            "xay-dung-kich-ban-phim-ngan-trieu-view",
-            "kiem-duyet-keyframe-va-bo-cuc-dao-dien",
-            "kiem-duyet-video-am-thanh-va-hau-ky-phim",
-        ],
-        "summary": "Đạo diễn Phim Gia đình Việt, Làng nghề, Tình thân & DNA Keyframe",
+        "profile_file": "hanh-bien-kich-my.md",
+        "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
+        "summary": "Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ (Prenup/Trust Fund), thoại Anh Mỹ 10–16 words",
     },
     "vu": {
         "username": "vu",
-        "name": "Vũ",
-        "role": "Sản xuất Video & Ảnh",
+        "name": "Vũ Đạo diễn",
+        "role": "Shotlist 20 cảnh 180°",
         "rooms": [2],
         "seats": [(2, "s-sx-vu")],
-        "profile_file": "vu-san-xuat-phim-ngoai.md",
-        "skills": [
-            "bien-kich-cau-chuyen-va-hoi-thoai-phim",
-            "xay-dung-kich-ban-phim-ngan-trieu-view",
-            "kiem-duyet-keyframe-va-bo-cuc-dao-dien",
-            "kiem-duyet-video-am-thanh-va-hau-ky-phim",
-        ],
-        "summary": "Đạo diễn US Family Drama Shorts (Thoại & Phụ đề tiếng Anh Mỹ)",
+        "profile_file": "vu-dao-dien-phan-canh.md",
+        "skills": ["xay-dung-kich-ban-phim-ngan-trieu-view"],
+        "summary": "Tổng Đạo diễn Phân cảnh 9:16: Shotlist 20 cảnh, khóa trục 180°, Z-Axis 3 lớp & tách Prompt T2I/I2V",
+    },
+    "nhi": {
+        "username": "nhi",
+        "name": "Nhi Mỹ thuật",
+        "role": "Khóa DNA & Keyframe",
+        "rooms": [2],
+        "seats": [(2, "s-sx-nhi")],
+        "profile_file": "nhi-my-thuat-dna.md",
+        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien"],
+        "summary": "Giám đốc Hình ảnh AI: Character/Location Bible data/refs/, 20 Keyframe 9:16 Safe Zone & Thumbnail",
+    },
+    "tuan": {
+        "username": "tuan",
+        "name": "Tuân Quay AI",
+        "role": "Muse I2V & Giọng Hz",
+        "rooms": [2],
+        "seats": [(2, "s-sx-tuan")],
+        "profile_file": "tuan-quay-ai-muse.md",
+        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "summary": "Vận hành 5 tài khoản Muse I2V (khóa account_id, thread_url=NULL cho Trio, tần số giọng Hz & 0.08s)",
+    },
+    "chi": {
+        "username": "chi",
+        "name": "Chi Hậu kỳ",
+        "role": "15-30CPM & -14 LUFS",
+        "rooms": [2],
+        "seats": [(2, "s-sx-chi")],
+        "profile_file": "chi-hau-ky-am-thanh.md",
+        "skills": ["kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "summary": "Dựng nhịp 15–30 CPM Zero Dead Frames (-0.10s/+0.14s), mix loa điện thoại -14 LUFS & phụ đề Y<=1200px",
+    },
+    "an": {
+        "username": "an",
+        "name": "An Kiểm duyệt Kỹ thuật",
+        "role": "QA SafeZone & LipSync",
+        "rooms": [3],
+        "seats": [(3, "s-kd-an")],
+        "profile_file": "an-kiem-duyet-ky-thuat.md",
+        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "summary": "Thanh tra QA Gates 2, 3, 4 (FFprobe 1080×1920, lưới Safe Zone, faster-whisper LipSync & -14 LUFS)",
     },
     "linhcute": {
         "username": "linhcute",
-        "name": "Linh Cute",
-        "role": "Kiểm duyệt nội dung",
+        "name": "Linh Cute Kiểm duyệt BKT",
+        "role": "QA Luật xanh BKT & 3s",
         "rooms": [3],
         "seats": [(3, "s-kd-linhcute")],
         "profile_file": "linh-cute-kiem-duyet-bkt.md",
-        "skills": [
-            "kiem-duyet-keyframe-va-bo-cuc-dao-dien",
-            "kiem-duyet-video-am-thanh-va-hau-ky-phim",
-        ],
-        "summary": "Thanh tra QA 4 cổng kỹ thuật (FFprobe, RMS Audio, SRT, An toàn BKT)",
+        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "summary": "Thanh tra bài test tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh Bật Kiếm Tiền Facebook Reels",
     },
     "thuy": {
         "username": "thuy",
-        "name": "Thủy",
-        "role": "Page & Nhóm Việt",
+        "name": "Thủy Page Việt",
+        "role": "Phát hành Giờ vàng VN",
         "rooms": [4],
         "seats": [(4, "s-vh-thuy")],
-        "profile_file": "thuy-van-hanh-page-viet.md",
+        "profile_file": "thuy-page-viet.md",
         "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
-        "summary": "Quản trị Page Phim Việt (vn-*), tối ưu Caption & Lịch Giờ vàng VN",
+        "summary": "Quản trị chuỗi Page Việt (vn-*), tối ưu Caption, Pinned Comment & lên lịch Giờ vàng VN",
     },
     "lan": {
         "username": "lan",
-        "name": "Lan",
-        "role": "Page & Nhóm Ngoại",
+        "name": "Lan Page Ngoại",
+        "role": "Phát hành Giờ vàng US",
         "rooms": [4],
         "seats": [(4, "s-vh-lan")],
-        "profile_file": "lan-van-hanh-page-ngoai.md",
+        "profile_file": "lan-page-ngoai.md",
         "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
-        "summary": "Quản trị Page Phim Ngoại (us-*), tối ưu Caption Anh & Giờ vàng Mỹ",
+        "summary": "Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption tiếng Anh Mỹ & lên lịch Giờ vàng EST/PST",
     },
     "thao": {
         "username": "thao",
-        "name": "Thảo",
-        "role": "Số liệu 24h / 72h",
+        "name": "Thảo Số liệu",
+        "role": "Retention 24h / 72h",
         "rooms": [5],
         "seats": [(5, "s-dl-thao")],
-        "profile_file": "thao-du-lieu-bao-cao.md",
+        "profile_file": "thao-so-lieu.md",
         "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
-        "summary": "Đo kiểm 24h/72h, đối chiếu Outlier vs. Baseline & Đề xuất Series",
+        "summary": "Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off, Completion Rate) & tham mưu nhân bản Series",
     },
 }
 
 ROOM_ROSTER = {
     0: ["linh"],
-    1: ["linh", "van"],
-    2: ["hanh", "tuan", "vu"],
-    3: ["linhcute"],
+    1: ["minh", "van"],
+    2: ["hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"],
+    3: ["an", "linhcute"],
     4: ["thuy", "lan"],
     5: ["thao"],
 }
@@ -269,19 +301,35 @@ def slugify(text: str) -> str:
 def resolve_staff_key(token: str) -> str | None:
     if not token:
         return None
+    if _norm_actor is not None:
+        ak = _norm_actor(token)
+        if ak in STAFF_REGISTRY:
+            return ak
+    raw_l = token.strip().lower()
+    if raw_l.startswith("hạnh"):
+        return "hanh_bk"
     norm = re.sub(r"[^a-z0-9]", "", strip_accents(token).lower())
     aliases = {
         "linh": "linh",
         "sceolinh": "linh",
-        "snclinh": "linh",
+        "minh": "minh",
+        "sncminh": "minh",
         "van": "van",
         "sncvan": "van",
+        "hanhbk": "hanh_bk",
+        "ssxhanhbk": "hanh_bk",
         "hanh": "hanh",
         "ssxhanh": "hanh",
-        "tuan": "tuan",
-        "ssxtuan": "tuan",
         "vu": "vu",
         "ssxvu": "vu",
+        "nhi": "nhi",
+        "ssxnhi": "nhi",
+        "tuan": "tuan",
+        "ssxtuan": "tuan",
+        "chi": "chi",
+        "ssxchi": "chi",
+        "an": "an",
+        "skdan": "an",
         "linhcute": "linhcute",
         "skdlinhcute": "linhcute",
         "thuy": "thuy",
@@ -292,7 +340,6 @@ def resolve_staff_key(token: str) -> str | None:
         "sdlthao": "thao",
     }
     return aliases.get(norm)
-
 
 DB_FILE = os.path.join(HQ_DIR, "data", "db.json")
 SQLITE_DB_FILE = os.environ.get("HALICHI_DB_PATH") or os.path.join(HQ_DIR, "data", "office.db")
@@ -532,8 +579,8 @@ def synthesize_research_brief(rec: dict, person_name: str) -> tuple[str, str]:
 
 
 def run_researcher(staff_key: str, state: dict) -> list[dict]:
-    person_name = "Vân" if staff_key == "van" else "Linh"
-    seat_id = "s-nc-van" if staff_key == "van" else "s-nc-linh"
+    person_name = "Vân Xu hướng Ngoại" if staff_key == "van" else "Minh Xu hướng Việt"
+    seat_id = "s-nc-van" if staff_key == "van" else "s-nc-minh"
     target_market = "Nước ngoài" if staff_key == "van" else "Việt Nam"
     records = state.get("records") or []
 
@@ -542,7 +589,7 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
         if r.get("kind") == "key"
         and int(r.get("stage", 0)) == 0
         and (
-            (r.get("researcher") or "").strip().lower() == person_name.lower()
+            (_norm_actor(r.get("researcher") or "") == staff_key if _norm_actor else (r.get("researcher") or "").strip().lower() == person_name.lower())
             or (not r.get("researcher") and (r.get("market") or "Việt Nam") == target_market)
         )
     ]
@@ -647,32 +694,11 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
 # ROOM 0: LINH (CEO & ĐIỀU PHỐI) — KEY TRIAGE, LOAD BALANCING & 72H LOOP
 # ==============================================================================
 def choose_optimal_producer(rec: dict, records: list[dict]) -> tuple[str, str]:
-    busy_counts = {"Hành": 0, "Tuân": 0, "Vũ": 0}
-    for item in records:
-        if item.get("kind") == "key" and int(item.get("stage", -1)) == 2 and item.get("id") != rec.get("id"):
-            p = (item.get("producer") or "").strip()
-            if p in busy_counts:
-                busy_counts[p] += 1
-
     mkt = rec.get("market") or "Việt Nam"
     blob = f"{rec.get('title', '')} {rec.get('notes', '')} {rec.get('page', '')}".lower()
-    dur = rec.get("filmDuration") or "short_6"
-
     if mkt == "Nước ngoài" or "us-" in blob:
-        preferred = ["Vũ", "Hành", "Tuân"]
-        reason = "Chuyên môn US Family Drama tiếng Anh"
-    elif dur == "full_20" or any(k in blob for k in ["hào môn", "chủ tịch", "tổng tài", "tập đoàn", "biệt thự", "hao-mon"]):
-        preferred = ["Hành", "Tuân", "Vũ"]
-        reason = "Chuyên môn Drama Hào môn / Tập chuẩn"
-    else:
-        preferred = ["Tuân", "Hành", "Vũ"]
-        reason = "Chuyên môn Phim Gia đình & Đời thực Việt"
-
-    # Pick idle specialist first; if all busy, pick lowest active load respecting specialty order
-    best = min(preferred, key=lambda nm: (busy_counts[nm], preferred.index(nm)))
-    idle_note = "đang rảnh ghế" if busy_counts[best] == 0 else f"đang giữ {busy_counts[best]} bài"
-    return best, f"{reason} ({best} {idle_note})"
-
+        return "Hành Biên kịch Mỹ", "Dây chuyền Phim Mỹ US (Hành Biên kịch Mỹ → Vũ → Nhi → Tuân → Chi)"
+    return "Hạnh Biên kịch Việt", "Dây chuyền Phim Việt 9:16 (Hạnh Biên kịch Việt → Vũ → Nhi → Tuân → Chi)"
 
 def parse_72h_recommendation(conclusion_text: str, v72: int | float | None) -> str:
     txt = (conclusion_text or "").lower()
@@ -861,7 +887,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
         r for r in records
         if r.get("kind") == "key"
         and int(r.get("stage", -1)) == 2
-        and (r.get("producer") or "Hành").strip().lower() == person_name.lower()
+        and (_norm_actor(r.get("producer") or "Hạnh Biên kịch Việt") == staff_key if _norm_actor else (r.get("producer") or "").strip().lower() == person_name.lower())
     ]
     if not my_jobs:
         return []
@@ -1175,7 +1201,17 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                         }
                     )
             else:
-                err_report = "[QA TRẢ SỬA · Linh Cute AI] Không đạt cổng kiểm định: " + " | ".join(all_issues)
+                joined_iss = " | ".join(all_issues)
+                low_iss = joined_iss.lower()
+                if any(w in low_iss for w in ("rms", "phu-de.srt", "âm thanh", "thời lượng", "caption quá ngắn")):
+                    rework_tag = "[Lỗi Hậu kỳ]"
+                elif any(w in low_iss for w in ("anh-bia.png", "9:16")):
+                    rework_tag = "[Lỗi Mỹ thuật]"
+                elif "bkt" in low_iss or "lệch ngôn ngữ" in low_iss:
+                    rework_tag = "[Lỗi Biên kịch]"
+                else:
+                    rework_tag = "[Lỗi Hậu kỳ]"
+                err_report = f"{rework_tag} [QA TRẢ SỬA · An & Linh Cute] Không đạt cổng kiểm định: {joined_iss}"
                 api_post(
                     "/api/write",
                     {
@@ -1604,16 +1640,13 @@ def generate_eod_for_person(staff_key: str, state: dict) -> dict:
 def run_person_by_key(staff_key: str, auto_ceo: bool = False, launch_muse: bool = True) -> list[dict]:
     results = []
     if staff_key == "linh":
-        st = api_get("/api/state")
-        results.extend(run_researcher("linh", st))
-        st2 = api_get("/api/state")
-        results.extend(run_ceo_linh(st2, auto_approve=auto_ceo))
-    elif staff_key == "van":
-        results.extend(run_researcher("van", api_get("/api/state")))
-    elif staff_key in ("hanh", "tuan", "vu"):
+        results.extend(run_ceo_linh(api_get("/api/state"), auto_approve=auto_ceo))
+    elif staff_key in ("minh", "van"):
+        results.extend(run_researcher(staff_key, api_get("/api/state")))
+    elif staff_key in ("hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"):
         results.extend(run_producer(staff_key, api_get("/api/state"), launch_muse=launch_muse))
-    elif staff_key == "linhcute":
-        results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=True))
+    elif staff_key in ("an", "linhcute"):
+        results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=(staff_key == "linhcute")))
     elif staff_key in ("thuy", "lan"):
         results.extend(run_publisher(staff_key, api_get("/api/state")))
     elif staff_key == "thao":
@@ -1626,10 +1659,10 @@ def run_room(room_idx: int, auto_ceo: bool = False, launch_muse: bool = True) ->
     if room_idx == 0:
         results.extend(run_ceo_linh(api_get("/api/state"), auto_approve=auto_ceo))
     elif room_idx == 1:
-        results.extend(run_researcher("linh", api_get("/api/state")))
+        results.extend(run_researcher("minh", api_get("/api/state")))
         results.extend(run_researcher("van", api_get("/api/state")))
     elif room_idx == 2:
-        for k in ("hanh", "tuan", "vu"):
+        for k in ("hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"):
             results.extend(run_producer(k, api_get("/api/state"), launch_muse=launch_muse))
     elif room_idx == 3:
         results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=True))

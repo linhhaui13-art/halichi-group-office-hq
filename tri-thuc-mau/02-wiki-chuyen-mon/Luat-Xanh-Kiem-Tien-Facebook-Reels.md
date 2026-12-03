@@ -3,7 +3,7 @@ title: Luật Xanh Bật Kiếm Tiền Facebook Reels (Content Monetization)
 category: kiem-duyet
 roles: [all]
 pages: [all]
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Luật Xanh Bật Kiếm Tiền Facebook Reels (Content Monetization)

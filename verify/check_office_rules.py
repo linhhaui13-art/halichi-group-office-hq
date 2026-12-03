@@ -28,15 +28,18 @@ from core.rules import (
     resolve_film_page_slug,
 )
 
-ACTORS = ("viewer", "owner", "linh", "linhcute", "hanh", "van", "thuy", "thao")
+ACTORS = ("viewer", "owner", "linh", "minh", "van", "hanh_bk", "hanh", "vu", "nhi", "tuan", "chi", "an", "linhcute", "thuy", "lan", "thao")
 TIERS_AND_TARGETS = (
     ("chung", "luat-an-toan-bkt"),
     ("pages", "VN Rạp Phim Hào Môn"),
     ("pages", "tin-nay-nghia-la-gi"),
     ("pages", "@tinnaynghialagi"),
     ("pages", "Tin Này Nghĩa Là Gì"),
+    ("rieng", "hanh_bk"),
     ("rieng", "hanh"),
-    ("rieng", "van"),
+    ("rieng", "nhi"),
+    ("rieng", "chi"),
+    ("rieng", "an"),
 )
 
 
@@ -126,6 +129,22 @@ def check_all(target_prop: str = "all") -> int:
     for bad_name in ("tin-nay-nghia-la-gi", "@tinnaynghialagi", "TinNayNghiaLaGi", "Tin Này Nghĩa Là Gì", "vn-tin-nay-nghia-la-gi"):
         if resolve_film_page_slug(bad_name, "Việt Nam") is not None:
             failures.append(f"FAIL invariant-no-pollution-or-news-slug: slug allowed excluded page {bad_name}")
+
+    # Hạnh vs Hành diacritic disambiguation & Smart Substep Rework routing check
+    from core.rules import normalize_actor_key
+    if normalize_actor_key("Hạnh Biên kịch Việt") != "hanh_bk" or normalize_actor_key("Hành Biên kịch Mỹ") != "hanh":
+        failures.append("FAIL precondition-memory-guards: Hạnh vs Hành actor disambiguation failed")
+    base_stage3 = {"id": "HL-REWORK", "kind": "key", "stage": 3, "substep": 0, "rev": 2, "returned": False, "producer": "Hạnh Biên kịch Việt", "page": "VN Rạp Phim Hào Môn", "market": "Việt Nam"}
+    for fb_tag, exp_step, exp_target in (
+        ("[Lỗi Biên kịch] Câu thoại dài 25 từ", 0, "hanh_bk"),
+        ("[Lỗi Phân cảnh] Ngược trục 180 độ ở cảnh 4", 1, "vu"),
+        ("[Lỗi Mỹ thuật] Keyframe tràn Safe Zone Y>1248px", 2, "nhi"),
+        ("[Lỗi Quay AI] Cảnh Trio quên thread_url=NULL", 3, "tuan"),
+        ("[Lỗi Hậu kỳ] Độ lớn âm thanh lệch -14 LUFS", 4, "chi"),
+    ):
+        nr, nev = compute_stage_transition(base_stage3, "back", feedback=fb_tag)
+        if nr["stage"] != 2 or nr["substep"] != exp_step or not nev or nev["target"] != exp_target:
+            failures.append(f"FAIL postcondition-qa-return-lesson: Smart Substep Rework failed on {fb_tag} -> {nr['substep']}, {nev}")
 
     # 3. Exhaustive Explicit-State Exploration of Kanban + 3-Tier Memory Coupled System
     init_s = initial_model_state()

@@ -302,7 +302,7 @@ async def run_proof_suite() -> None:
 
             prof_resp = await client.get("/api/ai-staff/profiles")
             assert prof_resp.status == 200
-            assert len(ROSTER_META) == 9, f"Expected 9 standardized AI staff profiles, got {len(ROSTER_META)}"
+            assert len(ROSTER_META) == 14, f"Expected 14 standardized AI staff profiles, got {len(ROSTER_META)}"
             for p_meta in ROSTER_META:
                 p_fp = os.path.join(ROOT_DIR, "nhan-su", p_meta["file"])
                 p_txt = open(p_fp, "r", encoding="utf-8").read()
@@ -313,7 +313,7 @@ async def run_proof_suite() -> None:
             assert wiki_ov_resp.status == 200
             wiki_ov = await wiki_ov_resp.json()
             assert wiki_ov.get("obsidianCompatible") is True
-            assert wiki_ov.get("totalNotes", 0) >= 16, f"Expected >= 16 seed Obsidian notes, got {wiki_ov.get('totalNotes')}"
+            assert wiki_ov.get("totalNotes", 0) >= 22, f"Expected >= 22 seed Obsidian notes, got {wiki_ov.get('totalNotes')}"
             assert wiki_ov.get("totalLinks", 0) >= 20, f"Expected >= 20 [[Wikilinks]], got {wiki_ov.get('totalLinks')}"
             assert os.path.isfile(os.path.join(test_wiki, ".obsidian", "graph.json")), "Obsidian graph.json must exist in vault"
 
@@ -321,7 +321,7 @@ async def run_proof_suite() -> None:
             recall_resp = await client.post(
                 "/api/wiki/recall",
                 headers=hdrs,
-                json={"staff": "hanh", "page": "VN Rạp Phim Hào Môn", "query": "Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc"},
+                json={"staff": "hanh_bk", "page": "VN Rạp Phim Hào Môn", "query": "Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc"},
             )
             assert recall_resp.status == 200
             recall_data = await recall_resp.json()
@@ -365,6 +365,24 @@ async def run_proof_suite() -> None:
             dist_data = await dist_resp.json()
             assert dist_data.get("createdCount", 0) >= 1, "Distiller must create >= 1 atomic Wiki card"
 
+            # End-to-end Smart Substep Rework API proof: [Lỗi Hậu kỳ] at Stage 3 -> routes directly to substep=4 & Chi Hậu kỳ's private notebook!
+            await client.post("/api/session", headers=hdrs, json={"actor": "an"})
+            await client.post("/api/write", headers=hdrs, json={"id": planted_id, "action": "forward", "data": {}})
+            rework_ret = await client.post(
+                "/api/write",
+                headers=hdrs,
+                json={"id": planted_id, "action": "back", "data": {"feedback": "[Lỗi Hậu kỳ] Độ lớn tổng thể -19 LUFS nhỏ hơn chuẩn -14 LUFS loa điện thoại"}},
+            )
+            assert rework_ret.status == 200
+            rework_json = await rework_ret.json()
+            assert rework_json["memoryLearned"] is True
+            st_after_rework = await (await client.get("/api/state")).json()
+            reworked_card = next(x for x in st_after_rework["records"] if x["id"] == planted_id)
+            assert reworked_card["stage"] == 2 and reworked_card["substep"] == 4, f"Expected substep=4 for [Lỗi Hậu kỳ], got {reworked_card}"
+            assert reworked_card["producer"] == "Chi Hậu kỳ", f"Expected producer='Chi Hậu kỳ', got {reworked_card['producer']}"
+            chi_md = open(os.path.join(test_mem, "rieng", "chi", "bai-hoc.md"), "r", encoding="utf-8").read()
+            assert "-19 LUFS" in chi_md, "Chi Hậu kỳ's private notebook must record the targeted post-production lesson"
+
             await client.post("/api/session", headers=hdrs, json={"actor": "viewer"})
             viewer_wiki = await client.post(
                 "/api/wiki/write",
@@ -383,7 +401,7 @@ async def run_proof_suite() -> None:
                 f"PROOF SUITE PASS: migrated {len(migrated_ids)}/{len(orig_ids)} records, "
                 f"origin/token/session guards verified (401/403), revision & stage guards verified (400/409), "
                 f"planted QA defect learned, recalled in Stage-2 director plan & FTS5, "
-                f"9 standardized 4-Brain profiles + {wiki_ov.get('totalNotes')} Obsidian Wiki notes + 1-hop [[Wikilinks]] verified."
+                f"14 standardized 4-Brain profiles + {wiki_ov.get('totalNotes')} Obsidian Wiki notes + 1-hop [[Wikilinks]] verified."
             )
     finally:
         import gc

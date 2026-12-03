@@ -3,15 +3,20 @@
 (function () {
   const STAFF_NAMES = {
     owner: 'Chủ dự án',
-    linh: 'Linh',
-    van: 'Vân',
-    hanh: 'Hành',
-    tuan: 'Tuân',
-    vu: 'Vũ',
-    linhcute: 'Linh Cute',
-    thuy: 'Thủy',
-    lan: 'Lan',
-    thao: 'Thảo',
+    linh: 'Linh CEO',
+    minh: 'Minh Xu hướng Việt',
+    van: 'Vân Xu hướng Ngoại',
+    hanh_bk: 'Hạnh Biên kịch Việt',
+    hanh: 'Hành Biên kịch Mỹ',
+    vu: 'Vũ Đạo diễn',
+    nhi: 'Nhi Mỹ thuật',
+    tuan: 'Tuân Quay AI',
+    chi: 'Chi Hậu kỳ',
+    an: 'An Kiểm duyệt Kỹ thuật',
+    linhcute: 'Linh Cute Kiểm duyệt BKT',
+    thuy: 'Thủy Page Việt',
+    lan: 'Lan Page Ngoại',
+    thao: 'Thảo Số liệu',
     viewer: 'Khách xem',
   };
 
@@ -142,8 +147,13 @@
     if (nm.includes('chủ dự án') || nm === 'owner') return 'owner';
     if (nm.includes('linh cute')) return 'linhcute';
     if (nm.startsWith('linh')) return 'linh';
+    if (nm.startsWith('minh')) return 'minh';
     if (nm.includes('vân') || nm.includes('van')) return 'van';
-    if (nm.includes('hành') || nm.includes('hanh')) return 'hanh';
+    if (nm.startsWith('hạnh') || nm === 'hanh_bk') return 'hanh_bk';
+    if (nm.startsWith('hành') || nm === 'hanh') return 'hanh';
+    if (nm.startsWith('nhi')) return 'nhi';
+    if (nm.startsWith('chi')) return 'chi';
+    if (nm.startsWith('an ') || nm === 'an') return 'an';
     if (nm.includes('tuân') || nm.includes('tuan')) return 'tuan';
     if (nm.includes('vũ') || nm.includes('vu')) return 'vu';
     if (nm.includes('thủy') || nm.includes('thuy')) return 'thuy';
@@ -155,7 +165,7 @@
   function canCurrentActorWrite(tier, target) {
     const ak = actorKeyFromProfile();
     if (ak === 'owner') return true;
-    if (tier === 'chung') return ['linh', 'linhcute'].includes(ak);
+    if (tier === 'chung') return ['linh', 'linhcute', 'an'].includes(ak);
     if (tier === 'pages') return ['linh', 'thuy', 'lan', 'thao'].includes(ak);
     if (tier === 'rieng') return ak === target;
     return false;
@@ -225,7 +235,7 @@
             { tier: 'pages', target: 'vn-phim-gia-dinh', title: 'VN Phim Gia Đình', ruleCount: 'mẫu' },
             { tier: 'pages', target: 'us-family-drama-shorts', title: 'US Family Drama Shorts', ruleCount: 'mẫu' },
           ],
-          rieng: ['linh', 'van', 'hanh', 'tuan', 'vu', 'linhcute', 'thuy', 'lan', 'thao'].map((k) => ({
+          rieng: ['linh', 'minh', 'van', 'hanh_bk', 'hanh', 'vu', 'nhi', 'tuan', 'chi', 'an', 'linhcute', 'thuy', 'lan', 'thao'].map((k) => ({
             tier: 'rieng',
             target: k,
             title: 'Sổ tay riêng: ' + staffDisplayName(k),
@@ -653,11 +663,12 @@
         <div class="pair">
           <label>Nhóm nhân sự cần học tri thức này
             <select name="roles">
-              <option value="all">Cả 9 nhân sự AI (Toàn công ty)</option>
-              <option value="hanh,tuan,vu">Tổ 3 Đạo diễn (Hành, Tuân, Vũ)</option>
-              <option value="linh,van">Tổ Nghiên cứu & CEO (Linh, Vân)</option>
-              <option value="linhcute">Thanh tra Kiểm duyệt (Linh Cute)</option>
-              <option value="thuy,lan,thao">Tổ Vận hành Page & Số liệu (Thủy, Lan, Thảo)</option>
+              <option value="all">Cả 14 nhân sự AI (Toàn công ty)</option>
+              <option value="hanh_bk,hanh,vu">Tổ Biên kịch & Đạo diễn Phân cảnh (Hạnh, Hành, Vũ)</option>
+              <option value="nhi,tuan,chi">Tổ Mỹ thuật DNA, Quay Muse & Hậu kỳ (Nhi, Tuân, Chi)</option>
+              <option value="an,linhcute">Tổ Kiểm duyệt 4 Cổng & BKT (An, Linh Cute)</option>
+              <option value="linh,minh,van">Tổ Showrunner & Săn Xu hướng (Linh, Minh, Vân)</option>
+              <option value="thuy,lan,thao">Tổ Phát hành Page & Retention (Thủy, Lan, Thảo)</option>
             </select>
           </label>
           <label>Phân loại thẻ chính
@@ -764,21 +775,26 @@
 
     const permExplain =
       doc.tier === 'chung'
-        ? 'Tầng 1 (Quy tắc Chung Công ty): Cả 9 nhân sự luôn đọc trước khi làm. Chỉ Chủ dự án, CEO Linh và Linh Cute được sửa.'
+        ? 'Tầng 1 (Quy tắc Chung Công ty): Cả 14 nhân sự luôn đọc trước khi làm. Chỉ Chủ dự án, CEO Linh và Linh Cute được sửa.'
         : doc.tier === 'pages'
           ? 'Tầng 2 (Sổ tay Theo Fanpage): Tự động nạp khi làm phim thuộc kênh này. Quyền ghi: Chủ dự án, CEO Linh, Thủy, Lan, Thảo.'
           : `Tầng 3 (Sổ tay Riêng của ${targetPersonLabel}): Lưu các lỗi cần tránh và kinh nghiệm riêng. Chỉ chính ${targetPersonLabel} hoặc Chủ dự án được sửa.`;
 
     const rosterLabels = [
-      ['linh', 'Linh · CEO & Key Việt', 'Điều phối'],
-      ['van', 'Vân · Nghiên cứu Key Ngoại', 'Tốc độ cao'],
-      ['hanh', 'Hành · Tổng Đạo diễn Hào môn', 'Biên kịch sâu'],
-      ['tuan', 'Tuân · Đạo diễn Gia đình Việt', 'Biên kịch sâu'],
-      ['vu', 'Vũ · Đạo diễn Phim Mỹ US', 'Tiếng Anh Mỹ'],
-      ['linhcute', 'Linh Cute · Thanh tra Kiểm duyệt', 'Kiểm định'],
-      ['thuy', 'Thủy · Vận hành Page Việt', 'Tốc độ cao'],
-      ['lan', 'Lan · Vận hành Page Ngoại', 'Tốc độ cao'],
-      ['thao', 'Thảo · Số liệu 24h / 72h', 'Phân tích'],
+      ['linh', 'Linh CEO · Showrunner', 'Điều phối'],
+      ['minh', 'Minh Xu hướng Việt · Săn Trend VN', 'Nghiên cứu'],
+      ['van', 'Vân Xu hướng Ngoại · Săn Trend US', 'Nghiên cứu'],
+      ['hanh_bk', 'Hạnh Biên kịch Việt · Kịch bản 5 nhịp', 'Biên kịch sâu'],
+      ['hanh', 'Hành Biên kịch Mỹ · Kịch bản US', 'Tiếng Anh Mỹ'],
+      ['vu', 'Vũ Đạo diễn · Shotlist 20 cảnh 180°', 'Đạo diễn sâu'],
+      ['nhi', 'Nhi Mỹ thuật · DNA & Keyframe SafeZone', 'Thị giác AI'],
+      ['tuan', 'Tuân Quay AI · Muse I2V & Giọng Hz', 'Vận hành Muse'],
+      ['chi', 'Chi Hậu kỳ · 15-30CPM & -14 LUFS', 'Âm thanh/Dựng'],
+      ['an', 'An Kiểm duyệt Kỹ thuật · SafeZone/ASR', 'QA Kỹ thuật'],
+      ['linhcute', 'Linh Cute Kiểm duyệt BKT · Luật xanh', 'QA Chính sách'],
+      ['thuy', 'Thủy Page Việt · Giờ vàng VN', 'Phát hành'],
+      ['lan', 'Lan Page Ngoại · Giờ vàng US', 'Phát hành'],
+      ['thao', 'Thảo Số liệu · Retention 24h/72h', 'Phân tích'],
     ];
 
     const modelsList = V2.aiEngine.models || [];
@@ -921,7 +937,7 @@
                           (r, rIdx) => `<li class="mem-rule-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
                             <span>${esc(r)}</span>
                             ${
-                              ['owner', 'linh', 'linhcute'].includes(actorKeyFromProfile())
+                              ['owner', 'linh', 'linhcute', 'an'].includes(actorKeyFromProfile())
                                 ? `<button type="button" class="wiki-promote-mini" data-wiki-promote-idx="${rIdx}" title="Đúc kết kinh nghiệm này lên Thư viện Wiki Obsidian để cả đội cùng học">↑ Đúc kết Wiki</button>`
                                 : ''
                             }
@@ -1173,7 +1189,7 @@
       <div class="panel" id="agySection">
         <div class="head">
           <div>
-            <h2>Cấu hình Mô hình AI Thuê bao cho 9 Nhân sự (0đ Phí API Lẻ)</h2>
+            <h2>Cấu hình Mô hình AI Thuê bao cho 14 Nhân sự (0đ Phí API Lẻ)</h2>
             <p class="muted">${esc(
               V2.aiEngine.honestLimit ||
                 'Sử dụng trực tiếp gói thuê bao Antigravity đã đăng nhập trên máy chủ; tự động chuyển về chế độ quy tắc nội bộ khi mất mạng.'
