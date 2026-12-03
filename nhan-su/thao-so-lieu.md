@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-dl-thao` (Phòng 5) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 5 — Phân tích Dữ liệu & Giữ chân Khán giả (`stage 5 → 6`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-hydrogen-medium` (`0đ` phí API lẻ — phân tích định lượng Outlier & Retention) |
-| **Kỹ năng gắn kèm (`skills`)** | `phan-tich-kenh-xu-huong-tai-tao-kich-ban` |
+| **Kỹ năng gắn kèm (`skills`)** | `phan-tich-retention-72h-nhan-ban-series` |
 | **Phạm vi Page phụ trách** | Toàn bộ chuỗi Page Phim AI (`vn-*` và `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | Trình báo cáo & khuyến nghị chốt vòng lặp cho **Linh CEO** & **Chủ dự án** (`stage 6`) |
 

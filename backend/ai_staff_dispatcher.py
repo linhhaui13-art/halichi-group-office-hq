@@ -126,7 +126,7 @@ STAFF_REGISTRY = {
         "rooms": [0],
         "seats": [(0, "s-ceo-linh")],
         "profile_file": "linh-ceo-showrunner.md",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["dieu-hanh-nhan-su-van-phong-ao", "phan-tich-retention-72h-nhan-ban-series"],
         "summary": "Showrunner phản biện Concept Hook 3s (stage 1) & chốt vòng lặp Series 72h (stage 6)",
     },
     "minh": {
@@ -146,7 +146,7 @@ STAFF_REGISTRY = {
         "rooms": [1],
         "seats": [(1, "s-nc-van")],
         "profile_file": "van-xu-huong-ngoai.md",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
+        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "bien-kich-ban-dia-hoa-phim-my-us"],
         "summary": "Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept nguyên gốc cho chuỗi us-*",
     },
     "hanh": {
@@ -166,7 +166,7 @@ STAFF_REGISTRY = {
         "rooms": [2],
         "seats": [(2, "s-sx-khoi")],
         "profile_file": "khoi-bien-kich-my.md",
-        "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
+        "skills": ["bien-kich-ban-dia-hoa-phim-my-us"],
         "summary": "Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ (Prenup/Trust Fund), thoại Anh Mỹ 10–16 words",
     },
     "vu": {
@@ -226,7 +226,7 @@ STAFF_REGISTRY = {
         "rooms": [3],
         "seats": [(3, "s-kd-linhcute")],
         "profile_file": "linh-cute-kiem-duyet-bkt.md",
-        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "skills": ["kiem-duyet-video-am-thanh-va-hau-ky-phim", "van-hanh-phat-hanh-page-gio-vang"],
         "summary": "Thanh tra bài test tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh Bật Kiếm Tiền Facebook Reels",
     },
     "thuy": {
@@ -236,7 +236,7 @@ STAFF_REGISTRY = {
         "rooms": [4],
         "seats": [(4, "s-vh-thuy")],
         "profile_file": "thuy-page-viet.md",
-        "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["van-hanh-phat-hanh-page-gio-vang"],
         "summary": "Quản trị chuỗi Page Việt (vn-*), tối ưu Caption, Pinned Comment & lên lịch Giờ vàng VN",
     },
     "lan": {
@@ -246,7 +246,7 @@ STAFF_REGISTRY = {
         "rooms": [4],
         "seats": [(4, "s-vh-lan")],
         "profile_file": "lan-page-ngoai.md",
-        "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["van-hanh-phat-hanh-page-gio-vang", "bien-kich-ban-dia-hoa-phim-my-us"],
         "summary": "Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption tiếng Anh Mỹ & lên lịch Giờ vàng EST/PST",
     },
     "thao": {
@@ -256,7 +256,7 @@ STAFF_REGISTRY = {
         "rooms": [5],
         "seats": [(5, "s-dl-thao")],
         "profile_file": "thao-so-lieu.md",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
+        "skills": ["phan-tich-retention-72h-nhan-ban-series"],
         "summary": "Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off, Completion Rate) & tham mưu nhân bản Series",
     },
 }

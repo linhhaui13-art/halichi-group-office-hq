@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-vh-lan` (Phòng 4) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 4 — Phát hành & Vận hành Page (`stage 4 → 5`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-hydrogen-medium` (`0đ` phí API lẻ — tối ưu Caption Anh Mỹ & Lịch EST/PST) |
-| **Kỹ năng gắn kèm (`skills`)** | `dieu-hanh-nhan-su-van-phong-ao` |
+| **Kỹ năng gắn kèm (`skills`)** | `van-hanh-phat-hanh-page-gio-vang`, `bien-kich-ban-dia-hoa-phim-my-us` |
 | **Phạm vi Page phụ trách** | Chuỗi Page Phim Ngoại (`us-family-drama-shorts`, `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | Bàn giao bài đã lên lịch/xuất bản sang **Thảo Số liệu** (`stage 5`) |
 

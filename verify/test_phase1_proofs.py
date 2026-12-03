@@ -304,6 +304,20 @@ async def run_proof_suite() -> None:
             prof_resp = await client.get("/api/ai-staff/profiles")
             assert prof_resp.status == 200
             assert len(ROSTER_META) == 14, f"Expected 14 standardized AI staff profiles, got {len(ROSTER_META)}"
+            from core.agy_engine import load_staff_skills_block
+
+            for p_meta in ROSTER_META:
+                sk_loaded, sk_blk = load_staff_skills_block(p_meta["key"])
+                assert len(sk_loaded) >= 1 and "=== [KỸ NĂNG THỰC THI CHUYÊN NGÀNH" in sk_blk, f"Staff {p_meta['key']} failed to load repo skills"
+
+            ask_resp = await client.post(
+                "/api/ai-engine/ask",
+                headers=hdrs,
+                json={"staff": "khoi", "page": "US Family Drama Shorts", "market": "Nước ngoài", "prompt": "Viết câu Hook 0-3s về Prenup"},
+            )
+            assert ask_resp.status == 200
+            ask_data = await ask_resp.json()
+            assert "bien-kich-ban-dia-hoa-phim-my-us" in ask_data.get("skillsLoaded", []), f"Expected US skill loaded for khoi, got {ask_data}"
             for p_meta in ROSTER_META:
                 p_fp = os.path.join(ROOT_DIR, "nhan-su", p_meta["file"])
                 p_txt = open(p_fp, "r", encoding="utf-8").read()

@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-kd-linhcute` (Phòng 3 — Gác Cổng Cuối: Cảm xúc 3s Tắt tiếng & An toàn Kiếm tiền BKT) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 3 — Kiểm duyệt Chất lượng (`stage 3 → 4` hoặc trả sửa về `substep 0` Biên kịch) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-hydrogen-medium` (`0đ` phí API lẻ — rà chính sách BKT & tâm lý giữ chân) |
-| **Kỹ năng gắn kèm (`skills`)** | `kiem-duyet-keyframe-va-bo-cuc-dao-dien`, `kiem-duyet-video-am-thanh-va-hau-ky-phim` |
+| **Kỹ năng gắn kèm (`skills`)** | `kiem-duyet-video-am-thanh-va-hau-ky-phim`, `van-hanh-phat-hanh-page-gio-vang` |
 | **Phạm vi Page phụ trách** | Toàn bộ chuỗi Page Phim AI (`vn-*` và `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | Cấp dấu **QA & BKT PASS** bàn giao cho **Thủy Page Việt** / **Lan Page Ngoại** (`stage 4`) |
 

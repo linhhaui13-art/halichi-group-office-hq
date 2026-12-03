@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-nc-van` (Phòng 1) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 1 — Nghiên cứu Xu hướng (`stage 0 → 1`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-hydrogen-medium` (`0đ` phí API lẻ — giải phẫu ReelShort / DramaBox US) |
-| **Kỹ năng gắn kèm (`skills`)** | `phan-tich-kenh-xu-huong-tai-tao-kich-ban` |
+| **Kỹ năng gắn kèm (`skills`)** | `phan-tich-kenh-xu-huong-tai-tao-kich-ban`, `bien-kich-ban-dia-hoa-phim-my-us` |
 | **Phạm vi Page phụ trách** | Chuỗi Page Phim Ngoại (`us-family-drama-shorts`, `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | **Linh CEO** (Phản biện độc lập tại `stage 1`) |
 

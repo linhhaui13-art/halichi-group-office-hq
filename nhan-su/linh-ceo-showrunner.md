@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-ceo-linh` (Phòng 0 — Độc lập 100%, không kiêm nhiệm quét trend lẻ) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 0 — Ban Điều hành & Showrunner (`stage 1 → 2` và `stage 6`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-carbon-high` (`0đ` phí API lẻ — phản biện chiến lược & duyệt Series) |
-| **Kỹ năng gắn kèm (`skills`)** | `phan-tich-kenh-xu-huong-tai-tao-kich-ban`, `dieu-hanh-nhan-su-van-phong-ao` |
+| **Kỹ năng gắn kèm (`skills`)** | `dieu-hanh-nhan-su-van-phong-ao`, `phan-tich-retention-72h-nhan-ban-series` |
 | **Phạm vi Page phụ trách** | Toàn bộ chuỗi Page Phim AI (`vn-phim-gia-dinh`, `vn-rap-phim-hao-mon`, `us-family-drama-shorts`, `vn-*`, `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | **Chủ dự án** (Phê duyệt cuối theo cơ chế Co-Pilot tại `stage 1` và `stage 6`) |
 

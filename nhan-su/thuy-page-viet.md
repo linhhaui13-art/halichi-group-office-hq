@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-vh-thuy` (Phòng 4) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 4 — Phát hành & Vận hành Page (`stage 4 → 5`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-hydrogen-medium` (`0đ` phí API lẻ — tối ưu Caption, Pinned Comment & Giờ vàng VN) |
-| **Kỹ năng gắn kèm (`skills`)** | `dieu-hanh-nhan-su-van-phong-ao` |
+| **Kỹ năng gắn kèm (`skills`)** | `van-hanh-phat-hanh-page-gio-vang` |
 | **Phạm vi Page phụ trách** | Chuỗi Page Phim Việt (`vn-phim-gia-dinh`, `vn-rap-phim-hao-mon`, `vn-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | Bàn giao bài đã lên lịch/xuất bản sang **Thảo Số liệu** (`stage 5`) |
 

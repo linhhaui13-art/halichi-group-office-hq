@@ -6,7 +6,7 @@
 | **Mã ghế (`seatId`)** | `s-sx-khoi` (Phòng 2 — Khâu 1B · `substep 0` kênh Ngoại) |
 | **Phòng ban & Cổng (`stage`)** | Phòng 2 — Sản xuất Phim AI 9:16 (`stage 2 · substep 0 → 1`) |
 | **Mô hình `agy.exe` mặc định** | `gemini-4-carbon-high` (`0đ` phí API lẻ — biên kịch tiếng Anh Mỹ bản xứ) |
-| **Kỹ năng gắn kèm (`skills`)** | `bien-kich-cau-chuyen-va-hoi-thoai-phim` |
+| **Kỹ năng gắn kèm (`skills`)** | `bien-kich-ban-dia-hoa-phim-my-us` |
 | **Phạm vi Page phụ trách** | Chuỗi Page Phim Ngoại (`us-family-drama-shorts`, `us-*`) *(Loại trừ tuyệt đối `tin-nay-nghia-la-gi`)* |
 | **Người duyệt đầu ra** | **Vũ Đạo diễn** (Chốt QA Gate 1) & **Linh Cute Kiểm duyệt BKT** |
 

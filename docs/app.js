@@ -253,9 +253,9 @@ let busy = false;
 let currentProfile = { name: 'Linh', role: 'CEO · Điều phối', initials: 'LL', roleType: 'ceo', homeRoom: 0 };
 
 const DEFAULT_AI_PROFILES = {
-  linh: { username: 'linh', name: 'Linh CEO', summary: 'Tổng đạo diễn Showrunner: phản biện Hook 3s đầu vào & chốt vòng Series 72h', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/linh-ceo-showrunner.md', markdown: '' },
+  linh: { username: 'linh', name: 'Linh CEO', summary: 'Tổng đạo diễn Showrunner: phản biện Hook 3s đầu vào & chốt vòng Series 72h', skills: ['dieu-hanh-nhan-su-van-phong-ao', 'phan-tich-retention-72h-nhan-ban-series'], profileRelPath: 'nhan-su/linh-ceo-showrunner.md', markdown: '' },
   minh: { username: 'minh', name: 'Minh Xu hướng Việt', summary: 'Săn xu hướng Douyin/Reels Việt & lập Brief 3 phương án Hard Hook 0–3s', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/minh-xu-huong-viet.md', markdown: '' },
-  van: { username: 'van', name: 'Vân Xu hướng Ngoại', summary: 'Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept cho chuỗi us-*', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/van-xu-huong-ngoai.md', markdown: '' },
+  van: { username: 'van', name: 'Vân Xu hướng Ngoại', summary: 'Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept cho chuỗi us-*', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban', 'bien-kich-ban-dia-hoa-phim-my-us'], profileRelPath: 'nhan-su/van-xu-huong-ngoai.md', markdown: '' },
   hanh_bk: { username: 'hanh', name: 'Hạnh Biên kịch Việt', summary: 'Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại 10–18 từ/cảnh', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-viet.md', markdown: '' },
   hanh: { username: 'khoi', name: 'Khôi Biên kịch Mỹ', summary: 'Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ, thoại 10–16 words', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-my.md', markdown: '' },
   vu: { username: 'vu', name: 'Vũ Đạo diễn', summary: 'Tổng Đạo diễn Phân cảnh 9:16: Shotlist 20 cảnh, khóa trục 180° & Z-Axis', skills: ['xay-dung-kich-ban-phim-ngan-trieu-view'], profileRelPath: 'nhan-su/vu-dao-dien-phan-canh.md', markdown: '' },
@@ -263,10 +263,10 @@ const DEFAULT_AI_PROFILES = {
   tuan: { username: 'tuan', name: 'Tuân Quay AI', summary: 'Vận hành 5 tài khoản Muse I2V (account_id, thread_url=NULL Trio, giọng Hz)', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/tuan-quay-ai-muse.md', markdown: '' },
   chi: { username: 'chi', name: 'Chi Hậu kỳ', summary: 'Dựng nhịp 15–30 CPM Zero Dead Frames, mix loa điện thoại -14 LUFS & SRT', skills: ['kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/chi-hau-ky-am-thanh.md', markdown: '' },
   an: { username: 'an', name: 'An Kiểm duyệt Kỹ thuật', summary: 'Thanh tra QA Gates 2, 3, 4 (FFprobe, Safe Zone, faster-whisper & -14 LUFS)', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/an-kiem-duyet-ky-thuat.md', markdown: '' },
-  linhcute: { username: 'linhcute', name: 'Linh Cute Kiểm duyệt BKT', summary: 'Thanh tra tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh BKT Reels', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/linh-cute-kiem-duyet-bkt.md', markdown: '' },
-  thuy: { username: 'thuy', name: 'Thủy Page Việt', summary: 'Quản trị chuỗi Page Việt (vn-*), tối ưu Caption & lên lịch Giờ vàng VN', skills: ['dieu-hanh-nhan-su-van-phong-ao'], profileRelPath: 'nhan-su/thuy-page-viet.md', markdown: '' },
-  lan: { username: 'lan', name: 'Lan Page Ngoại', summary: 'Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption Anh Mỹ & Giờ vàng EST', skills: ['dieu-hanh-nhan-su-van-phong-ao'], profileRelPath: 'nhan-su/lan-page-ngoai.md', markdown: '' },
-  thao: { username: 'thao', name: 'Thảo Số liệu', summary: 'Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off) & tham mưu Series', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/thao-so-lieu.md', markdown: '' },
+  linhcute: { username: 'linhcute', name: 'Linh Cute Kiểm duyệt BKT', summary: 'Thanh tra tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh BKT Reels', skills: ['kiem-duyet-video-am-thanh-va-hau-ky-phim', 'van-hanh-phat-hanh-page-gio-vang'], profileRelPath: 'nhan-su/linh-cute-kiem-duyet-bkt.md', markdown: '' },
+  thuy: { username: 'thuy', name: 'Thủy Page Việt', summary: 'Quản trị chuỗi Page Việt (vn-*), tối ưu Caption & lên lịch Giờ vàng VN', skills: ['van-hanh-phat-hanh-page-gio-vang'], profileRelPath: 'nhan-su/thuy-page-viet.md', markdown: '' },
+  lan: { username: 'lan', name: 'Lan Page Ngoại', summary: 'Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption Anh Mỹ & Giờ vàng EST', skills: ['van-hanh-phat-hanh-page-gio-vang', 'bien-kich-ban-dia-hoa-phim-my-us'], profileRelPath: 'nhan-su/lan-page-ngoai.md', markdown: '' },
+  thao: { username: 'thao', name: 'Thảo Số liệu', summary: 'Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off) & tham mưu Series', skills: ['phan-tich-retention-72h-nhan-ban-series'], profileRelPath: 'nhan-su/thao-so-lieu.md', markdown: '' },
 };
 
 let aiProfiles = structuredClone(DEFAULT_AI_PROFILES);

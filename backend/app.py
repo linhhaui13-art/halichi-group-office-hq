@@ -51,7 +51,7 @@ ROSTER_META = [
         "name": "Linh CEO",
         "file": "linh-ceo-showrunner.md",
         "summary": "Tổng đạo diễn Showrunner: phản biện Hook 3s đầu vào (stage 1) & chốt vòng lặp Series 72h (stage 6)",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["dieu-hanh-nhan-su-van-phong-ao", "phan-tich-retention-72h-nhan-ban-series"],
     },
     {
         "key": "minh",
@@ -65,7 +65,7 @@ ROSTER_META = [
         "name": "Vân Xu hướng Ngoại",
         "file": "van-xu-huong-ngoai.md",
         "summary": "Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept nguyên gốc cho chuỗi us-*",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
+        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "bien-kich-ban-dia-hoa-phim-my-us"],
     },
     {
         "key": "hanh",
@@ -79,7 +79,7 @@ ROSTER_META = [
         "name": "Khôi Biên kịch Mỹ",
         "file": "khoi-bien-kich-my.md",
         "summary": "Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ (Prenup/Trust Fund), thoại Anh Mỹ 10–16 words",
-        "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
+        "skills": ["bien-kich-ban-dia-hoa-phim-my-us"],
     },
     {
         "key": "vu",
@@ -121,28 +121,28 @@ ROSTER_META = [
         "name": "Linh Cute Kiểm duyệt BKT",
         "file": "linh-cute-kiem-duyet-bkt.md",
         "summary": "Thanh tra bài test tắt tiếng 5s đầu, quyền nguyên gốc 100% & Luật xanh Bật Kiếm Tiền Facebook Reels",
-        "skills": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+        "skills": ["kiem-duyet-video-am-thanh-va-hau-ky-phim", "van-hanh-phat-hanh-page-gio-vang"],
     },
     {
         "key": "thuy",
         "name": "Thủy Page Việt",
         "file": "thuy-page-viet.md",
         "summary": "Quản trị chuỗi Page Việt (vn-*), tối ưu Caption, Pinned Comment & lên lịch Giờ vàng VN",
-        "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["van-hanh-phat-hanh-page-gio-vang"],
     },
     {
         "key": "lan",
         "name": "Lan Page Ngoại",
         "file": "lan-page-ngoai.md",
         "summary": "Quản trị chuỗi Page Ngoại (us-*), tối ưu Caption tiếng Anh Mỹ & lên lịch Giờ vàng EST/PST",
-        "skills": ["dieu-hanh-nhan-su-van-phong-ao"],
+        "skills": ["van-hanh-phat-hanh-page-gio-vang", "bien-kich-ban-dia-hoa-phim-my-us"],
     },
     {
         "key": "thao",
         "name": "Thảo Số liệu",
         "file": "thao-so-lieu.md",
         "summary": "Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off, Completion Rate) & tham mưu nhân bản Series",
-        "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
+        "skills": ["phan-tich-retention-72h-nhan-ban-series"],
     },
 ]
 

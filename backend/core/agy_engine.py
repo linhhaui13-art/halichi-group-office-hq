@@ -39,6 +39,49 @@ ROLE_PREFERRED_MODELS: dict[str, list[str]] = {
     "thao": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
 }
 
+STAFF_SKILL_MAP: dict[str, list[str]] = {
+    "linh": ["dieu-hanh-nhan-su-van-phong-ao", "phan-tich-retention-72h-nhan-ban-series"],
+    "minh": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
+    "van": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban", "bien-kich-ban-dia-hoa-phim-my-us"],
+    "hanh": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
+    "khoi": ["bien-kich-ban-dia-hoa-phim-my-us"],
+    "vu": ["xay-dung-kich-ban-phim-ngan-trieu-view"],
+    "nhi": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien"],
+    "tuan": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+    "chi": ["kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+    "an": ["kiem-duyet-keyframe-va-bo-cuc-dao-dien", "kiem-duyet-video-am-thanh-va-hau-ky-phim"],
+    "linhcute": ["kiem-duyet-video-am-thanh-va-hau-ky-phim", "van-hanh-phat-hanh-page-gio-vang"],
+    "thuy": ["van-hanh-phat-hanh-page-gio-vang"],
+    "lan": ["van-hanh-phat-hanh-page-gio-vang", "bien-kich-ban-dia-hoa-phim-my-us"],
+    "thao": ["phan-tich-retention-72h-nhan-ban-series"],
+}
+
+HQ_SKILLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".agents", "skills")
+
+
+def load_staff_skills_block(staff_key: str, max_chars_per_skill: int = 1800) -> tuple[list[str], str]:
+    """Loads executable instructions from repo `.agents/skills/<skill>/SKILL.md` for the given staff member."""
+    sk = normalize_actor_key(staff_key) or "linh"
+    skill_names = STAFF_SKILL_MAP.get(sk, [])
+    loaded: list[str] = []
+    sections: list[str] = []
+    for s_name in skill_names:
+        md_fp = os.path.join(HQ_SKILLS_DIR, s_name, "SKILL.md")
+        if not os.path.isfile(md_fp):
+            continue
+        raw = open(md_fp, "r", encoding="utf-8").read().strip()
+        body = raw
+        if body.startswith("---\n"):
+            end_fm = body.find("\n---\n", 4)
+            if end_fm != -1:
+                body = body[end_fm + 5 :].strip()
+        if body:
+            loaded.append(s_name)
+            sections.append(f"### Skill `{s_name}`\n{body[:max_chars_per_skill]}")
+    if not sections:
+        return [], ""
+    return loaded, "=== [KỸ NĂNG THỰC THI CHUYÊN NGÀNH (.agents/skills)] ===\n" + "\n\n".join(sections)
+
 DIRECTOR_PLAN_SCHEMA: dict = {
     "type": "object",
     "properties": {
@@ -210,10 +253,13 @@ class AgySubscriptionEngine:
         staff_models = self.resolve_staff_models(cfg.get("staffModels"))
         chosen_model = staff_models.get(sk, "gemini-4-hydrogen-medium")
 
+        loaded_skills, skills_block = load_staff_skills_block(sk)
+        skills_part = f"{skills_block}\n\n" if skills_block else ""
         full_prompt = (
             f"Bạn là nhân sự AI '{sk}' trong Văn phòng ảo HALICHI GROUP.\n"
             f"Trả lời ngắn gọn, thực chiến bằng tiếng Việt (trừ lời thoại phim Mỹ tiếng Anh).\n\n"
             f"=== [VÙNG 1 · HỒ SƠ CHUYÊN MÔN & RANH GIỚI VAI TRÒ] ===\n{(staff_profile_md or '')[:6500]}\n\n"
+            f"{skills_part}"
             f"{memory_bundle.get('promptBlock', '')}\n\n"
             f"=== [YÊU CẦU CÔNG VIỆC HIỆN TẠI] ===\n{task_prompt}\n"
         )
@@ -264,6 +310,7 @@ class AgySubscriptionEngine:
                             "private": memory_bundle.get("privateCount", 0),
                             "wiki": memory_bundle.get("wikiCount", 0),
                         },
+                        "skillsLoaded": loaded_skills,
                     }
                 err_txt = (stderr_b or b"").decode("utf-8", errors="replace").strip()
                 fallback_reason = f"agy_exit_{proc.returncode}: {err_txt[:120]}" if err_txt else f"agy_exit_{proc.returncode}"
@@ -312,6 +359,7 @@ class AgySubscriptionEngine:
                 "private": memory_bundle.get("privateCount", 0),
                 "wiki": memory_bundle.get("wikiCount", 0),
             },
+            "skillsLoaded": loaded_skills,
         }
 
     async def author_director_plan(
