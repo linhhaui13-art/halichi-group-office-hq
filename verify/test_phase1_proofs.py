@@ -60,6 +60,7 @@ async def run_proof_suite() -> None:
         os.environ["HALICHI_DISABLE_MUSE"] = "1"
         os.environ["HALICHI_NO_JSON_MIRROR"] = "1"
         os.environ["HALICHI_AI_MODE"] = "offline"
+        os.environ["HALICHI_DISABLE_GIT_SYNC"] = "1"
 
         office = VirtualOfficeApp(port=0)
         app = office.create_web_app()
@@ -396,6 +397,10 @@ async def run_proof_suite() -> None:
                 json={"rule": "Quy tắc thử nghiệm dài hơn tám ký tự", "category": "bien-kich"},
             )
             assert viewer_prom.status == 403, f"Expected 403 when viewer promotes rule to Wiki, got {viewer_prom.status}"
+            viewer_cloud = await client.post("/api/cloud-sync", headers=hdrs, json={"syncNow": True})
+            assert viewer_cloud.status == 403, f"Expected 403 when viewer triggers cloud-sync, got {viewer_cloud.status}"
+            cloud_get = await client.get("/api/cloud-sync")
+            assert cloud_get.status == 200 and (await cloud_get.json())["scopedFolders"] == ["bo-nho", "tri-thuc"]
 
             print(
                 f"PROOF SUITE PASS: migrated {len(migrated_ids)}/{len(orig_ids)} records, "

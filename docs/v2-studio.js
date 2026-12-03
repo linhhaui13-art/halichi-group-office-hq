@@ -93,6 +93,7 @@
       honestLimit: '',
     },
     scheduler: { enabled: false, intervalMinutes: 30, autoCeo: false, nextRunAt: null, lastError: '' },
+    cloudSync: { enabled: true, pendingPush: false, busy: false, lastPullAt: null, lastPushAt: null, lastCommit: '', lastError: '' },
   };
 
   document.body.dataset.look = 'emerald';
@@ -414,6 +415,13 @@
               loadMemoryStudioData().then(() => renderTelemetryStrip());
             }
           }
+          if (msg.type === 'cloud_synced') {
+            if (msg.data) V2.cloudSync = msg.data;
+            loadMemoryStudioData().then(() => {
+              renderTelemetryStrip();
+              if (typeof view !== 'undefined' && view === 'memory' && !document.activeElement?.matches('input,select,textarea')) renderMemoryWorkspace();
+            });
+          }
           if (msg.type === 'wiki_updated') {
             loadMemoryStudioData().then(() => {
               renderTelemetryStrip();
@@ -530,7 +538,10 @@
           Mô hình AI Thuê bao: ${agyLive ? (modelCnt ? `${modelCnt} mô hình sẵn sàng` : 'chưa quét') : 'Chế độ nội bộ'}
         </button>
       </div>
-      <div class="v2-tele-right v2-desktop-only">
+      <div class="v2-tele-right v2-desktop-only" style="display:flex;gap:8px;align-items:center">
+        <button type="button" id="v2TeleCloudBtn" class="v2-pill ${V2.cloudSync?.lastError ? 'warn' : V2.cloudSync?.enabled ? 'live' : ''}" data-v2-cloud="1" style="min-height:44px">
+          ☁ Git Brain: ${isStatic ? 'Mẫu tĩnh' : V2.cloudSync?.busy ? 'Đang đồng bộ…' : V2.cloudSync?.pendingPush ? 'Chờ tự đẩy (30s)…' : V2.cloudSync?.enabled ? 'Tự động bật' : 'Đang tạm dừng'}
+        </button>
         <button type="button" id="v2TeleSchedBtn" class="v2-pill ${V2.scheduler?.lastError ? 'warn' : schedOn ? 'live' : ''}" data-v2-sched="1" style="min-height:44px">
           Lịch trực nền: ${V2.scheduler?.lastError ? 'Có lỗi ca trực' : schedOn ? `Ca kế tiếp sau ${cd}` : 'Đang tắt'}
         </button>
@@ -1228,6 +1239,33 @@
     `;
   }
 
+  function openCloudSyncModal() {
+    const cs = V2.cloudSync || {};
+    const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN') : 'Chưa phát sinh trong phiên này');
+    openModal(`
+      <div class="kicker">ĐỒNG BỘ ĐÁM MÂY GITHUB (BỘ NHỚ & WIKI)</div>
+      <h2>Tự động Đồng bộ <code>bo-nho/</code> & <code>tri-thuc/</code></h2>
+      <p class="muted">Mọi bài học mới hoặc thẻ Wiki mới đều được gom sau 30 giây và đẩy thẳng lên GitHub (chỉ đẩy thư mục chữ <code>.md</code>, không bao giờ đụng vào code đang sửa dở hay SQLite cục bộ).</p>
+      <div class="note" style="margin:12px 0">
+        <div><strong>Trạng thái hiện tại:</strong> ${cs.busy ? 'Đang chạy git pull/push…' : cs.pendingPush ? 'Có thay đổi mới — đang đếm ngược 30s tự đẩy' : cs.enabled ? 'Đang trực tự động (Kéo mỗi 5 phút · Đẩy sau 30s)' : 'Đang tạm dừng'}</div>
+        <div style="margin-top:4px"><strong>Lần kéo (Pull) gần nhất:</strong> ${esc(fmtTime(cs.lastPullAt))}</div>
+        <div style="margin-top:4px"><strong>Lần đẩy (Push) gần nhất:</strong> ${esc(fmtTime(cs.lastPushAt))}${cs.lastCommit ? ` · Commit <code>${esc(cs.lastCommit)}</code>` : ''}</div>
+        ${cs.lastError ? `<div style="margin-top:6px;color:#fca5a5"><strong>Cảnh báo Git:</strong> ${esc(cs.lastError)}</div>` : ''}
+      </div>
+      <form id="v2CloudSyncForm">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:10px 0">
+          <input type="checkbox" name="enabled" ${cs.enabled !== false ? 'checked' : ''}>
+          <span>Bật tự động kéo (5 phút) & tự động đẩy lên GitHub (sau 30 giây có bài học mới)</span>
+        </label>
+        <div class="actions">
+          <button type="button" data-close-modal="1">Đóng</button>
+          <button type="submit" name="mode" value="save">Lưu cấu hình</button>
+          <button type="submit" name="mode" value="sync_now" class="primary">↻ Đồng bộ Lên / Xuống GitHub Ngay</button>
+        </div>
+      </form>
+    `);
+  }
+
   function openSchedulerModal() {
     const s = V2.scheduler || { enabled: false, intervalMinutes: 30, autoCeo: false, lastError: '' };
     openModal(`
@@ -1291,6 +1329,7 @@
           if (st.wikiSummary) V2.wikiSummary = st.wikiSummary;
           if (st.aiEngine) V2.aiEngine = st.aiEngine;
           if (st.scheduler) V2.scheduler = st.scheduler;
+          if (st.cloudSync) V2.cloudSync = st.cloudSync;
         }
       } catch {}
       renderTelemetryStrip();
@@ -1549,6 +1588,8 @@
       }
     } else if (d.v2Sched) {
       openSchedulerModal();
+    } else if (d.v2Cloud) {
+      openCloudSyncModal();
     }
   });
 
@@ -1627,6 +1668,23 @@
         toast(`Đã lưu vào sổ tay riêng của ${staffDisplayName(sk)}`);
       } catch (err) {
         toast('Từ chối lưu sổ tay: ' + err.message, { sticky: true });
+      }
+    } else if (f.id === 'v2CloudSyncForm') {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const enabled = fd.get('enabled') === 'on';
+      const syncNow = (e.submitter?.value || '') === 'sync_now';
+      const btn = e.submitter;
+      if (btn) btn.disabled = true;
+      try {
+        V2.cloudSync = await v2Api('cloud-sync', { enabled, syncNow });
+        renderTelemetryStrip();
+        $('#modal')?.close();
+        toast(syncNow ? 'Đã đồng bộ Bộ nhớ & Wiki với GitHub thành công!' : 'Đã lưu cấu hình đồng bộ đám mây');
+      } catch (err) {
+        toast('Lỗi đồng bộ GitHub: ' + err.message, { sticky: true });
+      } finally {
+        if (btn) btn.disabled = false;
       }
     } else if (f.id === 'ftsTestForm') {
       e.preventDefault();

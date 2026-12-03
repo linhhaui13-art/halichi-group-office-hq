@@ -151,8 +151,7 @@ class MemoryManager:
     def __init__(self, memory_root: str, db_path: str, template_root: str | None = None, wiki_vault=None):
         self.memory_root = os.path.abspath(memory_root)
         self.db_path = os.path.abspath(db_path)
-        default_tpl = os.path.join(os.path.dirname(self.memory_root), "bo-nho-mau")
-        self.template_root = os.path.abspath(template_root) if template_root else default_tpl
+        self.template_root = os.path.abspath(template_root) if template_root else None
         self.wiki_vault = wiki_vault
         self._lock = threading.RLock()
         self._ensure_layout_and_seed()
@@ -170,8 +169,8 @@ class MemoryManager:
         if os.path.isfile(abs_dest):
             return
         os.makedirs(os.path.dirname(abs_dest), exist_ok=True)
-        tpl_cand = os.path.join(self.template_root, rel_path)
-        if os.path.isfile(tpl_cand):
+        tpl_cand = os.path.join(self.template_root, rel_path) if self.template_root else ""
+        if tpl_cand and os.path.isfile(tpl_cand):
             shutil.copy2(tpl_cand, abs_dest)
         else:
             with open(abs_dest, "w", encoding="utf-8") as f:
@@ -187,7 +186,7 @@ class MemoryManager:
 
         for slug, (title, rules) in DEFAULT_CHUNG_DOCS.items():
             fp = os.path.join(chung_dir, f"{slug}.md")
-            sub = "Tầng 1 (Bộ nhớ Chung Công ty) — Cả 9 nhân sự AI bắt buộc đọc; chỉ Chủ dự án, CEO Linh và Linh Cute được quyền ghi."
+            sub = "Tầng 1 (Bộ nhớ Chung Công ty) — Cả 14 nhân sự AI bắt buộc đọc; chỉ Chủ dự án, Linh CEO, An Kỹ thuật và Linh Cute được quyền ghi."
             self._copy_seed_or_write(os.path.join("chung", f"{slug}.md"), fp, _render_markdown(title, sub, rules))
 
         for slug, (title, rules) in DEFAULT_PAGE_DOCS.items():

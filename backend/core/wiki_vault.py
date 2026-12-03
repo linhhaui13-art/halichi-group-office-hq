@@ -605,8 +605,6 @@ class WikiVaultManager:
                     f.write(md)
 
     def _init_vault_and_schema(self) -> None:
-        if self.template_root:
-            self.ensure_seed_templates_on_disk(self.template_root)
         os.makedirs(self.vault_root, exist_ok=True)
         for folder in WIKI_FOLDERS.values():
             os.makedirs(os.path.join(self.vault_root, folder), exist_ok=True)
@@ -621,6 +619,9 @@ class WikiVaultManager:
                     dst_fp = os.path.join(dst_dir, fn)
                     if not os.path.isfile(dst_fp):
                         shutil.copy2(src_fp, dst_fp)
+        else:
+            # Direct single-source-of-truth seeding into vault_root (no redundant tri-thuc-mau/ needed)
+            self.ensure_seed_templates_on_disk(self.vault_root)
 
         with self._connect() as conn:
             conn.executescript(

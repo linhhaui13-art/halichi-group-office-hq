@@ -30,6 +30,7 @@ if BACKEND_DIR not in sys.path:
 from core.agy_engine import AgySubscriptionEngine
 from core.database import OfficeDatabase, utc_now_iso
 from core.memory_manager import STAFF_DISPLAY_NAMES, MemoryManager
+from core.brain_sync import BrainGitSync
 from core.wiki_vault import WikiVaultManager
 from core.rules import (
     EXCLUDED_SLUGS,
@@ -250,17 +251,22 @@ class VirtualOfficeApp:
         db_path = os.environ.get("HALICHI_DB_PATH") or os.path.join(ROOT_DIR, "data", "office.db")
         legacy_json = os.environ.get("HALICHI_LEGACY_JSON") or os.path.join(ROOT_DIR, "data", "db.json")
         mem_root = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(ROOT_DIR, "bo-nho")
-        tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
         wiki_root = os.environ.get("HALICHI_WIKI_ROOT") or os.path.join(ROOT_DIR, "tri-thuc")
-        wiki_tpl_root = os.path.join(ROOT_DIR, "tri-thuc-mau")
 
         self.db = OfficeDatabase(db_path=db_path, legacy_json_path=legacy_json)
-        self.wiki = WikiVaultManager(vault_root=wiki_root, db_path=db_path, template_root=wiki_tpl_root)
-        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path, template_root=tpl_root, wiki_vault=self.wiki)
+        self.wiki = WikiVaultManager(vault_root=wiki_root, db_path=db_path, template_root=None)
+        self.memory = MemoryManager(memory_root=mem_root, db_path=db_path, template_root=None, wiki_vault=self.wiki)
         self.agy = AgySubscriptionEngine()
+        self.brain_sync = BrainGitSync(
+            repo_root=ROOT_DIR,
+            debounce_sec=30.0,
+            pull_interval_sec=300.0,
+            on_pulled_callback=self._on_brain_pulled_from_git,
+        )
         self.ws_clients: set[web.WebSocketResponse] = set()
         self._scheduler_task: asyncio.Task | None = None
         self._model_warmup_task: asyncio.Task | None = None
+        self._brain_sync_task: asyncio.Task | None = None
 
         # Per-process worker token + per-browser session table (default actor = least-privileged 'viewer')
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
@@ -317,7 +323,14 @@ class VirtualOfficeApp:
         sess = self.sessions.get(hdr_tok)
         return sess["actor"] if sess else None
 
+    async def _on_brain_pulled_from_git(self) -> None:
+        self.memory.sync_all_from_disk()
+        self.wiki.sync_from_disk()
+        await self.broadcast("cloud_synced", self.brain_sync.get_status(self.db.get_kv("cloudSyncConfig", {"enabled": True})))
+
     async def broadcast(self, event_type: str, payload: dict | None = None) -> None:
+        if event_type in ("memory_learned", "wiki_updated"):
+            self.brain_sync.mark_dirty()
         if not self.ws_clients:
             return
         msg = json.dumps(
@@ -411,6 +424,7 @@ class VirtualOfficeApp:
             "notifications": state["notifications"],
             "aiEngine": self.agy.get_status(state.get("aiConfig")),
             "scheduler": state.get("schedulerConfig"),
+            "cloudSync": self.brain_sync.get_status(self.db.get_kv("cloudSyncConfig", {"enabled": True})),
             "memorySummary": {
                 "totalDocs": mem_ov["totalDocs"],
                 "totalRules": mem_ov["totalRules"],
@@ -1696,8 +1710,7 @@ class VirtualOfficeApp:
         try:
             sim_db = os.path.join(tmp, "sim.db")
             sim_mem_dir = os.path.join(tmp, "bo-nho")
-            tpl_root = os.path.join(ROOT_DIR, "bo-nho-mau")
-            sim_mm = MemoryManager(memory_root=sim_mem_dir, db_path=sim_db, template_root=tpl_root)
+            sim_mm = MemoryManager(memory_root=sim_mem_dir, db_path=sim_db, template_root=None)
             sim_rec = {
                 "id": "Tập 01 Hào Môn",
                 "kind": "key",
@@ -1994,6 +2007,32 @@ class VirtualOfficeApp:
             except Exception:
                 pass
 
+    async def handle_cloud_sync_get(self, request: web.Request) -> web.Response:
+        cfg = self.db.get_kv("cloudSyncConfig", {"enabled": True})
+        return web.json_response(self.brain_sync.get_status(cfg))
+
+    async def handle_cloud_sync_post(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        if actor not in ("owner", "linh", "linhcute", "an"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Chủ dự án, Linh CEO, An Kỹ thuật hoặc Linh Cute được điều khiển đồng bộ mây."},
+                status=403,
+            )
+        body = await request.json()
+        cfg = self.db.get_kv("cloudSyncConfig", {"enabled": True})
+        if "enabled" in body:
+            cfg["enabled"] = bool(body["enabled"])
+            self.db.set_kv("cloudSyncConfig", cfg)
+        if body.get("syncNow"):
+            res = await self.brain_sync.sync_now(push_changes=True, pull_remote=True, reason="manual")
+            self.memory.sync_all_from_disk()
+            self.wiki.sync_from_disk()
+            await self.broadcast("cloud_synced", res)
+            return web.json_response(res)
+        status = self.brain_sync.get_status(cfg)
+        await self.broadcast("cloud_synced", status)
+        return web.json_response(status)
+
     # --- Media & Static Files (Safe os.path.commonpath containment — F16) ---
     async def handle_media_pages(self, request: web.Request) -> web.StreamResponse:
         rel_media = request.match_info.get("tail", "").lstrip("/")
@@ -2119,6 +2158,8 @@ class VirtualOfficeApp:
 
         app.router.add_get("/api/scheduler", self.handle_scheduler_get)
         app.router.add_post("/api/scheduler", self.handle_scheduler_post)
+        app.router.add_get("/api/cloud-sync", self.handle_cloud_sync_get)
+        app.router.add_post("/api/cloud-sync", self.handle_cloud_sync_post)
 
         app.router.add_get("/media/pages/{tail:.*}", self.handle_media_pages)
         app.router.add_get("/{tail:.*}", self.handle_static)
@@ -2126,9 +2167,10 @@ class VirtualOfficeApp:
         async def on_startup(_app: web.Application):
             self._model_warmup_task = asyncio.create_task(self.agy.discover_models_async(force_refresh=True))
             self._scheduler_task = asyncio.create_task(self._scheduler_loop())
+            self._brain_sync_task = asyncio.create_task(self.brain_sync.background_loop(lambda: self.db.get_kv("cloudSyncConfig", {"enabled": True})))
 
         async def on_cleanup(_app: web.Application):
-            for t in (self._model_warmup_task, self._scheduler_task):
+            for t in (self._model_warmup_task, self._scheduler_task, self._brain_sync_task):
                 if t:
                     t.cancel()
                     try:
