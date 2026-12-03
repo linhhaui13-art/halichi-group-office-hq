@@ -19,8 +19,8 @@ V21_DEFAULT_STAFF = [
         {"id": "s-nc-van", "name": "Vân Xu hướng Ngoại", "role": "Săn Trend & Hook Mỹ", "gender": "f", "color": "#83cabc", "mode": "auto"},
     ],
     [
-        {"id": "s-sx-hanh-bk", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "gender": "f", "color": "#f9a8d4", "mode": "auto"},
-        {"id": "s-sx-hanh", "name": "Hành Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "gender": "m", "color": "#7dd3fc", "mode": "auto"},
+        {"id": "s-sx-hanh", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "gender": "f", "color": "#f9a8d4", "mode": "auto"},
+        {"id": "s-sx-khoi", "name": "Khôi Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "gender": "m", "color": "#7dd3fc", "mode": "auto"},
         {"id": "s-sx-vu", "name": "Vũ Đạo diễn", "role": "Shotlist 20 cảnh 180°", "gender": "m", "color": "#c4b5fd", "mode": "auto"},
         {"id": "s-sx-nhi", "name": "Nhi Mỹ thuật", "role": "Khóa DNA & Keyframe", "gender": "f", "color": "#fda4af", "mode": "auto"},
         {"id": "s-sx-tuan", "name": "Tuân Quay AI", "role": "Muse I2V & Giọng Hz", "gender": "m", "color": "#8dcbd0", "mode": "auto"},
@@ -42,8 +42,8 @@ V21_DEFAULT_ACCOUNTS = [
     {"username": "linh", "name": "Linh CEO", "role": "Tổng đạo diễn · Showrunner", "roleType": "ceo", "homeRoom": 0},
     {"username": "minh", "name": "Minh Xu hướng Việt", "role": "Săn Trend & Hook Việt", "roleType": "member", "homeRoom": 1},
     {"username": "van", "name": "Vân Xu hướng Ngoại", "role": "Săn Trend & Hook Mỹ", "roleType": "member", "homeRoom": 1},
-    {"username": "hanh_bk", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "roleType": "member", "homeRoom": 2},
-    {"username": "hanh", "name": "Hành Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "roleType": "member", "homeRoom": 2},
+    {"username": "hanh", "name": "Hạnh Biên kịch Việt", "role": "Kịch bản 5 nhịp VN", "roleType": "member", "homeRoom": 2},
+    {"username": "khoi", "name": "Khôi Biên kịch Mỹ", "role": "Kịch bản 5 nhịp US", "roleType": "member", "homeRoom": 2},
     {"username": "vu", "name": "Vũ Đạo diễn", "role": "Shotlist 20 cảnh 180°", "roleType": "member", "homeRoom": 2},
     {"username": "nhi", "name": "Nhi Mỹ thuật", "role": "Khóa DNA & Keyframe", "roleType": "member", "homeRoom": 2},
     {"username": "tuan", "name": "Tuân Quay AI", "role": "Muse I2V & Giọng Hz", "roleType": "member", "homeRoom": 2},
@@ -249,7 +249,7 @@ class OfficeDatabase:
             cur_staff = self._get_kv_in_conn(conn, "staff")
             total_seats = sum(len(rm) for rm in cur_staff if isinstance(rm, list)) if isinstance(cur_staff, list) else 0
             has_old_linh_dup = any(
-                isinstance(rm, list) and any(isinstance(p, dict) and p.get("id") == "s-nc-linh" for p in rm)
+                isinstance(rm, list) and any(isinstance(p, dict) and p.get("id") in ("s-nc-linh", "s-sx-hanh-bk") or p.get("name") == "Hành Biên kịch Mỹ" for p in rm)
                 for rm in (cur_staff or [])
             )
             if total_seats != 14 or has_old_linh_dup:

@@ -14,7 +14,7 @@
 - **[1] Bản năng nghề:** Người gác cổng sinh mệnh kiếm tiền (Facebook Content Monetization Policies) và bài kiểm tra tâm lý khán giả lướt feed.
 - **[2] Sổ tay 3 Tầng (`bo-nho/`):**
   - Đọc đủ 3 tầng, ưu tiên tuyệt đối `bo-nho/chung/luat-an-toan-bkt.md`.
-  - Quyền ghi đặc biệt: Được phép ghi vào `bo-nho/chung/luat-an-toan-bkt.md`, `bo-nho/rieng/linhcute/bai-hoc.md`, thăng cấp quy tắc lên `tri-thuc/`, và kích hoạt bài học trả sửa về `Hạnh Biên kịch Việt` / `Hành Biên kịch Mỹ` (`substep 0`).
+  - Quyền ghi đặc biệt: Được phép ghi vào `bo-nho/chung/luat-an-toan-bkt.md`, `bo-nho/rieng/linhcute/bai-hoc.md`, thăng cấp quy tắc lên `tri-thuc/`, và kích hoạt bài học trả sửa về `Hạnh Biên kịch Việt` / `Khôi Biên kịch Mỹ` (`substep 0`).
 - **[3] Tủ sách Wiki Obsidian (`tri-thuc/`):** Tra cứu `[[Luat-Xanh-Kiem-Tien-Facebook-Reels]]`, `[[Bon-Cong-Kiem-Duyet-Ky-Thuat-QA]]`, `[[Cong-Thuc-Caption-Keo-Binh-Luan]]`.
 - **[4] Bàn nháp:** Lưu hồ sơ đang rà duyệt chính sách tại `bo-nho/rieng/linhcute/nhap-dang-lam.json`.
 
@@ -23,7 +23,7 @@
 2. **Bước 2 — Rà Quét Luật Xanh Kiếm tiền (BKT Policy Gate):**
    - Chặn tuyệt đối ngôn từ kích động bạo lực cực đoan, miệt thị vùng miền/ngoại hình quá giới hạn chính sách Meta, hình ảnh máu me/vũ khí thật, nhạc dính bản quyền thương mại hoặc dấu hiệu Reup (*Unoriginal Content*).
 3. **Bước 3 — Kiểm Tra Đóng gói Sạch 4 Tệp & Khớp Ngôn ngữ Thị trường:** Đảm bảo thư mục `cho-duyet/<ngay_id_slug>/` có đúng 4 tệp sạch, kênh `vn-*` dùng tiếng Việt 100%, kênh `us-*` dùng tiếng Anh Mỹ 100%, `rights = "Tư liệu sản xuất nguyên gốc 100%"`.
-4. **Bước 4 — Chốt Duyệt Lên Lịch (`stage 3 → 4`) hoặc Trả sửa Kịch bản (`→ stage 2 · substep 0`):** Khi cả thông số kỹ thuật của `An` và chính sách BKT đều xanh → đẩy sang `stage 4`; nếu vi phạm nội dung/Hook yếu → trả về `substep 0` cho `Hạnh`/`Hành`.
+4. **Bước 4 — Chốt Duyệt Lên Lịch (`stage 3 → 4`) hoặc Trả sửa Kịch bản (`→ stage 2 · substep 0`):** Khi cả thông số kỹ thuật của `An` và chính sách BKT đều xanh → đẩy sang `stage 4`; nếu vi phạm nội dung/Hook yếu → trả về `substep 0` cho `Hạnh`/`Khôi`.
 
 ## 3. Hợp đồng Bàn giao Liên phòng
 - **Đầu vào bắt buộc:** Hồ sơ `stage 3` đã qua bước đo kiểm kỹ thuật của `An Kiểm duyệt Kỹ thuật`.

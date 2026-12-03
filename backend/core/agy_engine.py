@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .rules import STAFF_KEYS, normalize_actor_key
 
-CREATIVE_STAFF = frozenset({"linh", "hanh_bk", "hanh", "vu"})
+CREATIVE_STAFF = frozenset({"linh", "hanh", "khoi", "vu"})
 
 DEFAULT_MODEL_CATALOG: list[dict] = [
     {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "vendor": "Google (via AGY)"},
@@ -26,8 +26,8 @@ ROLE_PREFERRED_MODELS: dict[str, list[str]] = {
     "linh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
     "minh": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
     "van": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
-    "hanh_bk": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
     "hanh": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
+    "khoi": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
     "vu": ["gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"],
     "nhi": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],
     "tuan": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],

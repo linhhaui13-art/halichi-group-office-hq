@@ -1,7 +1,7 @@
 ---
 title: Mẫu Kịch bản Nổ View — The Torn Jacket at the Country Club (US)
 category: mau-no-view
-roles: [van, hanh, vu, lan]
+roles: [van, khoi, vu, lan]
 pages: [us-family-drama-shorts]
 updated: 2026-12-03
 ---

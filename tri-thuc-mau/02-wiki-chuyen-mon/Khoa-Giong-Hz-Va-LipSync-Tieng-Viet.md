@@ -1,7 +1,7 @@
 ---
 title: Khóa Tần số Giọng Hz, Khởi thoại 0.08s & Đặc trị Lip-Sync Tiếng Việt
 category: kiem-duyet
-roles: [tuan, chi, an, hanh_bk]
+roles: [tuan, chi, an, hanh]
 pages: [all]
 updated: 2026-12-03
 ---

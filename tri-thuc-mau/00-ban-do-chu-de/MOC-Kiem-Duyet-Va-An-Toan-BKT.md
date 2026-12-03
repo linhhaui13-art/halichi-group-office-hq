@@ -1,7 +1,7 @@
 ---
 title: Bản đồ Chủ đề — Kiểm duyệt 4 Cổng QA, Safe Zone & An toàn BKT
 category: moc
-roles: [an, linhcute, linh, hanh_bk, hanh, vu, nhi, tuan, chi, thuy, lan]
+roles: [an, linhcute, linh, hanh, khoi, vu, nhi, tuan, chi, thuy, lan]
 pages: [all]
 updated: 2026-12-03
 ---

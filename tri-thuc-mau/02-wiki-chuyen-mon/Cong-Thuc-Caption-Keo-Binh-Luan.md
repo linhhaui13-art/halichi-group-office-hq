@@ -1,7 +1,7 @@
 ---
 title: Công thức Viết Caption 2 Dòng & Bình luận Mồi Kéo Tương tác
 category: van-hanh
-roles: [thuy, lan, hanh_bk, hanh, chi]
+roles: [thuy, lan, hanh, khoi, chi]
 pages: [all]
 updated: 2026-12-03
 ---

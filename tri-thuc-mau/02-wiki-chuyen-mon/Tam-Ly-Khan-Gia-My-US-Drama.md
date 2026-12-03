@@ -1,7 +1,7 @@
 ---
 title: Chân dung Khán giả Bắc Mỹ & Chuẩn Ngôn ngữ US Family Drama
 category: van-hanh
-roles: [van, hanh, vu, lan, linh, thao]
+roles: [van, khoi, vu, lan, linh, thao]
 pages: [us-family-drama-shorts]
 updated: 2026-12-03
 ---

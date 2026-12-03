@@ -1,7 +1,7 @@
 ---
 title: Mẫu Shotlist 20 Cảnh Hoàn chỉnh (75s) — Bữa Tiệc Sinh Nhật Bị Xé Hợp Đồng
 category: mau-no-view
-roles: [linh, minh, hanh_bk, vu, nhi, tuan, chi]
+roles: [linh, minh, hanh, vu, nhi, tuan, chi]
 pages: [vn-rap-phim-hao-mon, vn-phim-gia-dinh]
 updated: 2026-12-03
 ---

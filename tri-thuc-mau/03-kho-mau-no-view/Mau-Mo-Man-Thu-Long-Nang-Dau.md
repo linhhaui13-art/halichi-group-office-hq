@@ -1,7 +1,7 @@
 ---
 title: Mẫu Kịch bản Nổ View — Mẹ Chồng Thử Lòng Nàng Dâu Bằng Kỷ Vật
 category: mau-no-view
-roles: [linh, minh, hanh_bk, vu, nhi]
+roles: [linh, minh, hanh, vu, nhi]
 pages: [vn-rap-phim-hao-mon, vn-phim-gia-dinh]
 updated: 2026-12-03
 ---

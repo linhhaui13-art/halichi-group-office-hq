@@ -15,4 +15,4 @@ updated: 2026-12-03
 4. **QA Gate 4 — Master & Luật Xanh BKT (`Chi Hậu kỳ` → `An` & `Linh Cute`):** `1080×1920`, `Laplacian >= 180.0`, `-14 LUFS`, `Peak RMS >= 900` ([[Am-Thanh-Loa-Dien-Thoai-14LUFS-Va-Nhip-15-30CPM]]), vượt bài test tắt tiếng 5s đầu và [[Luat-Xanh-Kiem-Tien-Facebook-Reels]].
 
 ## Nhãn Định tuyến Trả sửa Đúng Khâu (`Smart Substep Rework`)
-- `[Lỗi Biên kịch]` → `substep 0` (`Hạnh`/`Hành`) · `[Lỗi Phân cảnh]` → `substep 1` (`Vũ`) · `[Lỗi Mỹ thuật]` → `substep 2` (`Nhi`) · `[Lỗi Quay AI]` → `substep 3` (`Tuân`) · `[Lỗi Hậu kỳ]` → `substep 4` (`Chi`).
+- `[Lỗi Biên kịch]` → `substep 0` (`Hạnh`/`Khôi`) · `[Lỗi Phân cảnh]` → `substep 1` (`Vũ`) · `[Lỗi Mỹ thuật]` → `substep 2` (`Nhi`) · `[Lỗi Quay AI]` → `substep 3` (`Tuân`) · `[Lỗi Hậu kỳ]` → `substep 4` (`Chi`).

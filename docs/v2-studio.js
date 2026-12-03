@@ -6,8 +6,8 @@
     linh: 'Linh CEO',
     minh: 'Minh Xu hướng Việt',
     van: 'Vân Xu hướng Ngoại',
-    hanh_bk: 'Hạnh Biên kịch Việt',
-    hanh: 'Hành Biên kịch Mỹ',
+    hanh: 'Hạnh Biên kịch Việt',
+    khoi: 'Khôi Biên kịch Mỹ',
     vu: 'Vũ Đạo diễn',
     nhi: 'Nhi Mỹ thuật',
     tuan: 'Tuân Quay AI',
@@ -149,8 +149,8 @@
     if (nm.startsWith('linh')) return 'linh';
     if (nm.startsWith('minh')) return 'minh';
     if (nm.includes('vân') || nm.includes('van')) return 'van';
-    if (nm.startsWith('hạnh') || nm === 'hanh_bk') return 'hanh_bk';
-    if (nm.startsWith('hành') || nm === 'hanh') return 'hanh';
+    if (nm.startsWith('khôi') || nm === 'khoi') return 'khoi';
+    if (nm.startsWith('hạnh') || nm.startsWith('hành') || nm === 'hanh') return 'hanh';
     if (nm.startsWith('nhi')) return 'nhi';
     if (nm.startsWith('chi')) return 'chi';
     if (nm.startsWith('an ') || nm === 'an') return 'an';
@@ -235,7 +235,7 @@
             { tier: 'pages', target: 'vn-phim-gia-dinh', title: 'VN Phim Gia Đình', ruleCount: 'mẫu' },
             { tier: 'pages', target: 'us-family-drama-shorts', title: 'US Family Drama Shorts', ruleCount: 'mẫu' },
           ],
-          rieng: ['linh', 'minh', 'van', 'hanh_bk', 'hanh', 'vu', 'nhi', 'tuan', 'chi', 'an', 'linhcute', 'thuy', 'lan', 'thao'].map((k) => ({
+          rieng: ['linh', 'minh', 'van', 'hanh', 'khoi', 'vu', 'nhi', 'tuan', 'chi', 'an', 'linhcute', 'thuy', 'lan', 'thao'].map((k) => ({
             tier: 'rieng',
             target: k,
             title: 'Sổ tay riêng: ' + staffDisplayName(k),
@@ -664,7 +664,7 @@
           <label>Nhóm nhân sự cần học tri thức này
             <select name="roles">
               <option value="all">Cả 14 nhân sự AI (Toàn công ty)</option>
-              <option value="hanh_bk,hanh,vu">Tổ Biên kịch & Đạo diễn Phân cảnh (Hạnh, Hành, Vũ)</option>
+              <option value="hanh,khoi,vu">Tổ Biên kịch & Đạo diễn Phân cảnh (Hạnh, Khôi, Vũ)</option>
               <option value="nhi,tuan,chi">Tổ Mỹ thuật DNA, Quay Muse & Hậu kỳ (Nhi, Tuân, Chi)</option>
               <option value="an,linhcute">Tổ Kiểm duyệt 4 Cổng & BKT (An, Linh Cute)</option>
               <option value="linh,minh,van">Tổ Showrunner & Săn Xu hướng (Linh, Minh, Vân)</option>
@@ -784,8 +784,8 @@
       ['linh', 'Linh CEO · Showrunner', 'Điều phối'],
       ['minh', 'Minh Xu hướng Việt · Săn Trend VN', 'Nghiên cứu'],
       ['van', 'Vân Xu hướng Ngoại · Săn Trend US', 'Nghiên cứu'],
-      ['hanh_bk', 'Hạnh Biên kịch Việt · Kịch bản 5 nhịp', 'Biên kịch sâu'],
-      ['hanh', 'Hành Biên kịch Mỹ · Kịch bản US', 'Tiếng Anh Mỹ'],
+      ['hanh', 'Hạnh Biên kịch Việt · Kịch bản 5 nhịp', 'Biên kịch sâu'],
+      ['khoi', 'Khôi Biên kịch Mỹ · Kịch bản US', 'Tiếng Anh Mỹ'],
       ['vu', 'Vũ Đạo diễn · Shotlist 20 cảnh 180°', 'Đạo diễn sâu'],
       ['nhi', 'Nhi Mỹ thuật · DNA & Keyframe SafeZone', 'Thị giác AI'],
       ['tuan', 'Tuân Quay AI · Muse I2V & Giọng Hz', 'Vận hành Muse'],

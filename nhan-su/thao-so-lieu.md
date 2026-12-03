@@ -21,7 +21,7 @@
 ## 2. Quy trình 4 Bước Thực thi
 1. **Bước 1 — Thu thập Số liệu Thật Mốc `24h` và `72h`:** Ghi nhận `v24`, `e24`, `v72`, `e72`; nếu chưa đủ giờ hoặc chưa có số thật thì **giữ nguyên `null`**, tuyệt đối không tự bịa số liệu giả.
 2. **Bước 2 — Giải phẫu 3 Chỉ số Sống còn của Micro-Drama 9:16:**
-   - **`3s Hook Rate` (Mục tiêu `>= 65%`):** Nếu thấp `< 50%` → chỉ rõ lỗi mở màn để `Minh`/`Vân` và `Hạnh`/`Hành` đổi mô-típ Hook.
+   - **`3s Hook Rate` (Mục tiêu `>= 65%`):** Nếu thấp `< 50%` → chỉ rõ lỗi mở màn để `Minh`/`Vân` và `Hạnh`/`Khôi` đổi mô-típ Hook.
    - **`15s Drop-off`:** Nếu rơi gắt ở giây 10–15 → phản hồi cho `Vũ Đạo diễn` & `Chi Hậu kỳ` tăng nhịp cắt `CPM`.
    - **`Completion Rate` & Bình luận đòi Tập 2:** Thước đo vàng để mở Series.
 3. **Bước 3 — Đối chiếu Đường chuẩn (Baseline Cùng Page, Cùng Định dạng):** Chỉ gắn nhãn **Thắng lớn (Outlier)** khi `v72 >= 2.0× Baseline` của chính Page đó.

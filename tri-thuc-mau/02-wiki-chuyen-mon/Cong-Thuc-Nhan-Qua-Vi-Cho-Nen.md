@@ -1,7 +1,7 @@
 ---
 title: Quy luật Nhân-Quả Liên hoàn (Vì... Cho nên... Nhưng...)
 category: bien-kich
-roles: [linh, minh, van, hanh_bk, hanh, vu]
+roles: [linh, minh, van, hanh, khoi, vu]
 pages: [all]
 updated: 2026-12-03
 ---

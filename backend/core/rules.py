@@ -15,8 +15,8 @@ STAFF_KEYS: tuple[str, ...] = (
     "linh",
     "minh",
     "van",
-    "hanh_bk",
     "hanh",
+    "khoi",
     "vu",
     "nhi",
     "tuan",
@@ -32,8 +32,8 @@ STAFF_LABELS: dict[str, str] = {
     "linh": "Linh CEO",
     "minh": "Minh Xu hướng Việt",
     "van": "Vân Xu hướng Ngoại",
-    "hanh_bk": "Hạnh Biên kịch Việt",
-    "hanh": "Hành Biên kịch Mỹ",
+    "hanh": "Hạnh Biên kịch Việt",
+    "khoi": "Khôi Biên kịch Mỹ",
     "vu": "Vũ Đạo diễn",
     "nhi": "Nhi Mỹ thuật",
     "tuan": "Tuân Quay AI",
@@ -46,15 +46,17 @@ STAFF_LABELS: dict[str, str] = {
 }
 
 PRODUCER_TO_KEY: dict[str, str] = {
-    "hạnh": "hanh_bk",
-    "hạnh biên kịch": "hanh_bk",
-    "hạnh biên kịch việt": "hanh_bk",
-    "hanh_bk": "hanh_bk",
-    "hanh-bk": "hanh_bk",
-    "hành": "hanh",
-    "hành biên kịch mỹ": "hanh",
-    "hành biên kịch": "hanh",
+    "hạnh": "hanh",
+    "hạnh biên kịch": "hanh",
+    "hạnh biên kịch việt": "hanh",
     "hanh": "hanh",
+    "hanh_bk": "hanh",
+    "hanh-bk": "hanh",
+    "hành": "hanh",
+    "khôi": "khoi",
+    "khôi biên kịch": "khoi",
+    "khôi biên kịch mỹ": "khoi",
+    "khoi": "khoi",
     "vũ": "vu",
     "vũ đạo diễn": "vu",
     "vu": "vu",
@@ -168,13 +170,13 @@ def normalize_actor_key(actor: str) -> str:
     if raw in PRODUCER_TO_KEY:
         return PRODUCER_TO_KEY[raw]
     # Check diacritic-sensitive prefix before stripping accents so "Hạnh ..." -> hanh_bk vs "Hành ..." -> hanh
-    if raw.startswith("hạnh"):
-        return "hanh_bk"
-    if raw.startswith("hành"):
+    if raw.startswith("khôi") or raw.startswith("khoi"):
+        return "khoi"
+    if raw.startswith("hạnh") or raw.startswith("hành"):
         return "hanh"
     slug_hyphen = normalize_vi_slug(raw)
-    if slug_hyphen in ("hanh-bk", "s-sx-hanh-bk", "hanh-bien-kich", "hanh-bien-kich-viet"):
-        return "hanh_bk"
+    if slug_hyphen in ("s-sx-khoi", "khoi-bien-kich", "khoi-bien-kich-my"):
+        return "khoi"
     slug = slug_hyphen.replace("-", "")
     alias_map = {
         "sceolinh": "linh",
@@ -183,10 +185,12 @@ def normalize_actor_key(actor: str) -> str:
         "minhxuhuongviet": "minh",
         "sncvan": "van",
         "vanxuhuongngoai": "van",
-        "ssxhanhbk": "hanh_bk",
-        "hanhbk": "hanh_bk",
         "ssxhanh": "hanh",
-        "hanhbienkichmy": "hanh",
+        "ssxhanhbk": "hanh",
+        "hanhbk": "hanh",
+        "hanhbienkichviet": "hanh",
+        "ssxkhoi": "khoi",
+        "khoibienkichmy": "khoi",
         "ssxvu": "vu",
         "vudaodien": "vu",
         "ssxnhi": "nhi",
@@ -370,19 +374,19 @@ def resolve_qa_rework_target(record: dict, feedback: str) -> tuple[int, str, boo
         (("loi-quay-ai", "loi-quay", "substep-3", "tuan-quay-ai"), (3, "tuan")),
         (("loi-my-thuat", "loi-keyframe", "substep-2", "nhi-my-thuat"), (2, "nhi")),
         (("loi-phan-canh", "loi-dao-dien", "substep-1", "vu-dao-dien"), (1, "vu")),
-        (("loi-bien-kich", "substep-0", "hanh-bien-kich"), (0, "hanh" if is_us else "hanh_bk")),
+        (("loi-bien-kich", "substep-0", "hanh-bien-kich", "khoi-bien-kich"), (0, "khoi" if is_us else "hanh")),
     )
     for prefixes, (step_idx, sk) in tag_routes:
         if any(norm_fb.startswith(p) or f"-{p}-" in f"-{norm_fb}-" for p in prefixes):
             return step_idx, sk, True
 
-    producer_raw = str(record.get("producer") or ("Hành Biên kịch Mỹ" if is_us else "Hạnh Biên kịch Việt")).strip()
+    producer_raw = str(record.get("producer") or ("Khôi Biên kịch Mỹ" if is_us else "Hạnh Biên kịch Việt")).strip()
     producer_key = normalize_actor_key(producer_raw)
     if producer_key not in STAFF_KEYS:
         raise ValueError(
             f"Nhân sự sản xuất '{producer_raw}' không hợp lệ (chỉ gán cho 14 nhân sự AI chuẩn)."
         )
-    substep_by_key = {"hanh_bk": 0, "hanh": 0, "vu": 1, "nhi": 2, "tuan": 3, "chi": 4}
+    substep_by_key = {"hanh": 0, "khoi": 0, "vu": 1, "nhi": 2, "tuan": 3, "chi": 4}
     return substep_by_key.get(producer_key, 0), producer_key, False
 
 

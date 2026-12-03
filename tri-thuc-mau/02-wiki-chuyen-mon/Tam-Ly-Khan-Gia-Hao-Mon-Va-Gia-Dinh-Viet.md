@@ -1,7 +1,7 @@
 ---
 title: Chân dung & Tâm lý Khán giả Phim Hào Môn và Gia Đình Việt
 category: van-hanh
-roles: [linh, minh, hanh_bk, vu, thuy, thao]
+roles: [linh, minh, hanh, vu, thuy, thao]
 pages: [vn-rap-phim-hao-mon, vn-phim-gia-dinh]
 updated: 2026-12-03
 ---

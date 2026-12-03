@@ -413,12 +413,12 @@ def format_srt_ts(seconds: float) -> str:
 
 def set_producer_seat_mode(producer_name: str, mode: str = "working"):
     seat_map = {
-        "hạnh": "s-sx-hanh-bk",
-        "hạnh biên kịch việt": "s-sx-hanh-bk",
-        "hanh_bk": "s-sx-hanh-bk",
-        "hành": "s-sx-hanh",
-        "hành biên kịch mỹ": "s-sx-hanh",
+        "hạnh": "s-sx-hanh",
+        "hạnh biên kịch việt": "s-sx-hanh",
         "hanh": "s-sx-hanh",
+        "khôi": "s-sx-khoi",
+        "khôi biên kịch mỹ": "s-sx-khoi",
+        "khoi": "s-sx-khoi",
         "vũ": "s-sx-vu",
         "vũ đạo diễn": "s-sx-vu",
         "vu": "s-sx-vu",

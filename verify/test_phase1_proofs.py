@@ -321,7 +321,7 @@ async def run_proof_suite() -> None:
             recall_resp = await client.post(
                 "/api/wiki/recall",
                 headers=hdrs,
-                json={"staff": "hanh_bk", "page": "VN Rạp Phim Hào Môn", "query": "Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc"},
+                json={"staff": "hanh", "page": "VN Rạp Phim Hào Môn", "query": "Mẹ chồng thử lòng nàng dâu bằng chiếc vòng ngọc"},
             )
             assert recall_resp.status == 200
             recall_data = await recall_resp.json()

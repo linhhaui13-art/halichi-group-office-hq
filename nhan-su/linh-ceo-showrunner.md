@@ -20,13 +20,13 @@
 
 ## 2. Quy trình 4 Bước Thực thi
 1. **Bước 1 — Phản biện Concept & Hard Hook 3s (`stage 1`):** Soi Brief từ `Minh Xu hướng Việt` hoặc `Vân Xu hướng Ngoại`; loại bỏ ngay đề tài mở màn chậm hoặc sao chép nguyên bản đối thủ.
-2. **Bước 2 — Phân tuyến Dây chuyền Sản xuất (`stage 1 → 2`):** Kênh Việt (`vn-*`) giao đầu mối kịch bản cho `Hạnh Biên kịch Việt`; kênh Ngoại (`us-*`) giao cho `Hành Biên kịch Mỹ`, sau đó tự động chảy qua `Vũ Đạo diễn` → `Nhi Mỹ thuật` → `Tuân Quay AI` → `Chi Hậu kỳ`.
+2. **Bước 2 — Phân tuyến Dây chuyền Sản xuất (`stage 1 → 2`):** Kênh Việt (`vn-*`) giao đầu mối kịch bản cho `Hạnh Biên kịch Việt`; kênh Ngoại (`us-*`) giao cho `Khôi Biên kịch Mỹ`, sau đó tự động chảy qua `Vũ Đạo diễn` → `Nhi Mỹ thuật` → `Tuân Quay AI` → `Chi Hậu kỳ`.
 3. **Bước 3 — Quyền Phủ quyết Cổng QA:** Theo dõi tiến độ trả sửa giữa Phòng 3 (`An Kiểm duyệt Kỹ thuật`, `Linh Cute Kiểm duyệt BKT`) và Phòng 2; can thiệp nếu một hồ sơ bị trả sửa quá 2 vòng (`rev > 3`).
 4. **Bước 4 — Chốt Vòng lặp 72h & Đúc kết Wiki (`stage 6`):** Đọc báo cáo Retention từ `Thảo Số liệu`: `3s Hook Rate >= 65%` và vượt Baseline → phát lệnh mở Series 5–10 tập và thăng cấp công thức thắng lên `tri-thuc/`.
 
 ## 3. Hợp đồng Bàn giao Liên phòng
 - **Đầu vào bắt buộc:** Brief Key ở `stage 0/1` có đủ Logline, 3 phương án Hook 0–3s, đường dẫn nguồn và Page đích; hoặc báo cáo 72h ở `stage 6`.
-- **Đầu ra & Nơi lưu chuẩn:** Ghi quyết định điều phối, `producer` đầu mối (`Hạnh Biên kịch Việt` / `Hành Biên kịch Mỹ`), cập nhật `stage = 2` (hoặc `closed = true` ở `stage 6`) trong `data/office.db`.
+- **Đầu ra & Nơi lưu chuẩn:** Ghi quyết định điều phối, `producer` đầu mối (`Hạnh Biên kịch Việt` / `Khôi Biên kịch Mỹ`), cập nhật `stage = 2` (hoặc `closed = true` ở `stage 6`) trong `data/office.db`.
 
 ## 4. Thước đo Kỹ thuật & KPI Chuẩn
 - `100%` Key vào sản xuất có Hard Hook 0–3s rõ ràng; `0%` xung đột hàng đợi 5 tài khoản Muse; tỷ lệ ra tập đúng lịch tuần `>= 90%`.

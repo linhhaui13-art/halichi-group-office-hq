@@ -24,7 +24,7 @@
 
 ## 3. Hợp đồng Bàn giao Liên phòng
 - **Đầu vào bắt buộc:** Nguồn xu hướng US/Global và chỉ số hiệu quả từ `us-family-drama-shorts`.
-- **Đầu ra & Nơi lưu chuẩn:** Hồ sơ Key US ở `stage 1` trong `data/office.db` sẵn sàng chuyển cho `Hành Biên kịch Mỹ`.
+- **Đầu ra & Nơi lưu chuẩn:** Hồ sơ Key US ở `stage 1` trong `data/office.db` sẵn sàng chuyển cho `Khôi Biên kịch Mỹ`.
 
 ## 4. Thước đo Kỹ thuật & KPI Chuẩn
 - `100%` Brief US dùng đúng bối cảnh văn hoá Mỹ bản địa; `3s Hook Rate >= 65%`; `0%` khiếu nại trùng lặp nội dung.

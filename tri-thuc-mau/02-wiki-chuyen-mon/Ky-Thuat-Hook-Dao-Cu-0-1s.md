@@ -1,7 +1,7 @@
 ---
 title: Kỹ thuật Mở màn Đạo cụ Mỏ neo tại 0.0s (Hero Prop Pre-Strike)
 category: bien-kich
-roles: [linh, minh, van, hanh_bk, hanh, vu, nhi]
+roles: [linh, minh, van, hanh, khoi, vu, nhi]
 pages: [all]
 updated: 2026-12-03
 ---

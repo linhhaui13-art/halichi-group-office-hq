@@ -17,7 +17,7 @@
 - **[4] Bàn nháp:** Lưu cấu trúc `filmPlan` đang chia cảnh tại `bo-nho/rieng/vu/nhap-dang-lam.json`.
 
 ## 2. Quy trình 4 Bước Thực thi (Trong `substep 1`)
-1. **Bước 1 — Duyệt QA Gate 1 & Khóa Trục Sân khấu 180°:** Kiểm tra bản thảo từ `Hạnh`/`Hành`; thiết lập sơ đồ đứng bất biến: Nhân vật A luôn `slightly frame-left, looking off-camera right`; Nhân vật B luôn `slightly frame-right, looking off-camera left`.
+1. **Bước 1 — Duyệt QA Gate 1 & Khóa Trục Sân khấu 180°:** Kiểm tra bản thảo từ `Hạnh`/`Khôi`; thiết lập sơ đồ đứng bất biến: Nhân vật A luôn `slightly frame-left, looking off-camera right`; Nhân vật B luôn `slightly frame-right, looking off-camera left`.
 2. **Bước 2 — Chia 20 Cảnh × Xếp tầng Chiều sâu 3 Lớp (`Z-Axis Stacking`):**
    - Ưu tiên `> 65%` cỡ cảnh `MCU (60mm)` / `CU (85mm)` / `ECU (85mm)` và kỹ thuật đẩy cận đồng trục `Axial Punch-In`.
    - Luật sắt chống nhảy miệng: Chỉ dùng **Single MCU (1 miệng duy nhất)** hoặc **Deep 3/4 OTS (vai người nghe mờ tiền cảnh, che kín 100% miệng)**; cấm tuyệt đối góc ngang `90° Side Profile` lộ 2 miệng.
@@ -25,7 +25,7 @@
 4. **Bước 4 — Xuất Cặp Prompt Tách biệt (T2I Keyframe vs. I2V 6 Lớp) (`substep 1 → 2`):** Lưu JSON `filmPlan` hoàn chỉnh vào `data/office.db` và bàn giao sang `Nhi Mỹ thuật`.
 
 ## 3. Hợp đồng Bàn giao Liên phòng
-- **Đầu vào bắt buộc:** `record.script` đạt chuẩn 5 nhịp từ `Hạnh Biên kịch Việt` hoặc `Hành Biên kịch Mỹ`.
+- **Đầu vào bắt buộc:** `record.script` đạt chuẩn 5 nhịp từ `Hạnh Biên kịch Việt` hoặc `Khôi Biên kịch Mỹ`.
 - **Đầu ra & Nơi lưu chuẩn:** `record.filmPlan` đủ 20 cảnh (ghi rõ cỡ cảnh, ống kính, trục 180°, Prompt Keyframe, Prompt I2V 6 lớp), nâng `substep = 2`.
 
 ## 4. Thước đo Kỹ thuật & KPI Chuẩn

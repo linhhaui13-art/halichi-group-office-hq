@@ -149,23 +149,23 @@ STAFF_REGISTRY = {
         "skills": ["phan-tich-kenh-xu-huong-tai-tao-kich-ban"],
         "summary": "Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept nguyên gốc cho chuỗi us-*",
     },
-    "hanh_bk": {
-        "username": "hanh_bk",
+    "hanh": {
+        "username": "hanh",
         "name": "Hạnh Biên kịch Việt",
         "role": "Kịch bản 5 nhịp VN",
         "rooms": [2],
-        "seats": [(2, "s-sx-hanh-bk")],
+        "seats": [(2, "s-sx-hanh")],
         "profile_file": "hanh-bien-kich-viet.md",
         "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
         "summary": "Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại Móc Đuôi — Đốp Đầu nén gọn 10–18 từ/cảnh",
     },
-    "hanh": {
-        "username": "hanh",
-        "name": "Hành Biên kịch Mỹ",
+    "khoi": {
+        "username": "khoi",
+        "name": "Khôi Biên kịch Mỹ",
         "role": "Kịch bản 5 nhịp US",
         "rooms": [2],
-        "seats": [(2, "s-sx-hanh")],
-        "profile_file": "hanh-bien-kich-my.md",
+        "seats": [(2, "s-sx-khoi")],
+        "profile_file": "khoi-bien-kich-my.md",
         "skills": ["bien-kich-cau-chuyen-va-hoi-thoai-phim"],
         "summary": "Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ (Prenup/Trust Fund), thoại Anh Mỹ 10–16 words",
     },
@@ -264,7 +264,7 @@ STAFF_REGISTRY = {
 ROOM_ROSTER = {
     0: ["linh"],
     1: ["minh", "van"],
-    2: ["hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"],
+    2: ["hanh", "khoi", "vu", "nhi", "tuan", "chi"],
     3: ["an", "linhcute"],
     4: ["thuy", "lan"],
     5: ["thao"],
@@ -306,8 +306,8 @@ def resolve_staff_key(token: str) -> str | None:
         if ak in STAFF_REGISTRY:
             return ak
     raw_l = token.strip().lower()
-    if raw_l.startswith("hạnh"):
-        return "hanh_bk"
+    if raw_l.startswith("khôi"):
+        return "khoi"
     norm = re.sub(r"[^a-z0-9]", "", strip_accents(token).lower())
     aliases = {
         "linh": "linh",
@@ -316,10 +316,11 @@ def resolve_staff_key(token: str) -> str | None:
         "sncminh": "minh",
         "van": "van",
         "sncvan": "van",
-        "hanhbk": "hanh_bk",
-        "ssxhanhbk": "hanh_bk",
         "hanh": "hanh",
+        "hanhbk": "hanh",
         "ssxhanh": "hanh",
+        "khoi": "khoi",
+        "ssxkhoi": "khoi",
         "vu": "vu",
         "ssxvu": "vu",
         "nhi": "nhi",
@@ -697,7 +698,7 @@ def choose_optimal_producer(rec: dict, records: list[dict]) -> tuple[str, str]:
     mkt = rec.get("market") or "Việt Nam"
     blob = f"{rec.get('title', '')} {rec.get('notes', '')} {rec.get('page', '')}".lower()
     if mkt == "Nước ngoài" or "us-" in blob:
-        return "Hành Biên kịch Mỹ", "Dây chuyền Phim Mỹ US (Hành Biên kịch Mỹ → Vũ → Nhi → Tuân → Chi)"
+        return "Khôi Biên kịch Mỹ", "Dây chuyền Phim Mỹ US (Khôi Biên kịch Mỹ → Vũ → Nhi → Tuân → Chi)"
     return "Hạnh Biên kịch Việt", "Dây chuyền Phim Việt 9:16 (Hạnh Biên kịch Việt → Vũ → Nhi → Tuân → Chi)"
 
 def parse_72h_recommendation(conclusion_text: str, v72: int | float | None) -> str:
@@ -1643,7 +1644,7 @@ def run_person_by_key(staff_key: str, auto_ceo: bool = False, launch_muse: bool 
         results.extend(run_ceo_linh(api_get("/api/state"), auto_approve=auto_ceo))
     elif staff_key in ("minh", "van"):
         results.extend(run_researcher(staff_key, api_get("/api/state")))
-    elif staff_key in ("hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"):
+    elif staff_key in ("hanh", "khoi", "vu", "nhi", "tuan", "chi"):
         results.extend(run_producer(staff_key, api_get("/api/state"), launch_muse=launch_muse))
     elif staff_key in ("an", "linhcute"):
         results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=(staff_key == "linhcute")))
@@ -1662,7 +1663,7 @@ def run_room(room_idx: int, auto_ceo: bool = False, launch_muse: bool = True) ->
         results.extend(run_researcher("minh", api_get("/api/state")))
         results.extend(run_researcher("van", api_get("/api/state")))
     elif room_idx == 2:
-        for k in ("hanh_bk", "hanh", "vu", "nhi", "tuan", "chi"):
+        for k in ("hanh", "khoi", "vu", "nhi", "tuan", "chi"):
             results.extend(run_producer(k, api_get("/api/state"), launch_muse=launch_muse))
     elif room_idx == 3:
         results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=True))

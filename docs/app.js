@@ -88,8 +88,8 @@ const defaultStaff = [
     { id: 's-nc-van', name: 'Vân Xu hướng Ngoại', role: 'Săn Trend & Hook Mỹ', gender: 'f', color: '#83cabc', mode: 'auto' },
   ],
   [
-    { id: 's-sx-hanh-bk', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', gender: 'f', color: '#f9a8d4', mode: 'auto' },
-    { id: 's-sx-hanh', name: 'Hành Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', gender: 'm', color: '#7dd3fc', mode: 'auto' },
+    { id: 's-sx-hanh', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', gender: 'f', color: '#f9a8d4', mode: 'auto' },
+    { id: 's-sx-khoi', name: 'Khôi Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', gender: 'm', color: '#7dd3fc', mode: 'auto' },
     { id: 's-sx-vu', name: 'Vũ Đạo diễn', role: 'Shotlist 20 cảnh 180°', gender: 'm', color: '#c4b5fd', mode: 'auto' },
     { id: 's-sx-nhi', name: 'Nhi Mỹ thuật', role: 'Khóa DNA & Keyframe', gender: 'f', color: '#fda4af', mode: 'auto' },
     { id: 's-sx-tuan', name: 'Tuân Quay AI', role: 'Muse I2V & Giọng Hz', gender: 'm', color: '#8dcbd0', mode: 'auto' },
@@ -218,8 +218,8 @@ let accounts = [
   { username: 'linh', name: 'Linh CEO', role: 'Tổng đạo diễn · Showrunner', roleType: 'ceo', homeRoom: 0 },
   { username: 'minh', name: 'Minh Xu hướng Việt', role: 'Săn Trend & Hook Việt', roleType: 'member', homeRoom: 1 },
   { username: 'van', name: 'Vân Xu hướng Ngoại', role: 'Săn Trend & Hook Mỹ', roleType: 'member', homeRoom: 1 },
-  { username: 'hanh_bk', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', roleType: 'member', homeRoom: 2 },
-  { username: 'hanh', name: 'Hành Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', roleType: 'member', homeRoom: 2 },
+  { username: 'hanh', name: 'Hạnh Biên kịch Việt', role: 'Kịch bản 5 nhịp VN', roleType: 'member', homeRoom: 2 },
+  { username: 'khoi', name: 'Khôi Biên kịch Mỹ', role: 'Kịch bản 5 nhịp US', roleType: 'member', homeRoom: 2 },
   { username: 'vu', name: 'Vũ Đạo diễn', role: 'Shotlist 20 cảnh 180°', roleType: 'member', homeRoom: 2 },
   { username: 'nhi', name: 'Nhi Mỹ thuật', role: 'Khóa DNA & Keyframe', roleType: 'member', homeRoom: 2 },
   { username: 'tuan', name: 'Tuân Quay AI', role: 'Muse I2V & Giọng Hz', roleType: 'member', homeRoom: 2 },
@@ -256,8 +256,8 @@ const DEFAULT_AI_PROFILES = {
   linh: { username: 'linh', name: 'Linh CEO', summary: 'Tổng đạo diễn Showrunner: phản biện Hook 3s đầu vào & chốt vòng Series 72h', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/linh-ceo-showrunner.md', markdown: '' },
   minh: { username: 'minh', name: 'Minh Xu hướng Việt', summary: 'Săn xu hướng Douyin/Reels Việt & lập Brief 3 phương án Hard Hook 0–3s', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/minh-xu-huong-viet.md', markdown: '' },
   van: { username: 'van', name: 'Vân Xu hướng Ngoại', summary: 'Săn xu hướng ReelShort/DramaBox Mỹ & tái tạo Concept cho chuỗi us-*', skills: ['phan-tich-kenh-xu-huong-tai-tao-kich-ban'], profileRelPath: 'nhan-su/van-xu-huong-ngoai.md', markdown: '' },
-  hanh_bk: { username: 'hanh_bk', name: 'Hạnh Biên kịch Việt', summary: 'Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại 10–18 từ/cảnh', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-viet.md', markdown: '' },
-  hanh: { username: 'hanh', name: 'Hành Biên kịch Mỹ', summary: 'Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ, thoại 10–16 words', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-my.md', markdown: '' },
+  hanh_bk: { username: 'hanh', name: 'Hạnh Biên kịch Việt', summary: 'Kịch bản Văn học 5 nhịp (60–90s) kênh Việt, thoại 10–18 từ/cảnh', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-viet.md', markdown: '' },
+  hanh: { username: 'khoi', name: 'Khôi Biên kịch Mỹ', summary: 'Kịch bản Văn học 5 nhịp & Bản địa hoá văn hoá Mỹ, thoại 10–16 words', skills: ['bien-kich-cau-chuyen-va-hoi-thoai-phim'], profileRelPath: 'nhan-su/hanh-bien-kich-my.md', markdown: '' },
   vu: { username: 'vu', name: 'Vũ Đạo diễn', summary: 'Tổng Đạo diễn Phân cảnh 9:16: Shotlist 20 cảnh, khóa trục 180° & Z-Axis', skills: ['xay-dung-kich-ban-phim-ngan-trieu-view'], profileRelPath: 'nhan-su/vu-dao-dien-phan-canh.md', markdown: '' },
   nhi: { username: 'nhi', name: 'Nhi Mỹ thuật', summary: 'Character/Location Bible data/refs/, 20 Keyframe 9:16 Safe Zone & Thumbnail', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien'], profileRelPath: 'nhan-su/nhi-my-thuat-dna.md', markdown: '' },
   tuan: { username: 'tuan', name: 'Tuân Quay AI', summary: 'Vận hành 5 tài khoản Muse I2V (account_id, thread_url=NULL Trio, giọng Hz)', skills: ['kiem-duyet-keyframe-va-bo-cuc-dao-dien', 'kiem-duyet-video-am-thanh-va-hau-ky-phim'], profileRelPath: 'nhan-su/tuan-quay-ai-muse.md', markdown: '' },
@@ -274,8 +274,8 @@ let aiProfilesLoaded = false;
 
 function staffKeyFromName(nm) {
   const raw = String(nm || '').trim().toLowerCase();
-  if (raw.startsWith('hạnh') || raw === 'hanh_bk') return 'hanh_bk';
-  if (raw.startsWith('hành') || raw === 'hanh') return 'hanh';
+  if (raw.startsWith('khôi') || raw === 'khoi') return 'khoi';
+  if (raw.startsWith('hạnh') || raw.startsWith('hành') || raw === 'hanh') return 'hanh';
   if (raw.includes('linh cute')) return 'linhcute';
   const clean = raw
     .normalize('NFD')
@@ -367,7 +367,7 @@ const ROOM_FLOWS = {
     nextRoom: 3,
     forwardLabel: 'Gửi Kiểm duyệt 4 Cổng →',
     steps: [
-      { title: 'Kịch bản 5 Nhịp (Hạnh VN / Hành US)', desc: 'Viết kịch bản văn học 60–90s, thoại Móc Đuôi — Đốp Đầu nén gọn 10–18 từ/cảnh.' },
+      { title: 'Kịch bản 5 Nhịp (Hạnh VN / Khôi US)', desc: 'Viết kịch bản văn học 60–90s, thoại Móc Đuôi — Đốp Đầu nén gọn 10–18 từ/cảnh.' },
       { title: 'Shotlist 20 Cảnh 180° (Vũ Đạo diễn)', desc: 'Chia 20 cảnh 9:16, khóa trục 180°, Z-Axis 3 lớp, 1 miệng nói & tách Prompt T2I/I2V.' },
       { title: 'DNA & Keyframe SafeZone (Nhi Mỹ thuật)', desc: 'Khóa Character/Location Bible data/refs/, sinh 20 Keyframe 9:16, ốp lưới Safe Zone & Ảnh bìa.' },
       { title: 'Quay Muse I2V & Giọng Hz (Tuân Quay AI)', desc: 'Chạy 5 nick Muse (account_id khóa vai, thread_url=NULL cho Trio, giọng Hz & khởi thoại 0.08s).' },
@@ -1797,7 +1797,7 @@ function detail(id) {
   } else if (s === 3) {
     const reworkChips = `<div style="margin:8px 0 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
       <small class="muted" style="width:100%">Định tuyến Trả sửa Đúng Khâu (An Kỹ thuật & Linh Cute BKT):</small>
-      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Biên kịch] ">1. Biên kịch (Hạnh/Hành)</button>
+      <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Biên kịch] ">1. Biên kịch (Hạnh/Khôi)</button>
       <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Phân cảnh] ">2. Phân cảnh 180° (Vũ)</button>
       <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Mỹ thuật] ">3. Keyframe/SafeZone (Nhi)</button>
       <button type="button" class="k-btn-mini" data-qa-rework-tag="[Lỗi Quay AI] ">4. Muse/Giọng Hz (Tuân)</button>

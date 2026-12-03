@@ -13,8 +13,8 @@ Hệ thống điều phối **14 nhân sự AI chuyên biệt độc lập 100% 
 | 1 | **Linh CEO** | `linh` (`s-ceo-linh`) | Phòng 0 — Điều hành (`stage 1, 6`) | `gemini-4-carbon-high` | `chung`, `pages`, `rieng/linh`, `tri-thuc` | [linh-ceo-showrunner.md](linh-ceo-showrunner.md) |
 | 2 | **Minh Xu hướng Việt** | `minh` (`s-nc-minh`) | Phòng 1 — Nghiên cứu (`stage 0 → 1`) | `gemini-4-hydrogen-medium` | `rieng/minh` | [minh-xu-huong-viet.md](minh-xu-huong-viet.md) |
 | 3 | **Vân Xu hướng Ngoại** | `van` (`s-nc-van`) | Phòng 1 — Nghiên cứu (`stage 0 → 1`) | `gemini-4-hydrogen-medium` | `rieng/van` | [van-xu-huong-ngoai.md](van-xu-huong-ngoai.md) |
-| 4 | **Hạnh Biên kịch Việt** | `hanh_bk` (`s-sx-hanh-bk`) | Phòng 2 — Sản xuất (`substep 0` · VN) | `gemini-4-carbon-high` | `rieng/hanh_bk` | [hanh-bien-kich-viet.md](hanh-bien-kich-viet.md) |
-| 5 | **Hành Biên kịch Mỹ** | `hanh` (`s-sx-hanh`) | Phòng 2 — Sản xuất (`substep 0` · US) | `gemini-4-carbon-high` | `rieng/hanh` | [hanh-bien-kich-my.md](hanh-bien-kich-my.md) |
+| 4 | **Hạnh Biên kịch Việt** | `hanh` (`s-sx-hanh`) | Phòng 2 — Sản xuất (`substep 0` · VN) | `gemini-4-carbon-high` | `rieng/hanh` | [hanh-bien-kich-viet.md](hanh-bien-kich-viet.md) |
+| 5 | **Khôi Biên kịch Mỹ** | `khoi` (`s-sx-khoi`) | Phòng 2 — Sản xuất (`substep 0` · US) | `gemini-4-carbon-high` | `rieng/khoi` | [khoi-bien-kich-my.md](khoi-bien-kich-my.md) |
 | 6 | **Vũ Đạo diễn** | `vu` (`s-sx-vu`) | Phòng 2 — Sản xuất (`substep 1` · Shotlist 180°) | `gemini-4-carbon-high` | `rieng/vu` | [vu-dao-dien-phan-canh.md](vu-dao-dien-phan-canh.md) |
 | 7 | **Nhi Mỹ thuật** | `nhi` (`s-sx-nhi`) | Phòng 2 — Sản xuất (`substep 2` · DNA & Keyframe) | `gemini-4-hydrogen-medium` | `rieng/nhi` | [nhi-my-thuat-dna.md](nhi-my-thuat-dna.md) |
 | 8 | **Tuân Quay AI** | `tuan` (`s-sx-tuan`) | Phòng 2 — Sản xuất (`substep 3` · Muse I2V & Hz) | `gemini-4-hydrogen-medium` | `rieng/tuan` | [tuan-quay-ai-muse.md](tuan-quay-ai-muse.md) |
@@ -30,7 +30,7 @@ Hệ thống điều phối **14 nhân sự AI chuyên biệt độc lập 100% 
 ## Cơ chế "Trả sửa Đúng Người — Đúng Khâu (`Smart Substep Rework`)"
 
 Khi Phòng 3 (`An Kiểm duyệt Kỹ thuật` hoặc `Linh Cute Kiểm duyệt BKT`) phát hiện lỗi ở `stage 3`, hồ sơ không bị đập làm lại từ đầu mà tự động nhảy thẳng về đúng bước con (`substep 0..4`) của người chịu trách nhiệm và ghi bài học vào đúng sổ riêng của người đó:
-- `substep 0` (**Hạnh Biên kịch Việt** / **Hành Biên kịch Mỹ**): Lỗi cốt truyện, câu thoại quá `18 từ` hoặc vi phạm chính sách BKT.
+- `substep 0` (**Hạnh Biên kịch Việt** / **Khôi Biên kịch Mỹ**): Lỗi cốt truyện, câu thoại quá `18 từ` hoặc vi phạm chính sách BKT.
 - `substep 1` (**Vũ Đạo diễn**): Lỗi ngược trục `180°`, sai cỡ cảnh hoặc thiếu đạo cụ mỏ neo `0.0s`.
 - `substep 2` (**Nhi Mỹ thuật**): Lỗi trôi mặt DNA, tràn lưới Safe Zone `1080×1920`, chữ rác hoặc ảnh bìa kém.
 - `substep 3` (**Tuân Quay AI**): Lỗi nhảy miệng, lệch giọng `Hz`, quên `thread_url = NULL` ở cảnh Trio hoặc biến dạng chuyển động.

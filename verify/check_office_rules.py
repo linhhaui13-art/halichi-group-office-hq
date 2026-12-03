@@ -28,15 +28,15 @@ from core.rules import (
     resolve_film_page_slug,
 )
 
-ACTORS = ("viewer", "owner", "linh", "minh", "van", "hanh_bk", "hanh", "vu", "nhi", "tuan", "chi", "an", "linhcute", "thuy", "lan", "thao")
+ACTORS = ("viewer", "owner", "linh", "minh", "van", "hanh", "khoi", "vu", "nhi", "tuan", "chi", "an", "linhcute", "thuy", "lan", "thao")
 TIERS_AND_TARGETS = (
     ("chung", "luat-an-toan-bkt"),
     ("pages", "VN Rạp Phim Hào Môn"),
     ("pages", "tin-nay-nghia-la-gi"),
     ("pages", "@tinnaynghialagi"),
     ("pages", "Tin Này Nghĩa Là Gì"),
-    ("rieng", "hanh_bk"),
-    ("rieng", "hanh"),
+        ("rieng", "hanh"),
+    ("rieng", "khoi"),
     ("rieng", "nhi"),
     ("rieng", "chi"),
     ("rieng", "an"),
@@ -132,11 +132,11 @@ def check_all(target_prop: str = "all") -> int:
 
     # Hạnh vs Hành diacritic disambiguation & Smart Substep Rework routing check
     from core.rules import normalize_actor_key
-    if normalize_actor_key("Hạnh Biên kịch Việt") != "hanh_bk" or normalize_actor_key("Hành Biên kịch Mỹ") != "hanh":
+    if normalize_actor_key("Hạnh Biên kịch Việt") != "hanh" or normalize_actor_key("Khôi Biên kịch Mỹ") != "khoi":
         failures.append("FAIL precondition-memory-guards: Hạnh vs Hành actor disambiguation failed")
     base_stage3 = {"id": "HL-REWORK", "kind": "key", "stage": 3, "substep": 0, "rev": 2, "returned": False, "producer": "Hạnh Biên kịch Việt", "page": "VN Rạp Phim Hào Môn", "market": "Việt Nam"}
     for fb_tag, exp_step, exp_target in (
-        ("[Lỗi Biên kịch] Câu thoại dài 25 từ", 0, "hanh_bk"),
+        ("[Lỗi Biên kịch] Câu thoại dài 25 từ", 0, "hanh"),
         ("[Lỗi Phân cảnh] Ngược trục 180 độ ở cảnh 4", 1, "vu"),
         ("[Lỗi Mỹ thuật] Keyframe tràn Safe Zone Y>1248px", 2, "nhi"),
         ("[Lỗi Quay AI] Cảnh Trio quên thread_url=NULL", 3, "tuan"),

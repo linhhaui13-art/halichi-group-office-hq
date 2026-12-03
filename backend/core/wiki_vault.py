@@ -112,7 +112,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "MOC-Kiem-Duyet-Va-An-Toan-BKT",
         "title": "Bản đồ Chủ đề — Kiểm duyệt 4 Cổng QA, Safe Zone & An toàn BKT",
         "category": "moc",
-        "roles": ["an", "linhcute", "linh", "hanh_bk", "hanh", "vu", "nhi", "tuan", "chi", "thuy", "lan"],
+        "roles": ["an", "linhcute", "linh", "hanh", "khoi", "vu", "nhi", "tuan", "chi", "thuy", "lan"],
         "pages": ["all"],
         "body": (
             "## Tổng quan 4 Cổng QA Gates & Bảo vệ Trạng thái Xanh Page BKT\n"
@@ -164,7 +164,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Ky-Thuat-Hook-Dao-Cu-0-1s",
         "title": "Kỹ thuật Mở màn Đạo cụ Mỏ neo tại 0.0s (Hero Prop Pre-Strike)",
         "category": "bien-kich",
-        "roles": ["linh", "minh", "van", "hanh_bk", "hanh", "vu", "nhi"],
+        "roles": ["linh", "minh", "van", "hanh", "khoi", "vu", "nhi"],
         "pages": ["all"],
         "body": (
             "## Nguyên lý Giữ chân 3 Giây đầu (3s Hook Rate >= 65%)\n"
@@ -180,14 +180,14 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Thoai-Moc-Duoi-Dop-Dau",
         "title": "Kỹ thuật Thoại Móc Đuôi Câu Trước — Đốp Đầu Câu Sau (10–18 Từ)",
         "category": "bien-kich",
-        "roles": ["hanh_bk", "hanh", "vu"],
+        "roles": ["hanh", "khoi", "vu"],
         "pages": ["all"],
         "body": (
             "## Triệt tiêu Hội thoại Rời rạc như Đọc Khẩu hiệu\n"
             "Mỗi câu thoại ở cảnh sau bắt buộc bắt lấy **từ khóa cuối cùng hoặc ẩn ý sát thương** của câu trước để phản pháo ngay lập tức.\n\n"
             "## Quy chuẩn Độ dài Câu thoại Tối ưu Khẩu hình AI (3.0–4.8 Giây)\n"
             "- **Phim Việt (`vn-*` — Hạnh Biên kịch Việt):** Gói gọn **`10–18 từ tiếng Việt`** mỗi cảnh, dùng dấu `,` hoặc `.` rõ nhịp nghỉ; tránh lạm dụng `...` làm AI ngắt hụt vế sau.\n"
-            "- **Phim Mỹ (`us-*` — Hành Biên kịch Mỹ):** **`10–16 words`** tiếng Anh đời thường Mỹ (xem thêm [[Tam-Ly-Khan-Gia-My-US-Drama]]).\n"
+            "- **Phim Mỹ (`us-*` — Khôi Biên kịch Mỹ):** **`10–16 words`** tiếng Anh đời thường Mỹ (xem thêm [[Tam-Ly-Khan-Gia-My-US-Drama]]).\n"
             "- Phối hợp bắt buộc với [[Quy-Tac-Multi-Cam-Mot-Mieng-Noi]] và [[Khoa-Giong-Hz-Va-LipSync-Tieng-Viet]]."
         ),
     },
@@ -196,7 +196,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Cong-Thuc-Nhan-Qua-Vi-Cho-Nen",
         "title": "Quy luật Nhân-Quả Liên hoàn (Vì... Cho nên... Nhưng...)",
         "category": "bien-kich",
-        "roles": ["linh", "minh", "van", "hanh_bk", "hanh", "vu"],
+        "roles": ["linh", "minh", "van", "hanh", "khoi", "vu"],
         "pages": ["all"],
         "body": (
             "## Cấm nối cảnh bằng từ 'Và rồi'\n"
@@ -228,7 +228,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Kien-Truc-5-Nhip-Micro-Drama-9x16",
         "title": "Kiến trúc 5 Nhịp Micro-Drama (60–90s) & Hình học Trục Y–Z 9:16",
         "category": "bien-kich",
-        "roles": ["linh", "minh", "van", "hanh_bk", "hanh", "vu"],
+        "roles": ["linh", "minh", "van", "hanh", "khoi", "vu"],
         "pages": ["all"],
         "body": (
             "## Đảo chiều Hình học: Từ Trục Ngang (X) sang Trục Cao & Sâu (Y – Z)\n"
@@ -281,7 +281,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Khoa-Giong-Hz-Va-LipSync-Tieng-Viet",
         "title": "Khóa Tần số Giọng Hz, Khởi thoại 0.08s & Đặc trị Lip-Sync Tiếng Việt",
         "category": "kiem-duyet",
-        "roles": ["tuan", "chi", "an", "hanh_bk"],
+        "roles": ["tuan", "chi", "an", "hanh"],
         "pages": ["all"],
         "body": (
             "## Kiến trúc A — Tối ưu Native Audio Tiếng Việt trên Muse / Veo 3.1\n"
@@ -324,7 +324,7 @@ SEED_WIKI_NOTES: list[dict] = [
             "3. **QA Gate 3 — Video I2V & Giọng nói (`Tuân Quay AI` → `An`):** `0%` nhảy miệng, khớp `faster-whisper` + `Voiceprint >= 0.975` theo [[Khoa-Giong-Hz-Va-LipSync-Tieng-Viet]].\n"
             "4. **QA Gate 4 — Master & Luật Xanh BKT (`Chi Hậu kỳ` → `An` & `Linh Cute`):** `1080×1920`, `Laplacian >= 180.0`, `-14 LUFS`, `Peak RMS >= 900` ([[Am-Thanh-Loa-Dien-Thoai-14LUFS-Va-Nhip-15-30CPM]]), vượt bài test tắt tiếng 5s đầu và [[Luat-Xanh-Kiem-Tien-Facebook-Reels]].\n\n"
             "## Nhãn Định tuyến Trả sửa Đúng Khâu (`Smart Substep Rework`)\n"
-            "- `[Lỗi Biên kịch]` → `substep 0` (`Hạnh`/`Hành`) · `[Lỗi Phân cảnh]` → `substep 1` (`Vũ`) · `[Lỗi Mỹ thuật]` → `substep 2` (`Nhi`) · `[Lỗi Quay AI]` → `substep 3` (`Tuân`) · `[Lỗi Hậu kỳ]` → `substep 4` (`Chi`)."
+            "- `[Lỗi Biên kịch]` → `substep 0` (`Hạnh`/`Khôi`) · `[Lỗi Phân cảnh]` → `substep 1` (`Vũ`) · `[Lỗi Mỹ thuật]` → `substep 2` (`Nhi`) · `[Lỗi Quay AI]` → `substep 3` (`Tuân`) · `[Lỗi Hậu kỳ]` → `substep 4` (`Chi`)."
         ),
     },
     {
@@ -347,7 +347,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Tam-Ly-Khan-Gia-Hao-Mon-Va-Gia-Dinh-Viet",
         "title": "Chân dung & Tâm lý Khán giả Phim Hào Môn và Gia Đình Việt",
         "category": "van-hanh",
-        "roles": ["linh", "minh", "hanh_bk", "vu", "thuy", "thao"],
+        "roles": ["linh", "minh", "hanh", "vu", "thuy", "thao"],
         "pages": ["vn-rap-phim-hao-mon", "vn-phim-gia-dinh"],
         "body": (
             "## Phân khúc 2 Chuỗi Kênh Việt Nam\n"
@@ -361,7 +361,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Tam-Ly-Khan-Gia-My-US-Drama",
         "title": "Chân dung Khán giả Bắc Mỹ & Chuẩn Ngôn ngữ US Family Drama",
         "category": "van-hanh",
-        "roles": ["van", "hanh", "vu", "lan", "linh", "thao"],
+        "roles": ["van", "khoi", "vu", "lan", "linh", "thao"],
         "pages": ["us-family-drama-shorts"],
         "body": (
             "## Đặc thù Thị trường Bắc Mỹ (RPM Cao)\n"
@@ -375,7 +375,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Cong-Thuc-Caption-Keo-Binh-Luan",
         "title": "Công thức Viết Caption 2 Dòng & Bình luận Mồi Kéo Tương tác",
         "category": "van-hanh",
-        "roles": ["thuy", "lan", "hanh_bk", "hanh", "chi"],
+        "roles": ["thuy", "lan", "hanh", "khoi", "chi"],
         "pages": ["all"],
         "body": (
             "## Cấu trúc Caption Tăng Tương tác 2 Giờ đầu\n"
@@ -405,7 +405,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Mau-20-Canh-Bua-Tiec-Xe-Hop-Dong-9x16",
         "title": "Mẫu Shotlist 20 Cảnh Hoàn chỉnh (75s) — Bữa Tiệc Sinh Nhật Bị Xé Hợp Đồng",
         "category": "mau-no-view",
-        "roles": ["linh", "minh", "hanh_bk", "vu", "nhi", "tuan", "chi"],
+        "roles": ["linh", "minh", "hanh", "vu", "nhi", "tuan", "chi"],
         "pages": ["vn-rap-phim-hao-mon", "vn-phim-gia-dinh"],
         "body": (
             "## Khóa DNA & Trục Sân khấu 180° Mẫu (1 Phòng Tiệc Gia Tộc `4500K`)\n"
@@ -422,7 +422,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Mau-Mo-Man-Thu-Long-Nang-Dau",
         "title": "Mẫu Kịch bản Nổ View — Mẹ Chồng Thử Lòng Nàng Dâu Bằng Kỷ Vật",
         "category": "mau-no-view",
-        "roles": ["linh", "minh", "hanh_bk", "vu", "nhi"],
+        "roles": ["linh", "minh", "hanh", "vu", "nhi"],
         "pages": ["vn-rap-phim-hao-mon", "vn-phim-gia-dinh"],
         "body": (
             "## Phân tích Cấu trúc Thắng (Case Study Việt Nam)\n"
@@ -437,7 +437,7 @@ SEED_WIKI_NOTES: list[dict] = [
         "slug": "Mau-Mo-Man-Hidden-Billionaire-US",
         "title": "Mẫu Kịch bản Nổ View — The Torn Jacket at the Country Club (US)",
         "category": "mau-no-view",
-        "roles": ["van", "hanh", "vu", "lan"],
+        "roles": ["van", "khoi", "vu", "lan"],
         "pages": ["us-family-drama-shorts"],
         "body": (
             "## Phân tích Cấu trúc Thắng (Case Study Bắc Mỹ)\n"
