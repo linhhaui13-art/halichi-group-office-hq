@@ -267,6 +267,17 @@ class VirtualOfficeApp:
         self._scheduler_task: asyncio.Task | None = None
         self._model_warmup_task: asyncio.Task | None = None
         self._brain_sync_task: asyncio.Task | None = None
+        self._muse_autoconnect_task: asyncio.Task | None = None
+        self._muse_status: dict = {
+            "connected": False,
+            "autoConnect": True,
+            "port": 28790,
+            "baseUrl": "http://127.0.0.1:28790",
+            "toolDir": "",
+            "dbPath": "",
+            "lastCheck": None,
+            "error": None,
+        }
 
         # Per-process worker token + per-browser session table (default actor = least-privileged 'viewer')
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
@@ -2069,6 +2080,102 @@ class VirtualOfficeApp:
             headers["Content-Type"] = f"{ctype}; charset=utf-8"
         return web.FileResponse(target, headers=headers)
 
+    def _is_muse_autoconnect_enabled(self) -> bool:
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return False
+        env_flag = (os.environ.get("HALICHI_MUSE_AUTOCONNECT") or "").strip().lower()
+        if env_flag in ("0", "false", "no", "off"):
+            return False
+        if env_flag in ("1", "true", "yes", "on"):
+            return True
+        cfg_path = os.path.join(ROOT_DIR, "config.local.json")
+        if os.path.isfile(cfg_path):
+            try:
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+                if isinstance(cfg, dict) and "museAutoConnect" in cfg:
+                    return bool(cfg["museAutoConnect"])
+            except Exception:
+                pass
+        return True
+
+    def _check_muse_connection_sync(self, auto_launch: bool = False) -> dict:
+        import socket
+        import muse_film_worker as mfw
+
+        now_iso = utc_now_iso()
+        status = dict(self._muse_status)
+        status["autoConnect"] = self._is_muse_autoconnect_enabled()
+        status["lastCheck"] = now_iso
+        try:
+            tool_dir = mfw.resolve_muse_tool_dir()
+            db_path = os.path.join(tool_dir, "data", "muse_studio.db")
+            port = mfw.resolve_muse_port(tool_dir)
+            status["toolDir"] = tool_dir
+            status["dbPath"] = db_path
+            status["port"] = port
+            status["baseUrl"] = f"http://127.0.0.1:{port}"
+
+            connected = False
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1.5):
+                    connected = True
+            except OSError:
+                connected = False
+
+            if not connected and auto_launch:
+                port = mfw.ensure_muse_running(tool_dir, db_path)
+                status["port"] = port
+                status["baseUrl"] = f"http://127.0.0.1:{port}"
+                connected = True
+
+            status["connected"] = connected
+            status["error"] = None if connected else f"Port {port} chưa mở (HaHanhNhi-XuongSanXuatFilmViet chưa chạy)"
+        except Exception as exc:
+            status["connected"] = False
+            status["error"] = str(exc)
+
+        self._muse_status = status
+        return status
+
+    async def _muse_autoconnect_loop(self) -> None:
+        if not self._is_muse_autoconnect_enabled():
+            return
+        try:
+            st = await asyncio.to_thread(self._check_muse_connection_sync, True)
+            if st.get("connected"):
+                print(f"[Muse Auto-Connect] Đã kết nối Xưởng Phim: {st.get('baseUrl')}", flush=True)
+            else:
+                print(f"[Muse Auto-Connect] Chưa kết nối được Xưởng Phim: {st.get('error')}", flush=True)
+            await self.broadcast("muse_status", st)
+        except Exception as exc:
+            print(f"[Muse Auto-Connect] Lỗi khởi động: {exc}", flush=True)
+
+        while True:
+            await asyncio.sleep(30)
+            if not self._is_muse_autoconnect_enabled():
+                continue
+            try:
+                prev_connected = bool(self._muse_status.get("connected"))
+                st = await asyncio.to_thread(self._check_muse_connection_sync, False)
+                if not st.get("connected"):
+                    st = await asyncio.to_thread(self._check_muse_connection_sync, True)
+                if bool(st.get("connected")) != prev_connected:
+                    await self.broadcast("muse_status", st)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print(f"[Muse Auto-Connect] Lỗi giám sát định kỳ: {exc}", flush=True)
+
+    async def handle_muse_status(self, request: web.Request) -> web.Response:
+        st = await asyncio.to_thread(self._check_muse_connection_sync, False)
+        return web.json_response({"ok": True, **st})
+
+    async def handle_muse_connect(self, request: web.Request) -> web.Response:
+        st = await asyncio.to_thread(self._check_muse_connection_sync, True)
+        await self.broadcast("muse_status", st)
+        return web.json_response({"ok": bool(st.get("connected")), **st})
+
     def create_web_app(self) -> web.Application:
         @web.middleware
         async def origin_and_session_guard(request: web.Request, handler):
@@ -2160,6 +2267,8 @@ class VirtualOfficeApp:
         app.router.add_post("/api/scheduler", self.handle_scheduler_post)
         app.router.add_get("/api/cloud-sync", self.handle_cloud_sync_get)
         app.router.add_post("/api/cloud-sync", self.handle_cloud_sync_post)
+        app.router.add_get("/api/muse/status", self.handle_muse_status)
+        app.router.add_post("/api/muse/connect", self.handle_muse_connect)
 
         app.router.add_get("/media/pages/{tail:.*}", self.handle_media_pages)
         app.router.add_get("/{tail:.*}", self.handle_static)
@@ -2168,9 +2277,10 @@ class VirtualOfficeApp:
             self._model_warmup_task = asyncio.create_task(self.agy.discover_models_async(force_refresh=True))
             self._scheduler_task = asyncio.create_task(self._scheduler_loop())
             self._brain_sync_task = asyncio.create_task(self.brain_sync.background_loop(lambda: self.db.get_kv("cloudSyncConfig", {"enabled": True})))
+            self._muse_autoconnect_task = asyncio.create_task(self._muse_autoconnect_loop())
 
         async def on_cleanup(_app: web.Application):
-            for t in (self._model_warmup_task, self._scheduler_task, self._brain_sync_task):
+            for t in (self._model_warmup_task, self._scheduler_task, self._brain_sync_task, self._muse_autoconnect_task):
                 if t:
                     t.cancel()
                     try:
