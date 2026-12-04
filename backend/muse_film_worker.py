@@ -21,7 +21,7 @@ from PIL import Image
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-OFFICE_API = "http://localhost:8787"
+OFFICE_API = (os.environ.get("HALICHI_OFFICE_API") or "http://127.0.0.1:8787").rstrip("/")
 MUSE_PORT = 28790
 MUSE_BASE_URL = f"http://127.0.0.1:{MUSE_PORT}"
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))

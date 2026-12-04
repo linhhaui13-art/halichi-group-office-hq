@@ -71,7 +71,7 @@ def _resolve_pages_root() -> str:
     return local_pages
 
 
-OFFICE_API = (os.environ.get("HALICHI_OFFICE_API") or "http://localhost:8787").rstrip("/")
+OFFICE_API = (os.environ.get("HALICHI_OFFICE_API") or "http://127.0.0.1:8787").rstrip("/")
 
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
@@ -682,6 +682,11 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
         and int(r.get("stage", 0)) == 0
         and (
             (_norm_actor(r.get("researcher") or "") == staff_key if _norm_actor else (r.get("researcher") or "").strip().lower() == person_name.lower())
+            or (
+                staff_key == "minh"
+                and (r.get("market") or "Việt Nam") != "Nước ngoài"
+                and (_norm_actor(r.get("researcher") or "") if _norm_actor else (r.get("researcher") or "").strip().lower()) in ("linh", "")
+            )
             or (not r.get("researcher") and (r.get("market") or "Việt Nam") == target_market)
         )
     ]
@@ -851,6 +856,7 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                     {
                         "id": rid,
                         "action": "forward",
+                        "noMuse": True,
                         "data": {
                             "page": best_page,
                             "producer": producer,
@@ -1555,16 +1561,23 @@ def run_qa_an(state: dict) -> list[dict]:
 
 def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
     records = state.get("records") or []
-    qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3]
+    actions_done = []
+    # Never bypass Gate 1 (An): if any Stage 3 card is still at substep 0, run An first
+    if any(r.get("kind") == "key" and int(r.get("stage", -1)) == 3 and int(r.get("substep") or 0) == 0 for r in records):
+        actions_done.extend(run_qa_an(state))
+        state = api_get("/api/state")
+        records = state.get("records") or []
+
+    qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3 and int(r.get("substep") or 0) >= 1]
     if not qa_cards:
-        return []
+        return actions_done
 
     set_seat_mode(3, "s-kd-linhcute", "working")
-    actions_done = []
 
     try:
         for r in qa_cards:
             rid = r["id"]
+            an_prev_note = (r.get("feedback") or "").strip()
             mkt = r.get("market") or "Việt Nam"
             p_slug = (r.get("pageSlug") or "").strip()
             folder = resolve_deliverable_dir(r)
@@ -1598,8 +1611,9 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                     all_issues.append("Thiếu xác nhận nguồn gốc bản quyền tư liệu (rights)")
 
             if not all_issues:
+                an_prefix = f"{an_prev_note} · " if an_prev_note.startswith("[Cổng 1 Kỹ thuật") else ""
                 cert = (
-                    f"[QA PASS 2 CỔNG · An & Linh Cute] Đạt chuẩn Page BKT: "
+                    f"{an_prefix}[Cổng 2 BKT · Linh Cute PASS] Đạt chuẩn Page BKT: "
                     f"Video {metrics.get('width')}x{metrics.get('height')} ({metrics.get('duration')}s, Audio Peak RMS={metrics.get('peak_rms')}) · "
                     f"Phụ đề {cue_cnt} câu khớp chuẩn · Ảnh bìa & Caption sạch chính sách. [Chắc]"
                 )
@@ -2068,29 +2082,15 @@ def generate_eod_for_person(staff_key: str, state: dict) -> dict:
                 touched.append(f"[{r['id']}] {r.get('title')}")
                 break
 
-        if staff_key == "linh" and st in (1, 6) and not r.get("decision"):
+        if _is_card_held_by_staff(r, staff_key):
             holding.append(f"[{r['id']}]")
-        elif staff_key == "linh" and st == 0 and (r.get("researcher") or "").lower() == "linh":
-            holding.append(f"[{r['id']}]")
-        elif staff_key == "van" and st == 0 and (r.get("researcher") or "").lower() == "vân":
-            holding.append(f"[{r['id']}]")
-        elif staff_key in ("hanh", "tuan", "vu") and st == 2 and (r.get("producer") or "").lower() == nm.lower():
-            holding.append(f"[{r['id']}]")
-            if r.get("returned"):
-                blockers.append(f"Hồ sơ [{r['id']}] cần quay/dựng bù theo góp ý QA")
-        elif staff_key == "linhcute" and st == 3:
-            holding.append(f"[{r['id']}]")
-        elif staff_key == "thuy" and st == 4 and (r.get("market") or "Việt Nam") == "Việt Nam":
-            holding.append(f"[{r['id']}]")
-            if not is_real_published_url(r.get("link") or ""):
+            if st == 2 and r.get("returned"):
+                blockers.append(f"Hồ sơ [{r['id']}] cần sửa lại tại trạm substep {r.get('substep', 0)} theo góp ý QA")
+            elif staff_key == "thuy" and st == 4 and not is_real_published_url(r.get("link") or ""):
                 blockers.append(f"[{r['id']}] đã xếp lịch {r.get('scheduled', '')}, chờ dán link Facebook thực tế")
-        elif staff_key == "lan" and st == 4 and (r.get("market") or "") == "Nước ngoài":
-            holding.append(f"[{r['id']}]")
-            if not is_real_published_url(r.get("link") or ""):
+            elif staff_key == "lan" and st == 4 and not is_real_published_url(r.get("link") or ""):
                 blockers.append(f"[{r['id']}] đã xếp lịch {r.get('scheduled', '')}, chờ dán link Facebook US thực tế")
-        elif staff_key == "thao" and st == 5:
-            holding.append(f"[{r['id']}]")
-            if r.get("v24") is None:
+            elif staff_key == "thao" and st == 5 and r.get("v24") is None:
                 blockers.append(f"[{r['id']}] đang chờ số liệu lượt xem thực tế mốc 24h")
 
     done_str = (
@@ -2234,15 +2234,15 @@ def load_all_profiles() -> dict:
 
 def main():
     global DIRECT_DB_MODE
-    parser = argparse.ArgumentParser(description="HALICHI GROUP 9-AI-Staff Orchestrator")
+    parser = argparse.ArgumentParser(description="HALICHI GROUP 14-AI-Staff Orchestrator")
     parser.add_argument("--direct-db", action="store_true", help="Đọc/ghi trực tiếp db.json (dùng khi gọi từ bên trong server.ps1)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("status", help="Xem trạng thái trực chiến & hồ sơ đang giữ của 9 nhân sự AI")
-    sub.add_parser("profiles", help="Xuất JSON toàn bộ hồ sơ .md của 9 nhân sự AI")
+    sub.add_parser("status", help="Xem trạng thái trực chiến & hồ sơ đang giữ của 14 nhân sự AI")
+    sub.add_parser("profiles", help="Xuất JSON toàn bộ hồ sơ .md của 14 nhân sự AI")
 
     p_run = sub.add_parser("run", help="Kích hoạt nhân sự AI xử lý công việc thực tế trên Kanban")
-    p_run.add_argument("--person", help="Mã hoặc tên nhân sự (linh, van, hanh, tuan, vu, linhcute, thuy, lan, thao)")
+    p_run.add_argument("--person", help="Mã hoặc tên nhân sự (linh, minh, van, hanh, khoi, vu, nhi, tuan, chi, an, linhcute, thuy, lan, thao)")
     p_run.add_argument("--room", type=int, choices=[0, 1, 2, 3, 4, 5], help="Chạy toàn bộ nhân sự trong 1 phòng (0..5)")
     p_run.add_argument("--all", action="store_true", help="Chạy ca trực liên hoàn qua cả 6 phòng ban")
     p_run.add_argument("--auto-ceo", action="store_true", help="Cho phép CEO Linh tự động bấm duyệt Stage 1 -> 2 và Stage 6")

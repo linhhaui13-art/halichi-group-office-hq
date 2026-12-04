@@ -432,7 +432,7 @@ class VirtualOfficeApp:
         if allow_fallback:
             cmd.append("--allow-fallback")
         env = os.environ.copy()
-        env["HALICHI_OFFICE_API"] = f"http://localhost:{self.port}"
+        env["HALICHI_OFFICE_API"] = f"http://127.0.0.1:{self.port}"
         env["HALICHI_WORKER_TOKEN"] = self.worker_token
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         subprocess.Popen(cmd, cwd=ROOT_DIR, env=env, stdout=log_out, stderr=log_err, creationflags=flags)
@@ -603,7 +603,7 @@ class VirtualOfficeApp:
                 cmd.append("--no-muse")
 
         env = os.environ.copy()
-        env["HALICHI_OFFICE_API"] = f"http://localhost:{self.port}"
+        env["HALICHI_OFFICE_API"] = f"http://127.0.0.1:{self.port}"
         env["HALICHI_PAGES_ROOT"] = self.pages_write_root
         env["HALICHI_WORKER_TOKEN"] = self.worker_token
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -632,6 +632,12 @@ class VirtualOfficeApp:
         parsed = json.loads(out_s) if out_s else {"ok": True, "actions": []}
         await self.broadcast("ai_staff_ran", {"count": parsed.get("count", 0), "actions": parsed.get("actions", [])})
         return parsed
+
+    async def _trigger_room2_relay_bg(self, no_muse: bool = False) -> None:
+        try:
+            await self._run_dispatcher_subprocess({"mode": "room", "room": 2, "noMuse": no_muse})
+        except Exception as exc:
+            self.db.log_audit("room2_relay", "auto_relay_error", str(exc)[:200])
 
     async def handle_ai_staff_run(self, request: web.Request) -> web.Response:
         body = await request.json() if request.can_read_body else {}
@@ -1093,7 +1099,7 @@ class VirtualOfficeApp:
                 "Việt | Phim ngắn | Bữa cơm tất niên và bí mật chiếc hộp gỗ cũ | Tập 01",
             ]
             mkt = "Nước ngoài" if target_room in (1, 4) else "Việt Nam"
-            res_who = "Linh" if mkt == "Việt Nam" else "Vân"
+            res_who = "Minh Xu hướng Việt" if mkt == "Việt Nam" else "Vân Xu hướng Ngoại"
             def_page = "VN Phim Gia Đình" if mkt == "Việt Nam" else "US Family Drama Shorts"
             seed_slug = self._ensure_film_page_structure(def_page, mkt)
             seed_rec = {
@@ -1110,7 +1116,7 @@ class VirtualOfficeApp:
                 "filmDuration": "short_6",
                 "scriptMode": "antigravity_ai",
                 "researcher": res_who,
-                "producer": "Tuân" if target_room == 2 else "Hành",
+                "producer": "Khôi Biên kịch Mỹ" if mkt == "Nước ngoài" else "Hạnh Biên kịch Việt",
                 "source": "https://facebook.com",
                 "observed": vn_now.strftime("%Y-%m-%d"),
                 "notes": "Hồ sơ mẫu tạo nhanh để kiểm tra luồng phòng ban.",
@@ -1149,7 +1155,9 @@ class VirtualOfficeApp:
                 }
             else:
                 mkt = str(data.get("market") or "Việt Nam")
-                res_name = str(data.get("researcher") or "").strip() or ("Linh" if mkt == "Việt Nam" else "Vân")
+                res_name = str(data.get("researcher") or "").strip() or (
+                    "Minh Xu hướng Việt" if mkt == "Việt Nam" else "Vân Xu hướng Ngoại"
+                )
                 src_raw = str(data.get("source") or "").strip()
                 if src_raw and is_excluded_news_page(src_raw):
                     return web.Response(
@@ -1314,17 +1322,12 @@ class VirtualOfficeApp:
                 if cur_stage == 0:
                     log_msg = f"{patched.get('researcher', 'Nghiên cứu')} gửi CEO chốt key"
                 elif cur_stage == 1:
-                    sc_mode = str(patched.get("scriptMode") or "antigravity_ai")
-                    launch_allow_fallback = sc_mode == "instant_auto"
+                    patched["substep"] = 0
                     patched["autoJobPct"] = 5
-                    if launch_allow_fallback or patched.get("filmPlan") or (":" in str(patched.get("script") or "")):
-                        patched["autoJobStatus"] = "running"
-                        patched["autoJobMsg"] = "🎬 Đang khởi chạy tự động Xưởng Sản Xuất Phim Việt (5 tài khoản Muse)..."
-                    else:
-                        patched["autoJobStatus"] = "waiting_ai_script"
-                        patched["autoJobMsg"] = "🤖 Đã vào hàng đợi — chờ AI Đạo diễn viết kịch bản chuẩn 4 Skill & tự quay trên Muse..."
-                    should_launch_worker = not no_muse
-                    log_msg = f"CEO duyệt key → Kích hoạt sản xuất phim tự động 100% cho {patched.get('producer')} (Page: {patched.get('page')})"
+                    patched["autoJobStatus"] = "relay_queued"
+                    patched["autoJobMsg"] = "🎬 Đã vào dây chuyền 5 trạm Phòng 2 (Hạnh/Khôi → Vũ → Nhi → Tuân → Chi)..."
+                    should_launch_worker = not no_muse and os.environ.get("HALICHI_DISABLE_MUSE") != "1"
+                    log_msg = f"CEO duyệt key → Chuyển vào dây chuyền 5 trạm Phòng 2 cho {patched.get('producer')} (Page: {patched.get('page')})"
                 elif cur_stage == 2:
                     vers = list(patched.get("versions") or [])
                     vers.append(
@@ -1411,7 +1414,7 @@ class VirtualOfficeApp:
         self.db.save_state_dict(state)
 
         if should_launch_worker:
-            self._spawn_muse_worker(patched["id"], launch_allow_fallback)
+            asyncio.create_task(self._trigger_room2_relay_bg(no_muse=False))
 
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
         if patched.get("kind") == "key":
@@ -1488,7 +1491,8 @@ class VirtualOfficeApp:
         if dec in ("Làm tiếp", "Đổi góc") and not target.get("childId"):
             child_id = "HL-" + uuid.uuid4().hex[:8].upper()
             mkt = str(target.get("market") or "Việt Nam")
-            res_person = "Linh" if mkt == "Việt Nam" else "Vân"
+            res_person = "Minh Xu hướng Việt" if mkt == "Việt Nam" else "Vân Xu hướng Ngoại"
+            def_prod = "Khôi Biên kịch Mỹ" if mkt == "Nước ngoài" else "Hạnh Biên kịch Việt"
             child_rec = {
                 "id": child_id,
                 "parentId": target["id"],
@@ -1502,7 +1506,7 @@ class VirtualOfficeApp:
                 "filmDuration": target.get("filmDuration") or "short_6",
                 "scriptMode": target.get("scriptMode") or "antigravity_ai",
                 "researcher": res_person,
-                "producer": target.get("producer") or "Hành",
+                "producer": def_prod,
                 "source": target.get("link") or "",
                 "observed": datetime.now(VN_TZ).strftime("%Y-%m-%d"),
                 "notes": f"Từ báo cáo 72h [{target['id']}] ({dec}): {direction}",
@@ -2519,6 +2523,8 @@ class VirtualOfficeApp:
                     "text": f"@{prod}: Chủ dự án vừa bấm Duyệt 1 chạm từ Telegram cho [{rec_id}]!",
                 },
             )
+            if os.environ.get("HALICHI_DISABLE_MUSE") != "1":
+                asyncio.create_task(self._trigger_room2_relay_bg(no_muse=False))
             return True, f"Đã duyệt {rec_id} chuyển sang Phòng 2 ({prod})."
 
         if act_code == "back1":
@@ -2559,12 +2565,42 @@ class VirtualOfficeApp:
                 return False, f"Hồ sơ {rec_id} đã chốt hoặc chưa ở Stage 6."
             dec_map = {"dec_cont": "Làm tiếp", "dec_pivot": "Đổi góc", "dec_stop": "Dừng"}
             dec = dec_map[act_code]
+            direction_txt = f"Chốt 1 chạm qua Telegram ({dec})"
             target["decision"] = dec
-            target["direction"] = f"Chốt 1 chạm qua Telegram ({dec})"
+            target["direction"] = direction_txt
             target["rev"] = int(target.get("rev") or 1) + 1
             target.setdefault("history", []).append({"t": now_iso, "msg": f"Chốt vòng 72h qua Telegram: {dec}"})
+            if dec in ("Làm tiếp", "Đổi góc") and not target.get("childId"):
+                child_id = "HL-" + uuid.uuid4().hex[:8].upper()
+                mkt = str(target.get("market") or "Việt Nam")
+                res_person = "Minh Xu hướng Việt" if mkt == "Việt Nam" else "Vân Xu hướng Ngoại"
+                def_prod = "Khôi Biên kịch Mỹ" if mkt == "Nước ngoài" else "Hạnh Biên kịch Việt"
+                child_rec = {
+                    "id": child_id,
+                    "parentId": target["id"],
+                    "kind": "key",
+                    "rev": 1,
+                    "stage": 0,
+                    "title": f"{target.get('title')} | Tập tiếp",
+                    "market": mkt,
+                    "page": target.get("page") or "",
+                    "pageSlug": target.get("pageSlug") or "",
+                    "filmDuration": target.get("filmDuration") or "short_6",
+                    "scriptMode": target.get("scriptMode") or "antigravity_ai",
+                    "researcher": res_person,
+                    "producer": def_prod,
+                    "source": target.get("link") or "",
+                    "observed": vn_date,
+                    "notes": f"Từ báo cáo 72h [{target['id']}] ({dec}): {direction_txt}",
+                    "format": "Video",
+                    "versions": [],
+                    "history": [{"t": now_iso, "msg": f"Khởi tạo tập tiếp từ quyết định Telegram '{dec}'"}],
+                }
+                target["childId"] = child_id
+                recs.insert(0, child_rec)
             self.db.save_state_dict(state)
-            await self.broadcast("state_updated", {"id": rec_id, "stage": 6, "event": "telegram_decision"})
+            self.memory.record_72h_outcome_lesson(target, dec, direction_txt)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 6, "event": "telegram_decision", "childId": target.get("childId")})
             return True, f"Đã chốt vòng lặp 72h cho {rec_id}: {dec}."
 
         return False, f"Lệnh callback không hợp lệ: {act_code}"

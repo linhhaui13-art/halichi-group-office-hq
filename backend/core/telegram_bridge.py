@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import os
 import urllib.error
@@ -140,17 +141,17 @@ class TelegramOfficeBridge:
     async def send_test_message(self) -> dict:
         if not self.is_configured():
             raise ValueError("Vui lòng điền đủ Bot Token và Chat ID trước khi gửi thử.")
-        summary = self.on_status_query() if self.on_status_query else "Văn phòng ảo 14 Nhân sự AI đang trực tuyến."
+        summary = html.escape(self.on_status_query() if self.on_status_query else "Văn phòng ảo 14 Nhân sự AI đang trực tuyến.")
         res = await self.tg_call(
             "sendMessage",
             {
                 "chat_id": self._cfg["chatId"],
                 "text": (
-                    "🏢 *HALICHI GROUP · Văn phòng ảo v2.2*\n"
+                    "🏢 <b>HALICHI GROUP · Văn phòng ảo v2.2</b>\n"
                     "✅ Đã kết nối Bot duyệt bài 1 chạm thành công!\n\n"
                     f"{summary}"
                 ),
-                "parse_mode": "Markdown",
+                "parse_mode": "HTML",
             },
             timeout_sec=12,
         )
@@ -165,20 +166,21 @@ class TelegramOfficeBridge:
         if not self.is_active():
             return
         rid = str(record.get("id") or "")
-        title = str(record.get("title") or "Hồ sơ Phim AI")
-        page = str(record.get("page") or "Chưa gán Page")
-        mkt = str(record.get("market") or "Việt Nam")
+        e_rid = html.escape(rid)
+        e_title = html.escape(str(record.get("title") or "Hồ sơ Phim AI"))
+        e_page = html.escape(str(record.get("page") or "Chưa gán Page"))
+        e_mkt = html.escape(str(record.get("market") or "Việt Nam"))
 
         text = ""
         buttons: list[list[dict]] = []
 
         if event_kind == "stage_1" and self._cfg.get("notifyStage1", True):
-            notes_preview = " ".join(str(record.get("notes") or "").split())[:220]
+            notes_preview = html.escape(" ".join(str(record.get("notes") or "").split())[:220])
             text = (
-                f"🎬 *[CỔNG CEO · STAGE 1]* `{rid}`\n"
-                f"• *Đề tài:* {title}\n"
-                f"• *Thị trường:* {mkt} · *Page:* {page}\n"
-                f"• *Đề xuất:* {notes_preview or 'Sẵn sàng vào sản xuất 5 trạm'}"
+                f"🎬 <b>[CỔNG CEO · STAGE 1]</b> <code>{e_rid}</code>\n"
+                f"• <b>Đề tài:</b> {e_title}\n"
+                f"• <b>Thị trường:</b> {e_mkt} · <b>Page:</b> {e_page}\n"
+                f"• <b>Đề xuất:</b> {notes_preview or 'Sẵn sàng vào sản xuất 5 trạm'}"
             )
             buttons = [
                 [
@@ -187,12 +189,12 @@ class TelegramOfficeBridge:
                 ]
             ]
         elif event_kind == "stage_3" and self._cfg.get("notifyStage3", True):
-            prod = str(record.get("producer") or "Phòng 2")
+            prod = html.escape(str(record.get("producer") or "Phòng 2"))
             text = (
-                f"🛡 *[CỔNG KIỂM DUYỆT · STAGE 3]* `{rid}`\n"
-                f"• *Tập phim:* {title}\n"
-                f"• *Đầu mối bàn giao:* {prod} · *Page:* {page}\n"
-                f"• *Trạng thái:* Chờ An (Kỹ thuật) & Linh Cute (BKT) / Chủ dự án chốt lên lịch."
+                f"🛡 <b>[CỔNG KIỂM DUYỆT · STAGE 3]</b> <code>{e_rid}</code>\n"
+                f"• <b>Tập phim:</b> {e_title}\n"
+                f"• <b>Đầu mối bàn giao:</b> {prod} · <b>Page:</b> {e_page}\n"
+                f"• <b>Trạng thái:</b> Chờ An (Kỹ thuật) &amp; Linh Cute (BKT) / Chủ dự án chốt lên lịch."
             )
             buttons = [
                 [
@@ -201,14 +203,14 @@ class TelegramOfficeBridge:
                 ]
             ]
         elif event_kind == "stage_6" and self._cfg.get("notifyStage6", True):
-            v24 = record.get("v24") or 0
-            v72 = record.get("v72") or 0
-            concl = " ".join(str(record.get("conclusion") or "").split())[:180]
+            v24 = html.escape(str(record.get("v24") or 0))
+            v72 = html.escape(str(record.get("v72") or 0))
+            concl = html.escape(" ".join(str(record.get("conclusion") or "").split())[:180])
             text = (
-                f"📊 *[CHỐT VÒNG 72H · STAGE 6]* `{rid}`\n"
-                f"• *Tập phim:* {title} ({page})\n"
-                f"• *Số liệu:* 24h `{v24}` views · 72h `{v72}` views\n"
-                f"• *Tham mưu Thảo Số liệu:* {concl or 'Chờ quyết định mở Series'}"
+                f"📊 <b>[CHỐT VÒNG 72H · STAGE 6]</b> <code>{e_rid}</code>\n"
+                f"• <b>Tập phim:</b> {e_title} ({e_page})\n"
+                f"• <b>Số liệu:</b> 24h <code>{v24}</code> views · 72h <code>{v72}</code> views\n"
+                f"• <b>Tham mưu Thảo Số liệu:</b> {concl or 'Chờ quyết định mở Series'}"
             )
             buttons = [
                 [
@@ -218,18 +220,19 @@ class TelegramOfficeBridge:
                 ]
             ]
         elif event_kind == "qa_returned" and self._cfg.get("notifyStage3", True):
-            fb = " ".join(str(record.get("feedback") or "").split())[:220]
+            fb = html.escape(" ".join(str(record.get("feedback") or "").split())[:220])
+            e_prod = html.escape(str(record.get("producer") or "Phòng 2"))
             text = (
-                f"⚠️ *[QA TRẢ SỬA TỰ ĐỘNG]* `{rid}`\n"
-                f"• *Tập phim:* {title}\n"
-                f"• *Người nhận sửa:* {record.get('producer')} (`substep {record.get('substep', 0)}`)\n"
-                f"• *Lỗi ghi sổ tay:* {fb}"
+                f"⚠️ <b>[QA TRẢ SỬA TỰ ĐỘNG]</b> <code>{e_rid}</code>\n"
+                f"• <b>Tập phim:</b> {e_title}\n"
+                f"• <b>Người nhận sửa:</b> {e_prod} (<code>substep {record.get('substep', 0)}</code>)\n"
+                f"• <b>Lỗi ghi sổ tay:</b> {fb}"
             )
 
         if not text:
             return
 
-        payload: dict = {"chat_id": self._cfg["chatId"], "text": text}
+        payload: dict = {"chat_id": self._cfg["chatId"], "text": text, "parse_mode": "HTML"}
         if buttons:
             payload["reply_markup"] = {"inline_keyboard": buttons}
         try:
