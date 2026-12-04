@@ -5,3 +5,4 @@
 ## Quy tắc & Bài học Đang Áp Dụng
 
 - [2026-12-03] Khóa cứng trục sân khấu 180° (frame-left vs frame-right), mắt ở Y: 350-850px và tách bạch Prompt Keyframe T2I khỏi Prompt I2V 6 lớp.
+- [2026-12-05] C?M x?p 3 nh?n v?t ??ng d?n h?ng ngang ph?ng (Flat 3-Person Sandwich: A tr?i - B n?i ? gi?a - C ph?i) v? B d? xoay l?ng v? ph?a A v? A b? ?p g?c nghi?ng 90?; B?T BU?C ph?n l?p chi?u s?u Z-Axis 3 t?ng (A m?m vai m? 15% ti?n c?nh tr?i, B ch?nh di?n 3/4 trung t?m nh?n & ch? th?ng sang tr?i v?o m?t A, C ??ng l?i h?u c?nh ph?i bokeh khoanh tay nh?n sang tr?i).
