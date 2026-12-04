@@ -1,0 +1,102 @@
+{
+  "version": "1.0",
+  "description": "Cấu hình Radar Kép Phòng 1 (Minh VN & Vân US): Quét Page Reels đối thủ + Quét Hội Nhóm Facebook qua Trạm Muse Meta.",
+  "excluded_pages": [
+    "tin-nay-nghia-la-gi",
+    "@tinnaynghialagi"
+  ],
+  "thresholds": {
+    "max_days_old": 14,
+    "page_outlier_multiplier": 3.0,
+    "min_page_views_vn": 50000,
+    "min_page_views_us": 100000,
+    "min_group_comments_vn": 80,
+    "min_group_comments_us": 100,
+    "min_group_shares": 20,
+    "min_group_members": 30000,
+    "min_grade_auto_push": "A"
+  },
+  "markets": {
+    "vn": {
+      "staff_key": "minh",
+      "staff_name": "Minh Xu hướng Việt",
+      "market_label": "Việt Nam",
+      "default_target_pages": [
+        "Rạp Phim Hào Môn",
+        "Phim Gia Đình Việt"
+      ],
+      "discovery_keywords": {
+        "pages": [
+          "phim ngắn gia đình",
+          "phim ngắn hào môn tổng tài",
+          "phim ngắn mẹ chồng nàng dâu",
+          "phim ngắn lật mặt nhân quả",
+          "phim ngắn ngôn tình reels"
+        ],
+        "groups": [
+          "tâm sự gia đình mẹ chồng nàng dâu",
+          "chuyện nhà chồng nàng dâu",
+          "tâm sự Eva chuyện gia đình",
+          "câu chuyện đời sống nhân quả",
+          "review phim ngắn ngôn tình hào môn"
+        ]
+      },
+      "watchlist_pages": [
+        {
+          "name": "Mẫu — Thay bằng link Page Reels đối thủ VN của bạn",
+          "url": "",
+          "niche": "Hào môn / Nàng dâu / Gia đình",
+          "enabled": false
+        }
+      ],
+      "watchlist_groups": [
+        {
+          "name": "Mẫu — Thay bằng link Hội nhóm tâm sự / gia đình VN của bạn",
+          "url": "",
+          "niche": "Tâm sự gia đình / Tranh luận đời sống",
+          "enabled": false
+        }
+      ]
+    },
+    "us": {
+      "staff_key": "van",
+      "staff_name": "Vân Xu hướng Ngoại",
+      "market_label": "Nước ngoài",
+      "default_target_pages": [
+        "US Family Drama Shorts"
+      ],
+      "discovery_keywords": {
+        "pages": [
+          "short drama billionaire secret",
+          "family drama shorts reels",
+          "reelshort viral clips",
+          "dramabox hidden heiress",
+          "karma story short film"
+        ],
+        "groups": [
+          "family drama stories confessions",
+          "AITA family relationships stories",
+          "mother in law drama stories USA",
+          "HOA neighbor drama stories",
+          "relationship prenup betrayal confessions"
+        ]
+      },
+      "watchlist_pages": [
+        {
+          "name": "Template — Replace with your US competitor Reels Page URL",
+          "url": "",
+          "niche": "Hidden Billionaire / Prenup / Family Drama US",
+          "enabled": false
+        }
+      ],
+      "watchlist_groups": [
+        {
+          "name": "Template — Replace with your US Drama / Confession Group URL",
+          "url": "",
+          "niche": "US Family Drama / AITA / HOA Confessions",
+          "enabled": false
+        }
+      ]
+    }
+  }
+}

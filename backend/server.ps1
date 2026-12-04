@@ -13,6 +13,7 @@ $DataFile        = Join-Path $DataDir "db.json"
 $LocalConfigFile = Join-Path $RootDir "config.local.json"
 $WorkerScript    = Join-Path $BackendDir "muse_film_worker.py"
 $StaffDispatcher = Join-Path $BackendDir "ai_staff_dispatcher.py"
+$RadarBridge     = Join-Path $BackendDir "muse_meta_scout_bridge.py"
 $NhanSuDir       = Join-Path $RootDir "nhan-su"
 $ProjectRoot     = Split-Path -Parent $RootDir
 
@@ -516,6 +517,112 @@ try {
                     }
                     $parsedOut = $stdOut | ConvertFrom-Json
                     Send-Json $res $parsedOut
+                    continue
+                }
+
+                # Dual-Radar Muse Meta status (Room 1: Page Reels + Facebook Groups)
+                if ($path -eq "/api/radar-status" -and $req.HttpMethod -eq "GET") {
+                    if (-not (Test-Path $RadarBridge)) {
+                        Send-Text $res "Chưa tìm thấy muse_meta_scout_bridge.py" 500
+                        continue
+                    }
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = (Resolve-PythonExe)
+                    $psi.Arguments = '"' + $RadarBridge + '" status'
+                    $psi.WorkingDirectory = $RootDir
+                    $psi.UseShellExecute = $false
+                    $psi.CreateNoWindow = $true
+                    $psi.RedirectStandardOutput = $true
+                    $psi.RedirectStandardError = $true
+                    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+                    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+                    $proc = [System.Diagnostics.Process]::Start($psi)
+                    $stdOut = $proc.StandardOutput.ReadToEnd()
+                    $stdErr = $proc.StandardError.ReadToEnd()
+                    $proc.WaitForExit()
+                    if ($proc.ExitCode -ne 0) {
+                        Send-Text $res ("Lỗi kiểm tra Radar Muse: " + ($stdErr + " " + $stdOut).Trim()) 500
+                        continue
+                    }
+                    Send-Json $res ($stdOut | ConvertFrom-Json)
+                    continue
+                }
+
+                # Dual-Radar Muse Meta trigger (setup-browser / build-prompt / background live scan)
+                if ($path -eq "/api/radar-scan" -and $req.HttpMethod -eq "POST") {
+                    if (-not (Test-Path $RadarBridge)) {
+                        Send-Text $res "Chưa tìm thấy muse_meta_scout_bridge.py" 500
+                        continue
+                    }
+                    $rAction = if ($bodyObj.action) { ([string]$bodyObj.action).Trim().ToLower() } else { "setup" }
+                    $rMarket = if ($bodyObj.market -and ([string]$bodyObj.market).Trim().ToLower() -eq "us") { "us" } else { "vn" }
+                    $rMode   = if ($bodyObj.mode -in @("both","pages","groups")) { [string]$bodyObj.mode } else { "both" }
+
+                    if ($rAction -eq "setup") {
+                        $psi = New-Object System.Diagnostics.ProcessStartInfo
+                        $psi.FileName = (Resolve-PythonExe)
+                        $psi.Arguments = '"' + $RadarBridge + '" setup-browser'
+                        $psi.WorkingDirectory = $RootDir
+                        $psi.UseShellExecute = $false
+                        $psi.CreateNoWindow = $true
+                        $psi.RedirectStandardOutput = $true
+                        $psi.RedirectStandardError = $true
+                        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+                        $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+                        $proc = [System.Diagnostics.Process]::Start($psi)
+                        $stdOut = $proc.StandardOutput.ReadToEnd()
+                        $stdErr = $proc.StandardError.ReadToEnd()
+                        $proc.WaitForExit()
+                        if ($proc.ExitCode -ne 0) {
+                            Send-Text $res ("Lỗi mở Chrome Trạm Muse: " + ($stdErr + " " + $stdOut).Trim()) 500
+                            continue
+                        }
+                        Send-Json $res ($stdOut | ConvertFrom-Json)
+                        continue
+                    }
+
+                    if ($rAction -eq "prompt") {
+                        $psi = New-Object System.Diagnostics.ProcessStartInfo
+                        $psi.FileName = (Resolve-PythonExe)
+                        $psi.Arguments = '"' + $RadarBridge + '" build-prompt --market ' + $rMarket + ' --mode ' + $rMode
+                        $psi.WorkingDirectory = $RootDir
+                        $psi.UseShellExecute = $false
+                        $psi.CreateNoWindow = $true
+                        $psi.RedirectStandardOutput = $true
+                        $psi.RedirectStandardError = $true
+                        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+                        $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+                        $proc = [System.Diagnostics.Process]::Start($psi)
+                        $stdOut = $proc.StandardOutput.ReadToEnd()
+                        $stdErr = $proc.StandardError.ReadToEnd()
+                        $proc.WaitForExit()
+                        if ($proc.ExitCode -ne 0) {
+                            Send-Text $res ("Lỗi sinh lệnh Radar: " + ($stdErr + " " + $stdOut).Trim()) 500
+                            continue
+                        }
+                        Send-Json $res @{ ok = $true; market = $rMarket; mode = $rMode; prompt = $stdOut.Trim() }
+                        continue
+                    }
+
+                    # Background live scan on Muse Meta -> auto push stage 0 -> run Minh/Van
+                    $logDir = Join-Path (Join-Path $RootDir "output") "radar_scans"
+                    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+                    $logFile = Join-Path $logDir ("live_" + $rMarket + "_" + [DateTime]::Now.ToString("yyyyMMdd_HHmmss") + ".log")
+                    $pyExe = (Resolve-PythonExe)
+                    $argLine = 'run-muse --market ' + $rMarket + ' --mode ' + $rMode + ' --auto-push --run-staff'
+                    Start-Process -FilePath $pyExe -ArgumentList ('"' + $RadarBridge + '" ' + $argLine) -WorkingDirectory $RootDir -WindowStyle Minimized -RedirectStandardOutput $logFile -RedirectStandardError ($logFile + ".err") | Out-Null
+
+                    $staffLabel = if ($rMarket -eq "us") { "Vân Xu hướng Ngoại" } else { "Minh Xu hướng Việt" }
+                    $modeLabel  = if ($rMode -eq "pages") { "Page Reels đối thủ" } elseif ($rMode -eq "groups") { "Hội Nhóm Facebook" } else { "Cả Page Reels + Hội Nhóm" }
+                    Send-Json $res @{
+                        ok = $true
+                        started = $true
+                        market = $rMarket
+                        mode = $rMode
+                        staff = $staffLabel
+                        logFile = $logFile
+                        message = "Đã kích hoạt Trạm Muse Meta quét Radar Kép ($modeLabel) cho $staffLabel! Cửa sổ Chrome sẽ tự mở — nếu chưa đăng nhập Muse/FB thì hãy đăng nhập ngay trên cửa sổ đó."
+                    }
                     continue
                 }
 

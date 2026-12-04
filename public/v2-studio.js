@@ -94,6 +94,8 @@
     },
     scheduler: { enabled: false, intervalMinutes: 30, autoCeo: false, nextRunAt: null, lastError: '' },
     cloudSync: { enabled: true, pendingPush: false, busy: false, lastPullAt: null, lastPushAt: null, lastCommit: '', lastError: '' },
+    tunnel: { running: false, binaryInstalled: false, publicUrl: '', shareUrlWithPin: '', requirePin: true, accessPin: '', lastError: '' },
+    telegram: { enabled: false, configured: false, maskedToken: '', chatId: '', notifyStage1: true, notifyStage3: true, notifyStage6: true, lastError: '' },
   };
 
   document.body.dataset.look = 'emerald';
@@ -430,6 +432,20 @@
               }
             });
           }
+          if (msg.type === 'room_chat') {
+            handleLiveRoomChatEvent(msg.data || {});
+          }
+          if (msg.type === 'staff_handoff') {
+            handleLiveStaffHandoffEvent(msg.data || {});
+          }
+          if (msg.type === 'tunnel_updated') {
+            if (msg.data) V2.tunnel = { ...V2.tunnel, ...msg.data };
+            renderTelemetryStrip();
+          }
+          if (msg.type === 'telegram_updated') {
+            if (msg.data) V2.telegram = { ...V2.telegram, ...msg.data };
+            renderTelemetryStrip();
+          }
           if (['state_updated', 'staff_pulse', 'ai_staff_ran', 'film_progress', 'scheduler_updated'].includes(msg.type)) {
             if (!document.activeElement?.matches('input,select,textarea') && !$('#modal')?.open) {
               sync().catch(() => {});
@@ -538,7 +554,13 @@
           Mô hình AI Thuê bao: ${agyLive ? (modelCnt ? `${modelCnt} mô hình sẵn sàng` : 'chưa quét') : 'Chế độ nội bộ'}
         </button>
       </div>
-      <div class="v2-tele-right v2-desktop-only" style="display:flex;gap:8px;align-items:center">
+      <div class="v2-tele-right v2-desktop-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" id="v2TeleTunnelBtn" class="v2-pill ${V2.tunnel?.running ? 'live' : ''}" data-v2-tunnel="1" style="min-height:44px" title="Mở đường truyền Cloudflare Tunnel dùng chung 1 văn phòng thời gian thực">
+          🌐 Team Live: ${isStatic ? 'Mẫu tĩnh' : V2.tunnel?.installing ? 'Đang tải…' : V2.tunnel?.running ? 'Đang mở cửa' : 'Cục bộ'}
+        </button>
+        <button type="button" id="v2TeleTgBtn" class="v2-pill ${V2.telegram?.lastError ? 'warn' : V2.telegram?.enabled && V2.telegram?.configured ? 'live' : ''}" data-v2-telegram="1" style="min-height:44px" title="Cấu hình Bot Telegram báo tin & duyệt bài 1 chạm">
+          ✈ Telegram: ${isStatic ? 'Mẫu tĩnh' : V2.telegram?.enabled && V2.telegram?.configured ? '1-Chạm Bật' : 'Chưa bật'}
+        </button>
         <button type="button" id="v2TeleCloudBtn" class="v2-pill ${V2.cloudSync?.lastError ? 'warn' : V2.cloudSync?.enabled ? 'live' : ''}" data-v2-cloud="1" style="min-height:44px">
           ☁ Git Brain: ${isStatic ? 'Mẫu tĩnh' : V2.cloudSync?.busy ? 'Đang đồng bộ…' : V2.cloudSync?.pendingPush ? 'Chờ tự đẩy (30s)…' : V2.cloudSync?.enabled ? 'Tự động bật' : 'Đang tạm dừng'}
         </button>
@@ -551,13 +573,17 @@
 
   async function loadMemoryStudioData() {
     try {
-      const [ov, doc, agy, wOv, wNote] = await Promise.all([
+      const [ov, doc, agy, wOv, wNote, tun, tg] = await Promise.all([
         v2Api('memory/overview'),
         v2Api(`memory/doc?tier=${encodeURIComponent(V2.selectedTier)}&target=${encodeURIComponent(V2.selectedTarget)}`),
         v2Api('ai-engine/status'),
         v2Api('wiki/overview').catch(() => null),
         v2Api(`wiki/note?slug=${encodeURIComponent(V2.selectedWikiSlug)}`).catch(() => null),
+        v2Api('tunnel').catch(() => null),
+        v2Api('telegram').catch(() => null),
       ]);
+      if (tun && tun.ok) V2.tunnel = tun;
+      if (tg && tg.ok) V2.telegram = tg;
       V2.memoryLoadError = '';
       if (ov && ov.ok) {
         V2.memoryOverview = ov;
@@ -1590,6 +1616,27 @@
       openSchedulerModal();
     } else if (d.v2Cloud) {
       openCloudSyncModal();
+    } else if (d.v2Tunnel) {
+      await openTunnelModal();
+    } else if (d.v2Telegram) {
+      await openTelegramModal();
+    } else if (d.mentionTag) {
+      const chatForm = b.closest('.chat-box')?.querySelector('#roomChatForm');
+      const inp = chatForm?.querySelector('input[name="text"]');
+      if (inp) {
+        const prefix = d.mentionTag;
+        if (!inp.value.includes(prefix.trim())) {
+          inp.value = (inp.value ? inp.value.trimEnd() + ' ' : '') + prefix;
+        }
+        inp.focus();
+      }
+    } else if (d.copyTunnelUrl) {
+      try {
+        await navigator.clipboard.writeText(d.copyTunnelUrl);
+        toast('Đã chép link Văn phòng Realtime vào bộ nhớ tạm!');
+      } catch {
+        toast('Không tự chép được, vui lòng bôi đen để sao chép.');
+      }
     }
   });
 
@@ -1683,6 +1730,66 @@
         toast(syncNow ? 'Đã đồng bộ Bộ nhớ & Wiki với GitHub thành công!' : 'Đã lưu cấu hình đồng bộ đám mây');
       } catch (err) {
         toast('Lỗi đồng bộ GitHub: ' + err.message, { sticky: true });
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    } else if (f.id === 'v2TunnelForm') {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const act = e.submitter?.value || 'save';
+      const btn = e.submitter;
+      if (btn) {
+        btn.disabled = true;
+        if (act === 'start') btn.textContent = 'Đang mở đường truyền Cloudflare…';
+      }
+      try {
+        V2.tunnel = await v2Api('tunnel', {
+          action: act,
+          requirePin: fd.get('requirePin') === 'on',
+          accessPin: String(fd.get('accessPin') || '').trim(),
+          customDomain: String(fd.get('customDomain') || '').trim(),
+          namedTunnelToken: String(fd.get('namedTunnelToken') || '').trim(),
+          autoInstall: true,
+        });
+        renderTelemetryStrip();
+        await openTunnelModal();
+        toast(
+          act === 'start'
+            ? '🌐 Đã mở Đường truyền Team Realtime thành công!'
+            : act === 'stop'
+              ? 'Đã đóng đường truyền công khai.'
+              : 'Đã lưu cấu hình bảo mật Mã PIN.'
+        );
+      } catch (err) {
+        toast('Lỗi Đường truyền Team: ' + err.message, { sticky: true });
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    } else if (f.id === 'v2TelegramForm') {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const act = e.submitter?.value || 'save';
+      const btn = e.submitter;
+      if (btn) btn.disabled = true;
+      try {
+        V2.telegram = await v2Api('telegram', {
+          action: act,
+          enabled: fd.get('enabled') === 'on',
+          botToken: String(fd.get('botToken') || '').trim(),
+          chatId: String(fd.get('chatId') || '').trim(),
+          notifyStage1: fd.get('notifyStage1') === 'on',
+          notifyStage3: fd.get('notifyStage3') === 'on',
+          notifyStage6: fd.get('notifyStage6') === 'on',
+        });
+        renderTelemetryStrip();
+        if (act === 'test') {
+          toast('✈ Đã gửi tin nhắn thử tới Telegram của Chủ dự án!');
+        } else {
+          $('#modal')?.close();
+          toast('Đã lưu cấu hình Bot Telegram duyệt 1 chạm!');
+        }
+      } catch (err) {
+        toast('Lỗi Bot Telegram: ' + err.message, { sticky: true });
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -1824,6 +1931,233 @@
       }
     }
   });
+
+  const SEAT_BY_STAFF_KEY = {
+    linh: 's-ceo-linh',
+    minh: 's-nc-minh',
+    van: 's-nc-van',
+    hanh: 's-sx-hanh',
+    khoi: 's-sx-khoi',
+    vu: 's-sx-vu',
+    nhi: 's-sx-nhi',
+    tuan: 's-sx-tuan',
+    chi: 's-sx-chi',
+    an: 's-kd-an',
+    linhcute: 's-kd-linhcute',
+    thuy: 's-vh-thuy',
+    lan: 's-vh-lan',
+    thao: 's-dl-thao',
+  };
+
+  function findPersonUnitEl(seatId, staffKey, roomIdx) {
+    const sid = seatId || SEAT_BY_STAFF_KEY[staffKey] || '';
+    if (sid) {
+      const exact = document.querySelector(`.person-unit[data-person$=":${sid}"]`);
+      if (exact) return exact;
+    }
+    if (roomIdx != null) {
+      const zone = document.querySelector(`.room-head[data-room="${roomIdx}"]`)?.closest('.room-zone');
+      return zone?.querySelector('.person-unit') || zone || null;
+    }
+    return null;
+  }
+
+  function showLiveSeatBubble(unitEl, author, text) {
+    if (!unitEl || !text) return;
+    unitEl.querySelectorAll('.v2-live-speech-bubble').forEach((n) => n.remove());
+    unitEl.classList.add('v2-speaking');
+    const bub = document.createElement('div');
+    bub.className = 'v2-live-speech-bubble';
+    const cleanTxt = String(text).length > 76 ? String(text).slice(0, 74).trim() + '…' : String(text);
+    bub.innerHTML = `<strong>${esc(author)}</strong>${esc(cleanTxt)}`;
+    unitEl.appendChild(bub);
+    setTimeout(() => {
+      bub.remove();
+      unitEl.classList.remove('v2-speaking');
+    }, 6500);
+  }
+
+  function handleLiveRoomChatEvent(data) {
+    const rmStr = String(data.room ?? '0');
+    const by = String(data.by || 'Nhân sự');
+    const txt = String(data.text || '');
+    const nowIso = new Date().toISOString();
+    if (typeof roomChats !== 'undefined' && roomChats) {
+      roomChats[rmStr] = [...(roomChats[rmStr] || []), { by, text: txt, t: nowIso, aiGenerated: Boolean(data.aiGenerated) }].slice(-40);
+    }
+    const chatBox = document.querySelector(`.chat-box[data-room-chat-box="${rmStr}"]`);
+    const feed = chatBox?.querySelector('#roomChatFeed');
+    if (feed && txt) {
+      const emptyP = feed.querySelector('p.muted');
+      if (emptyP) emptyP.remove();
+      const row = document.createElement('div');
+      row.className = `chat-msg ${data.aiGenerated ? 'is-ai-msg' : ''}`;
+      const timeStr = typeof fmt === 'function' ? fmt(nowIso) : 'Vừa xong';
+      row.innerHTML = `<b>${esc(by)}${data.aiGenerated ? ' <span class="v2-ai-tag">AI</span>' : ''}:</b> ${esc(txt)}<small>${esc(timeStr)}</small>`;
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
+    }
+    const unitEl = findPersonUnitEl(data.seatId, data.staffKey, Number(rmStr));
+    if (unitEl) {
+      showLiveSeatBubble(unitEl, by, txt);
+    }
+  }
+
+  function handleLiveStaffHandoffEvent(data) {
+    const sceneEl = document.querySelector('.scene');
+    const srcEl = findPersonUnitEl(data.fromSeatId, data.fromKey, data.fromRoom);
+    const dstEl = findPersonUnitEl(data.toSeatId, data.toKey, data.toRoom);
+
+    if (srcEl && data.text) {
+      showLiveSeatBubble(srcEl, data.fromName || staffDisplayName(data.fromKey), data.text);
+    }
+    if (!sceneEl || !srcEl || !dstEl) return;
+
+    const sceneRect = sceneEl.getBoundingClientRect();
+    if (!sceneRect.width || !sceneRect.height) return;
+    const r1 = srcEl.getBoundingClientRect();
+    const r2 = dstEl.getBoundingClientRect();
+    const x1 = ((r1.left + r1.width / 2 - sceneRect.left) / sceneRect.width) * 100;
+    const y1 = ((r1.top + r1.height / 2 - sceneRect.top) / sceneRect.height) * 100;
+    const x2 = ((r2.left + r2.width / 2 - sceneRect.left) / sceneRect.width) * 100;
+    const y2 = ((r2.top + r2.height / 2 - sceneRect.top) / sceneRect.height) * 100;
+
+    const courier = document.createElement('div');
+    courier.className = 'v2-handoff-courier';
+    courier.textContent = `📋 ${data.label || `${data.fromName || ''} → ${data.toName || ''}`}`;
+    courier.style.left = `${x1}%`;
+    courier.style.top = `${y1}%`;
+    sceneEl.appendChild(courier);
+
+    if (prefersReducedMotion()) {
+      courier.style.left = `${x2}%`;
+      courier.style.top = `${y2}%`;
+    } else {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          courier.style.left = `${x2}%`;
+          courier.style.top = `${y2}%`;
+        });
+      });
+    }
+
+    setTimeout(() => {
+      dstEl.classList.add('v2-handoff-target');
+      if (data.toName) {
+        showLiveSeatBubble(dstEl, data.toName, `Đã nhận bàn giao: ${data.label || data.recordId || 'Hồ sơ mới'}`);
+      }
+    }, prefersReducedMotion() ? 100 : 1120);
+
+    setTimeout(() => {
+      courier.style.opacity = '0';
+      setTimeout(() => courier.remove(), 300);
+      dstEl.classList.remove('v2-handoff-target');
+    }, prefersReducedMotion() ? 900 : 2100);
+  }
+
+  async function openTunnelModal() {
+    const modal = $('#modal');
+    if (!modal) return;
+    try {
+      V2.tunnel = await v2Api('tunnel');
+    } catch {}
+    const t = V2.tunnel || {};
+    const shareLink = t.shareUrlWithPin || t.publicUrl || '';
+    modal.querySelector('article').innerHTML = `
+      <h2>🌐 Đường truyền Team Realtime (Cloudflare Tunnel)</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Mở đường dẫn HTTPS trực tiếp vào đúng kho SQLite & WebSocket của máy chủ này để cả Team cùng làm việc trên <strong>1 Văn phòng sống duy nhất</strong> mà không cần thuê VPS.
+      </p>
+      ${
+        t.running && shareLink
+          ? `<div class="mem-perm-banner" style="margin-bottom:14px">
+              <strong>✅ Đang phát trực tuyến cho Team:</strong>
+              <div class="v2-share-box" style="margin-top:8px">
+                <span style="flex:1">${esc(shareLink)}</span>
+                <button type="button" class="primary" data-copy-tunnel-url="${esc(shareLink)}">Sao chép Link mời</button>
+              </div>
+              <small style="display:block;margin-top:6px;color:#a7f3d0">Gửi link trên cho thành viên: đã đính kèm sẵn Mã PIN nên mở trình duyệt là vào thẳng văn phòng.</small>
+            </div>`
+          : `<div class="mem-perm-banner" style="margin-bottom:14px">
+              Trạng thái: <strong>${t.binaryInstalled ? 'Đã có sẵn cloudflared.exe — sẵn sàng bật 1 chạm' : 'Chưa có cloudflared.exe — bấm Bật hệ thống sẽ tự tải bản chính chủ Cloudflare (~35MB)'}</strong>
+            </div>`
+      }
+      ${t.lastError ? `<div class="mem-perm-banner locked" style="margin-bottom:12px">Chi tiết lỗi: ${esc(t.lastError)}</div>` : ''}
+      <form id="v2TunnelForm" class="stack">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" name="requirePin" ${t.requirePin !== false ? 'checked' : ''} style="width:auto">
+          <span>Bắt buộc nhập <strong>Mã PIN Văn phòng</strong> đối với mọi kết nối từ ngoài Internet (Khuyên bật)</span>
+        </label>
+        <label>
+          <span>Mã PIN bảo vệ văn phòng (4–16 ký tự chữ/số):</span>
+          <input name="accessPin" value="${esc(t.accessPin && t.accessPin !== '***' ? t.accessPin : '')}" placeholder="${t.accessPin === '***' ? 'Chuyển sang tài khoản Chủ dự án / Linh CEO để xem PIN' : 'Ví dụ: 868686'}">
+        </label>
+        <details style="margin-top:4px">
+          <summary style="cursor:pointer;font-size:13px;color:#94a3b8">Cấu hình nâng cao (Tên miền riêng / Named Tunnel Token — không bắt buộc)</summary>
+          <div class="stack" style="margin-top:10px">
+            <label>
+              <span>Tên miền cố định (nếu dùng Named Tunnel):</span>
+              <input name="customDomain" value="${esc(t.customDomain || '')}" placeholder="Ví dụ: office.tenmien.com">
+            </label>
+            <label>
+              <span>Cloudflare Tunnel Token (để trống nếu dùng Quick Tunnel miễn phí):</span>
+              <input type="password" name="namedTunnelToken" placeholder="${t.hasNamedToken ? 'Đã lưu Token (nhập mới nếu muốn thay)' : 'eyJhIjoi...'}">
+            </label>
+          </div>
+        </details>
+        <div class="actions" style="margin-top:14px">
+          ${
+            t.running
+              ? `<button type="submit" name="act" value="stop" style="border-color:#f87171;color:#fca5a5">⏹ Đóng đường truyền công khai</button>`
+              : `<button type="submit" name="act" value="start" class="primary">🚀 Bật Đường truyền Team ngay</button>`
+          }
+          <button type="submit" name="act" value="save">Lưu Mã PIN</button>
+        </div>
+      </form>
+    `;
+    modal.showModal();
+  }
+
+  async function openTelegramModal() {
+    const modal = $('#modal');
+    if (!modal) return;
+    try {
+      V2.telegram = await v2Api('telegram');
+    } catch {}
+    const tg = V2.telegram || {};
+    modal.querySelector('article').innerHTML = `
+      <h2>✈ Bot Telegram Báo tin & Duyệt 1 chạm</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Nhận thông báo tức thì trên điện thoại kèm nút bấm <strong>[✅ Duyệt Sản xuất]</strong> · <strong>[↩ Trả sửa]</strong> · <strong>[🔥 Mở Tập Tiếp]</strong> ngay trong Telegram. Khóa mật chỉ lưu cục bộ trong <code>config.local.json</code> (không đẩy lên GitHub).
+      </p>
+      ${tg.lastError ? `<div class="mem-perm-banner locked" style="margin-bottom:12px">Lưu ý gần nhất: ${esc(tg.lastError)}</div>` : ''}
+      <form id="v2TelegramForm" class="stack">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" name="enabled" ${tg.enabled ? 'checked' : ''} style="width:auto">
+          <span><strong>Kích hoạt Bot Telegram lắng nghe & bắn thông báo tự động</strong></span>
+        </label>
+        <label>
+          <span>Telegram Bot Token (tạo từ <code>@BotFather</code>):</span>
+          <input type="password" name="botToken" value="${esc(tg.maskedToken || '')}" placeholder="Ví dụ: 7123456789:AAF...">
+        </label>
+        <label>
+          <span>Chat ID của Chủ dự án (lấy từ <code>@userinfobot</code>):</span>
+          <input name="chatId" value="${esc(tg.chatId || '')}" placeholder="Ví dụ: 123456789">
+        </label>
+        <div class="mem-perm-banner" style="display:grid;gap:6px">
+          <strong>Các cổng tự động bắn nút duyệt về điện thoại:</strong>
+          <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" name="notifyStage1" ${tg.notifyStage1 !== false ? 'checked' : ''} style="width:auto"> Cổng 1 (Stage 1): Minh/Vân trình Concept mới chờ duyệt sản xuất</label>
+          <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" name="notifyStage3" ${tg.notifyStage3 !== false ? 'checked' : ''} style="width:auto"> Cổng 3 (Stage 3): Phim dựng xong chờ QA / cảnh báo trả sửa</label>
+          <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" name="notifyStage6" ${tg.notifyStage6 !== false ? 'checked' : ''} style="width:auto"> Cổng 6 (Stage 6): Báo cáo 72h của Thảo chờ chốt mở Series</label>
+        </div>
+        <div class="actions" style="margin-top:14px">
+          <button type="submit" value="save" class="primary">Lưu cấu hình Bot</button>
+          <button type="submit" value="test">📲 Lưu & Gửi tin nhắn thử</button>
+        </div>
+      </form>
+    `;
+    modal.showModal();
+  }
 
   connectWebSocket();
   setInterval(updateSchedulerCountdownUi, 1000);

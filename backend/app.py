@@ -32,9 +32,18 @@ from core.database import OfficeDatabase, utc_now_iso
 from core.memory_manager import STAFF_DISPLAY_NAMES, MemoryManager
 from core.brain_sync import BrainGitSync
 from core.wiki_vault import WikiVaultManager
+from core.room_bus import (
+    STAFF_HOME_ROOM,
+    STAFF_SEAT_ID,
+    run_bounded_room_dialogue,
+    select_dialogue_participants,
+)
+from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
+from core.telegram_bridge import TelegramOfficeBridge
 from core.rules import (
     EXCLUDED_SLUGS,
     STAFF_KEYS,
+    STAFF_LABELS,
     apply_editable_fields,
     can_write_memory,
     compute_stage_transition,
@@ -263,6 +272,16 @@ class VirtualOfficeApp:
             pull_interval_sec=300.0,
             on_pulled_callback=self._on_brain_pulled_from_git,
         )
+        self.tunnel = CloudflareTunnelManager(
+            hq_root=ROOT_DIR,
+            local_port=port,
+            on_change=self._on_tunnel_changed,
+        )
+        self.telegram = TelegramOfficeBridge(
+            hq_root=ROOT_DIR,
+            on_callback_action=self._handle_telegram_callback,
+            on_status_query=self._build_telegram_status_summary,
+        )
         self.ws_clients: set[web.WebSocketResponse] = set()
         self._scheduler_task: asyncio.Task | None = None
         self._model_warmup_task: asyncio.Task | None = None
@@ -283,12 +302,37 @@ class VirtualOfficeApp:
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
         self.sessions: dict[str, dict] = {}
 
+    def _extract_host_name(self, raw_host: str) -> str:
+        if not raw_host:
+            return ""
+        parsed = urllib.parse.urlsplit(f"http://{raw_host.strip()}")
+        return (parsed.hostname or "").lower()
+
     def _is_allowed_host(self, request: web.Request) -> bool:
         raw_host = (request.headers.get("Host") or "").strip()
         if not raw_host:
             return True
-        parsed = urllib.parse.urlsplit(f"http://{raw_host}")
-        return (parsed.hostname or "").lower() in ("localhost", "127.0.0.1")
+        h = self._extract_host_name(raw_host)
+        if h in ("localhost", "127.0.0.1", "::1"):
+            return True
+        tun_st = self.tunnel.get_status(include_pin=False)
+        if tun_st.get("customDomain"):
+            cd = self._extract_host_name(str(tun_st["customDomain"]).replace("https://", "").replace("http://", ""))
+            if cd and h == cd:
+                return True
+        if self.tunnel.is_running():
+            if h.endswith(".trycloudflare.com"):
+                return True
+            if tun_st.get("publicUrl"):
+                pub_h = (urllib.parse.urlsplit(str(tun_st["publicUrl"])).hostname or "").lower()
+                if pub_h and h == pub_h:
+                    return True
+        return False
+
+    def _is_remote_visitor(self, request: web.Request) -> bool:
+        if request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For"):
+            return True
+        return not is_loopback_host(request.headers.get("Host") or "", request.remote or "")
 
     def _is_allowed_origin(self, request: web.Request) -> bool:
         if not self._is_allowed_host(request):
@@ -304,12 +348,14 @@ class VirtualOfficeApp:
         parsed = urllib.parse.urlsplit(origin)
         if parsed.scheme not in ("http", "https"):
             return False
-        if parsed.hostname not in ("localhost", "127.0.0.1"):
-            return False
-        req_port = request.url.port or (self.port if self.port > 0 else None)
-        if req_port and parsed.port and parsed.port != req_port:
-            return False
-        return True
+        orig_host = (parsed.hostname or "").lower()
+        req_host = self._extract_host_name(request.headers.get("Host") or "")
+        if orig_host in ("localhost", "127.0.0.1", "::1") and req_host in ("localhost", "127.0.0.1", "::1", ""):
+            req_port = request.url.port or (self.port if self.port > 0 else None)
+            if req_port and parsed.port and parsed.port != req_port:
+                return False
+            return True
+        return bool(req_host and orig_host == req_host)
 
     def _issue_or_get_session(self, request: web.Request) -> tuple[str, str]:
         hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
@@ -436,6 +482,8 @@ class VirtualOfficeApp:
             "aiEngine": self.agy.get_status(state.get("aiConfig")),
             "scheduler": state.get("schedulerConfig"),
             "cloudSync": self.brain_sync.get_status(self.db.get_kv("cloudSyncConfig", {"enabled": True})),
+            "tunnel": self.tunnel.get_status(include_pin=(session_actor in ("owner", "linh"))),
+            "telegram": self.telegram.get_status(),
             "memorySummary": {
                 "totalDocs": mem_ov["totalDocs"],
                 "totalRules": mem_ov["totalRules"],
@@ -449,7 +497,7 @@ class VirtualOfficeApp:
             "sessionToken": session_token,
             "sessionActor": session_actor,
             "wsClients": len(self.ws_clients),
-            "engineVersion": "2.0-sqlite-fts5-agy",
+            "engineVersion": "2.2-phase2-relay-tunnel-tg",
         }
 
     # --- WebSocket Handler ---
@@ -593,6 +641,81 @@ class VirtualOfficeApp:
         except Exception as exc:
             return web.Response(text=str(exc), status=500)
 
+    async def handle_radar_status(self, request: web.Request) -> web.Response:
+        try:
+            import muse_meta_scout_bridge as radar_br
+            return web.json_response(radar_br.inspect_radar_status())
+        except Exception as exc:
+            return web.Response(text=f"Lỗi kiểm tra Radar Muse: {exc}", status=500)
+
+    async def handle_radar_scan(self, request: web.Request) -> web.Response:
+        body = await request.json() if request.can_read_body else {}
+        action = str(body.get("action") or "setup").strip().lower()
+        market = "us" if str(body.get("market") or "vn").strip().lower() == "us" else "vn"
+        mode = str(body.get("mode") or "both").strip().lower()
+        if mode not in ("both", "pages", "groups"):
+            mode = "both"
+        try:
+            import muse_meta_scout_bridge as radar_br
+
+            if action == "setup":
+                return web.json_response(radar_br.launch_setup_browser())
+
+            if action == "prompt":
+                return web.json_response({
+                    "ok": True,
+                    "market": market,
+                    "mode": mode,
+                    "prompt": radar_br.build_radar_prompt(market, mode),
+                })
+
+            # Background live scan on Muse Meta -> auto push stage 0 -> run Minh/Van
+            log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
+            os.makedirs(log_dir, exist_ok=True)
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            log_file = os.path.join(log_dir, f"live_{market}_{ts}.log")
+            bridge_py = os.path.join(BACKEND_DIR, "muse_meta_scout_bridge.py")
+            cmd = [
+                sys.executable,
+                bridge_py,
+                "run-muse",
+                "--market",
+                market,
+                "--mode",
+                mode,
+                "--auto-push",
+                "--run-staff",
+            ]
+            creation_flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
+            out_fh = open(log_file, "w", encoding="utf-8")
+            subprocess.Popen(
+                cmd,
+                cwd=ROOT_DIR,
+                stdout=out_fh,
+                stderr=subprocess.STDOUT,
+                creationflags=creation_flags,
+            )
+            staff_label = "Vân Xu hướng Ngoại" if market == "us" else "Minh Xu hướng Việt"
+            mode_label = (
+                "Page Reels đối thủ"
+                if mode == "pages"
+                else ("Hội Nhóm Facebook" if mode == "groups" else "Cả Page Reels + Hội Nhóm")
+            )
+            return web.json_response({
+                "ok": True,
+                "started": True,
+                "market": market,
+                "mode": mode,
+                "staff": staff_label,
+                "logFile": str(log_file),
+                "message": (
+                    f"Đã kích hoạt Trạm Muse Meta quét Radar Kép ({mode_label}) cho {staff_label}! "
+                    "Cửa sổ Chrome sẽ tự mở — nếu chưa đăng nhập Muse/FB thì hãy đăng nhập ngay trên cửa sổ đó."
+                ),
+            })
+        except Exception as exc:
+            return web.Response(text=f"Lỗi chạy Radar Muse: {exc}", status=500)
+
     async def handle_film_queue(self, request: web.Request) -> web.Response:
         state = self.db.load_state_dict()
         items = [
@@ -673,8 +796,8 @@ class VirtualOfficeApp:
         plan_obj = body.get("filmPlan") or {}
         no_muse = bool(body.get("noMuse"))
         session_actor = self._resolve_request_actor(request) or "viewer"
-        if session_actor not in ("owner", "linh", "hanh", "tuan", "vu"):
-            return web.Response(text="Chỉ Đạo diễn sản xuất, CEO Linh hoặc Worker mới được nộp filmPlan.", status=403)
+        if session_actor not in ("owner", "linh", "hanh", "khoi", "vu", "nhi", "tuan", "chi"):
+            return web.Response(text="Chỉ nhân sự Phòng Sản xuất, CEO Linh hoặc Worker mới được nộp filmPlan.", status=403)
         state = self.db.load_state_dict()
         target = next((r for r in state["records"] if r.get("id") == rec_id), None)
         if not target:
@@ -692,17 +815,20 @@ class VirtualOfficeApp:
             target["script"] = "\n".join(
                 f"Cảnh {int(s['idx'])} ({s['speaker']}): {s['dialogue']}" for s in plan_obj["scenes"]
             )
+        if body.get("producer"):
+            target["producer"] = str(body["producer"]).strip()
         target["returned"] = False
         target["reworkedAt"] = now_iso
-        target["substep"] = 0
+        req_substep = body.get("substep")
         mem_ctx = plan_obj.get("memoryContext") or {}
         eng_tag = f"{mem_ctx.get('engine')} ({mem_ctx.get('model') or 'nội bộ'})" if mem_ctx.get("engine") else "Antigravity AI"
         if no_muse:
-            target["substep"] = 1
+            target["substep"] = int(req_substep) if req_substep is not None else 1
             target["autoJobStatus"] = "script_ready"
             target["autoJobPct"] = 25
             target["autoJobMsg"] = f"📝 Đã lên kịch bản phân cảnh bằng {eng_tag} kèm Bộ nhớ 3 Tầng (chờ lệnh quay Muse)"
         else:
+            target["substep"] = int(req_substep) if req_substep is not None else 3
             target["autoJobStatus"] = "running"
             target["autoJobPct"] = 8
             target["autoJobMsg"] = f"🎬 Đã nhận kịch bản từ {eng_tag} — đang bật Xưởng Phim Muse quay tự động..."
@@ -779,8 +905,8 @@ class VirtualOfficeApp:
         vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
         rec_id = str(body.get("id") or "")
         session_actor = self._resolve_request_actor(request) or "viewer"
-        if session_actor not in ("owner", "linh", "hanh", "tuan", "vu"):
-            return web.Response(text="Chỉ Worker Xưởng Phim hoặc Đạo diễn mới được bàn giao thành phẩm.", status=403)
+        if session_actor not in ("owner", "linh", "hanh", "khoi", "vu", "nhi", "tuan", "chi"):
+            return web.Response(text="Chỉ Worker Xưởng Phim hoặc nhân sự Phòng Sản xuất mới được bàn giao thành phẩm.", status=403)
         state = self.db.load_state_dict()
         recs = state["records"]
         target_idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
@@ -860,6 +986,23 @@ class VirtualOfficeApp:
 
         self.db.save_state_dict(state)
         await self.broadcast("state_updated", {"id": rec_id, "stage": 3, "event": "film_complete"})
+        await self.broadcast(
+            "staff_handoff",
+            {
+                "fromKey": "chi",
+                "toKey": "an",
+                "fromSeatId": STAFF_SEAT_ID["chi"],
+                "toSeatId": STAFF_SEAT_ID["an"],
+                "fromRoom": 2,
+                "toRoom": 3,
+                "fromName": STAFF_LABELS["chi"],
+                "toName": STAFF_LABELS["an"],
+                "recordId": rec_id,
+                "label": f"Bản Master [{rec_id}] → QA",
+                "text": f"@An Kiểm duyệt Kỹ thuật: Đã xuất đủ 4 file sạch [{rec_id}], mời Phòng 3 kiểm định!",
+            },
+        )
+        asyncio.create_task(self.telegram.notify_record_gate(target, "stage_3"))
         return web.json_response({"ok": True, "id": rec_id, "stage": 3})
 
     async def handle_roles(self, request: web.Request) -> web.Response:
@@ -1036,10 +1179,10 @@ class VirtualOfficeApp:
                                 "url": "https://facebook.com",
                             },
                         )
-                prod_raw = str(data.get("producer") or "Hành").strip() or "Hành"
+                prod_raw = str(data.get("producer") or "Hạnh Biên kịch Việt").strip() or "Hạnh Biên kịch Việt"
                 if normalize_actor_key(prod_raw) not in STAFF_KEYS:
                     return web.Response(
-                        text=f"Nhân sự sản xuất '{prod_raw}' không nằm trong danh sách 9 nhân sự AI.",
+                        text=f"Nhân sự sản xuất '{prod_raw}' không nằm trong danh sách 14 nhân sự AI.",
                         status=400,
                     )
                 new_rec = {
@@ -1107,7 +1250,7 @@ class VirtualOfficeApp:
 
         if patched.get("producer") and normalize_actor_key(str(patched["producer"])) not in STAFF_KEYS:
             return web.Response(
-                text=f"Nhân sự sản xuất '{patched.get('producer')}' không thuộc danh sách 9 nhân sự AI.",
+                text=f"Nhân sự sản xuất '{patched.get('producer')}' không thuộc danh sách 14 nhân sự AI.",
                 status=400,
             )
 
@@ -1271,6 +1414,12 @@ class VirtualOfficeApp:
             self._spawn_muse_worker(patched["id"], launch_allow_fallback)
 
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
+        if patched.get("kind") == "key":
+            new_stg = int(patched.get("stage", -1))
+            if action == "forward" and new_stg in (1, 3, 6):
+                asyncio.create_task(self.telegram.notify_record_gate(patched, f"stage_{new_stg}"))
+            elif action == "back" and cur_stage == 3:
+                asyncio.create_task(self.telegram.notify_record_gate(patched, "qa_returned"))
         learned_payload = None
         if learned_doc:
             fb_raw = str(patched.get("feedback") or "")
@@ -1505,18 +1654,80 @@ class VirtualOfficeApp:
             await self.broadcast("state_updated", {"event": "save_meeting_link"})
             return web.json_response({"ok": True})
 
+        if act == "staff_handoff":
+            fk = normalize_actor_key(str(body.get("fromKey") or "linh"))
+            tk = normalize_actor_key(str(body.get("toKey") or "linh"))
+            f_room = max(0, min(5, _parse_int_field(body.get("fromRoom"), "fromRoom", STAFF_HOME_ROOM.get(fk, 0))))
+            t_room = max(0, min(5, _parse_int_field(body.get("toRoom"), "toRoom", STAFF_HOME_ROOM.get(tk, 0))))
+            f_name = STAFF_LABELS.get(fk, str(body.get("fromKey") or "Nhân sự"))
+            t_name = STAFF_LABELS.get(tk, str(body.get("toKey") or "Nhân sự"))
+            label = str(body.get("label") or f"{f_name} → {t_name}").strip()
+            txt = str(body.get("text") or "").strip()
+            rid = str(body.get("recordId") or "").strip()
+            if txt:
+                chats = state.setdefault("roomChats", {})
+                rm_str = str(f_room)
+                lst = list(chats.get(rm_str) or [])
+                lst.append({"by": f_name, "text": txt, "t": now_iso, "aiGenerated": True, "handoffTo": tk})
+                chats[rm_str] = lst[-40:]
+                if t_room != f_room:
+                    dst_str = str(t_room)
+                    dst_lst = list(chats.get(dst_str) or [])
+                    dst_lst.append({"by": f_name, "text": txt, "t": now_iso, "aiGenerated": True, "handoffTo": tk})
+                    chats[dst_str] = dst_lst[-40:]
+                self.db.save_state_dict(state)
+                await self.broadcast(
+                    "room_chat",
+                    {"room": rm_str, "by": f_name, "staffKey": fk, "seatId": STAFF_SEAT_ID.get(fk, ""), "text": txt, "aiGenerated": True},
+                )
+            handoff_payload = {
+                "fromKey": fk,
+                "toKey": tk,
+                "fromSeatId": STAFF_SEAT_ID.get(fk, ""),
+                "toSeatId": STAFF_SEAT_ID.get(tk, ""),
+                "fromRoom": f_room,
+                "toRoom": t_room,
+                "fromName": f_name,
+                "toName": t_name,
+                "recordId": rid,
+                "label": label,
+                "text": txt,
+            }
+            await self.broadcast("staff_handoff", handoff_payload)
+            return web.json_response({"ok": True, "handoff": handoff_payload})
+
         if act == "add_chat":
-            rm_key = str(body.get("room") or "0")
+            rm_idx = max(0, min(5, _parse_int_field(body.get("room"), "room", 0)))
+            rm_key = str(rm_idx)
             by = str(body.get("by") or "Linh")
             txt = str(body.get("text") or "").strip()
+            ai_gen = bool(body.get("aiGenerated"))
+            sender_key = normalize_actor_key(by) if by.strip().lower() not in ("chủ dự án", "ethan", "owner") else "owner"
+            scheduled_participants: list[str] = []
             if txt:
                 chats = state.setdefault("roomChats", {})
                 lst = list(chats.get(rm_key) or [])
-                lst.append({"by": by, "text": txt, "t": now_iso})
+                lst.append({"by": by, "text": txt, "t": now_iso, "aiGenerated": ai_gen})
                 chats[rm_key] = lst[-40:]
                 self.db.save_state_dict(state)
-                await self.broadcast("room_chat", {"room": rm_key, "by": by, "text": txt})
-            return web.json_response({"ok": True})
+                await self.broadcast(
+                    "room_chat",
+                    {
+                        "room": rm_key,
+                        "by": by,
+                        "staffKey": sender_key if sender_key in STAFF_KEYS else "",
+                        "seatId": STAFF_SEAT_ID.get(sender_key, ""),
+                        "text": txt,
+                        "aiGenerated": ai_gen,
+                    },
+                )
+                if not ai_gen:
+                    scheduled_participants = select_dialogue_participants(txt, rm_idx, sender_key)
+                    if scheduled_participants:
+                        asyncio.create_task(
+                            self._run_room_dialogue_bg(rm_idx, by, sender_key, txt, scheduled_participants)
+                        )
+            return web.json_response({"ok": True, "aiParticipants": scheduled_participants})
 
         if act == "add_comment":
             rid = str(body.get("recordId") or "")
@@ -2176,6 +2387,298 @@ class VirtualOfficeApp:
         await self.broadcast("muse_status", st)
         return web.json_response({"ok": bool(st.get("connected")), **st})
 
+    # --- Phase 2 v2.2: Room Dialogue Bus + Cloudflare Tunnel + Telegram 1-Tap Bridge ---
+    async def _append_ai_room_chat(
+        self,
+        room_idx: int,
+        staff_key: str,
+        author_label: str,
+        text: str,
+        handoff_to: str | None = None,
+    ) -> None:
+        now_iso = utc_now_iso()
+        state = self.db.load_state_dict()
+        rm_str = str(room_idx)
+        chats = state.setdefault("roomChats", {})
+        lst = list(chats.get(rm_str) or [])
+        entry = {"by": author_label, "text": text, "t": now_iso, "aiGenerated": True}
+        if handoff_to:
+            entry["handoffTo"] = handoff_to
+        lst.append(entry)
+        chats[rm_str] = lst[-40:]
+        self.db.save_state_dict(state)
+        await self.broadcast(
+            "room_chat",
+            {
+                "room": rm_str,
+                "by": author_label,
+                "staffKey": staff_key,
+                "seatId": STAFF_SEAT_ID.get(staff_key, ""),
+                "text": text,
+                "aiGenerated": True,
+                "handoffTo": handoff_to or "",
+            },
+        )
+        if handoff_to and handoff_to in STAFF_KEYS:
+            to_room = STAFF_HOME_ROOM.get(handoff_to, room_idx)
+            await self.broadcast(
+                "staff_handoff",
+                {
+                    "fromKey": staff_key,
+                    "toKey": handoff_to,
+                    "fromSeatId": STAFF_SEAT_ID.get(staff_key, ""),
+                    "toSeatId": STAFF_SEAT_ID.get(handoff_to, ""),
+                    "fromRoom": room_idx,
+                    "toRoom": to_room,
+                    "fromName": author_label,
+                    "toName": STAFF_LABELS.get(handoff_to, handoff_to),
+                    "recordId": "",
+                    "label": f"{author_label} ⇄ {STAFF_LABELS.get(handoff_to, handoff_to)}",
+                    "text": text,
+                },
+            )
+
+    async def _run_room_dialogue_bg(
+        self,
+        room_idx: int,
+        sender_name: str,
+        sender_key: str,
+        user_text: str,
+        participants: list[str],
+    ) -> None:
+        try:
+            await run_bounded_room_dialogue(
+                room_idx=room_idx,
+                sender_name=sender_name,
+                sender_key=sender_key,
+                user_text=user_text,
+                participants=participants,
+                nhan_su_dir=self.nhan_su_dir,
+                agy_engine=self.agy,
+                memory_manager=self.memory,
+                load_state_fn=self.db.load_state_dict,
+                append_ai_chat_fn=self._append_ai_room_chat,
+            )
+        except Exception as exc:
+            self.db.log_audit("room_bus", "dialogue_error", str(exc)[:200])
+
+    async def _on_tunnel_changed(self, status_payload: dict) -> None:
+        await self.broadcast("tunnel_updated", status_payload)
+
+    def _build_telegram_status_summary(self) -> str:
+        state = self.db.load_state_dict()
+        keys = [r for r in (state.get("records") or []) if r.get("kind") == "key"]
+        c = {s: sum(1 for r in keys if int(r.get("stage", 0)) == s) for s in range(7)}
+        return (
+            f"📊 Sàn Kanban hiện tại ({len(keys)} hồ sơ):\n"
+            f"• Phòng 1 Nghiên cứu: {c[0]} | Chờ CEO (Stage 1): {c[1]}\n"
+            f"• Phòng 2 Sản xuất: {c[2]} | Phòng 3 Kiểm duyệt: {c[3]}\n"
+            f"• Phòng 4 Chờ đăng: {c[4]} | Phòng 5 Đo 24h/72h: {c[5]} | Chốt 72h: {c[6]}"
+        )
+
+    async def _handle_telegram_callback(self, act_code: str, rec_id: str, actor: str) -> tuple[bool, str]:
+        now_iso = utc_now_iso()
+        vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+        state = self.db.load_state_dict()
+        recs = state["records"]
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if idx < 0:
+            return False, f"Không tìm thấy hồ sơ {rec_id}."
+        target = recs[idx]
+        cur_stg = int(target.get("stage", -1))
+
+        if act_code == "approve1":
+            if cur_stg != 1:
+                return False, f"Hồ sơ {rec_id} đã chuyển sang Stage {cur_stg}."
+            mkt = str(target.get("market") or "Việt Nam")
+            if not target.get("page"):
+                def_pg = "US Family Drama Shorts" if mkt == "Nước ngoài" else "VN Phim Gia Đình"
+                target["page"] = def_pg
+                target["pageSlug"] = self._ensure_film_page_structure(def_pg, mkt)
+            prod = "Khôi Biên kịch Mỹ" if mkt == "Nước ngoài" else "Hạnh Biên kịch Việt"
+            target["producer"] = prod
+            updated, _ = compute_stage_transition(target, "forward", feedback="[Telegram 1-Chạm] Chủ dự án duyệt sản xuất.", date_tag=vn_date)
+            updated.setdefault("history", []).append({"t": now_iso, "msg": f"Chủ dự án duyệt 1 chạm qua Telegram → giao {prod}"})
+            recs[idx] = updated
+            self.db.save_state_dict(state)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 2, "event": "telegram_approve1"})
+            to_k = "khoi" if mkt == "Nước ngoài" else "hanh"
+            await self.broadcast(
+                "staff_handoff",
+                {
+                    "fromKey": "linh",
+                    "toKey": to_k,
+                    "fromSeatId": STAFF_SEAT_ID["linh"],
+                    "toSeatId": STAFF_SEAT_ID[to_k],
+                    "fromRoom": 0,
+                    "toRoom": 2,
+                    "fromName": "Linh CEO (Telegram)",
+                    "toName": prod,
+                    "recordId": rec_id,
+                    "label": f"Telegram Duyệt [{rec_id}]",
+                    "text": f"@{prod}: Chủ dự án vừa bấm Duyệt 1 chạm từ Telegram cho [{rec_id}]!",
+                },
+            )
+            return True, f"Đã duyệt {rec_id} chuyển sang Phòng 2 ({prod})."
+
+        if act_code == "back1":
+            if cur_stg != 1:
+                return False, f"Hồ sơ {rec_id} không còn ở Stage 1."
+            updated, _ = compute_stage_transition(target, "back", feedback="[Telegram] Yêu cầu làm rõ lại Hook 3s.", date_tag=vn_date)
+            updated.setdefault("history", []).append({"t": now_iso, "msg": "Chủ dự án trả về Phòng Nghiên cứu qua Telegram"})
+            recs[idx] = updated
+            self.db.save_state_dict(state)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 0, "event": "telegram_back1"})
+            return True, f"Đã trả {rec_id} về Phòng 1 bổ sung Hook."
+
+        if act_code == "approve3":
+            if cur_stg != 3:
+                return False, f"Hồ sơ {rec_id} đã ở Stage {cur_stg}."
+            updated, _ = compute_stage_transition(target, "forward", feedback="[Telegram 1-Chạm] Duyệt lên lịch Giờ vàng.", date_tag=vn_date)
+            updated.setdefault("history", []).append({"t": now_iso, "msg": "Duyệt Kiểm duyệt 1 chạm qua Telegram → chuyển Phòng Page"})
+            recs[idx] = updated
+            self.db.save_state_dict(state)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 4, "event": "telegram_approve3"})
+            return True, f"Đã duyệt {rec_id} sang Phòng 4 lên lịch Giờ vàng."
+
+        if act_code == "back3":
+            if cur_stg != 3:
+                return False, f"Hồ sơ {rec_id} không còn ở Stage 3."
+            note = "[Lỗi Hậu kỳ] Chủ dự án trả sửa từ Telegram: Kiểm tra lại nhịp cắt 3s đầu và âm lượng."
+            updated, lesson_ev = compute_stage_transition(target, "back", feedback=note, date_tag=vn_date)
+            updated.setdefault("history", []).append({"t": now_iso, "msg": "Trả sửa từ Telegram về Phòng Sản xuất"})
+            recs[idx] = updated
+            self.db.save_state_dict(state)
+            if lesson_ev:
+                self.memory.append_rule(lesson_ev["actor"], lesson_ev["tier"], lesson_ev["target"], lesson_ev["lesson"], event_kind="qa_return_learned")
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 2, "event": "telegram_back3"})
+            return True, f"Đã trả sửa {rec_id} về {updated.get('producer')} (substep {updated.get('substep')})."
+
+        if act_code in ("dec_cont", "dec_pivot", "dec_stop"):
+            if cur_stg != 6 or target.get("decision"):
+                return False, f"Hồ sơ {rec_id} đã chốt hoặc chưa ở Stage 6."
+            dec_map = {"dec_cont": "Làm tiếp", "dec_pivot": "Đổi góc", "dec_stop": "Dừng"}
+            dec = dec_map[act_code]
+            target["decision"] = dec
+            target["direction"] = f"Chốt 1 chạm qua Telegram ({dec})"
+            target["rev"] = int(target.get("rev") or 1) + 1
+            target.setdefault("history", []).append({"t": now_iso, "msg": f"Chốt vòng 72h qua Telegram: {dec}"})
+            self.db.save_state_dict(state)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 6, "event": "telegram_decision"})
+            return True, f"Đã chốt vòng lặp 72h cho {rec_id}: {dec}."
+
+        return False, f"Lệnh callback không hợp lệ: {act_code}"
+
+    async def handle_tunnel_get(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        return web.json_response(self.tunnel.get_status(include_pin=(actor in ("owner", "linh"))))
+
+    async def handle_tunnel_post(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        if actor not in ("owner", "linh"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Chủ dự án hoặc Linh CEO được bật/tắt Đường truyền Team."},
+                status=403,
+            )
+        body = await request.json()
+        act = str(body.get("action") or "save")
+        if any(k in body for k in ("requirePin", "accessPin", "namedTunnelToken", "customDomain")):
+            self.tunnel.update_settings(
+                require_pin=body.get("requirePin") if "requirePin" in body else None,
+                access_pin=str(body["accessPin"]) if "accessPin" in body else None,
+                named_token=str(body["namedTunnelToken"]) if "namedTunnelToken" in body else None,
+                custom_domain=str(body["customDomain"]) if "customDomain" in body else None,
+            )
+        try:
+            if act == "start":
+                st = await self.tunnel.start(auto_install=bool(body.get("autoInstall", True)))
+            elif act == "stop":
+                st = await self.tunnel.stop()
+            elif act == "install":
+                await self.tunnel.install_binary()
+                st = self.tunnel.get_status(include_pin=True)
+            else:
+                st = self.tunnel.get_status(include_pin=True)
+            await self.broadcast("tunnel_updated", self.tunnel.get_status(include_pin=False))
+            return web.json_response(st)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=500)
+
+    async def handle_tunnel_auth(self, request: web.Request) -> web.Response:
+        ctype = (request.headers.get("Content-Type") or "").lower()
+        pin_val = ""
+        if ctype.startswith("application/json"):
+            body = await request.json()
+            pin_val = str(body.get("pin") or "").strip()
+        else:
+            post_data = await request.post()
+            pin_val = str(post_data.get("pin") or "").strip()
+
+        if not self.tunnel.verify_pin(pin_val):
+            if ctype.startswith("application/json"):
+                return web.json_response({"ok": False, "error": "Mã PIN Văn phòng không chính xác."}, status=401)
+            return web.Response(
+                text=self._render_pin_gate_html("Mã PIN không chính xác, vui lòng kiểm tra lại."),
+                content_type="text/html",
+                charset="utf-8",
+                status=401,
+            )
+
+        if ctype.startswith("application/json"):
+            resp = web.json_response({"ok": True})
+        else:
+            resp = web.HTTPFound("/")
+        resp.set_cookie("halichi_pin", pin_val, httponly=True, samesite="Lax", max_age=86400 * 7)
+        return resp
+
+    def _render_pin_gate_html(self, err_msg: str = "") -> str:
+        err_block = f'<p style="color:#f87171;margin:0 0 12px;font-size:14px">{err_msg}</p>' if err_msg else ""
+        return (
+            "<!DOCTYPE html><html lang='vi'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>HALICHI GROUP · Xác thực Mã PIN Văn phòng</title>"
+            "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1317;color:#e2e8f0;font-family:system-ui,sans-serif}"
+            ".box{width:min(380px,90vw);background:#151f26;border:1px solid #263642;border-radius:14px;padding:26px;box-shadow:0 18px 42px rgba(0,0,0,.45)}"
+            "h2{margin:0 0 8px;font-size:19px;color:#e5c58e}p{color:#94a3b8;font-size:14px;margin:0 0 16px}"
+            "input{width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #334155;background:#0b1115;color:#fff;font-size:16px;letter-spacing:3px;text-align:center;margin-bottom:12px}"
+            "button{width:100%;padding:12px;border:0;border-radius:8px;background:#e5c58e;color:#0d1317;font-weight:700;font-size:15px;cursor:pointer}</style></head>"
+            "<body><form class='box' method='post' action='/api/tunnel/auth'>"
+            "<h2>🔒 HALICHI GROUP · Văn phòng Realtime</h2>"
+            "<p>Nhập Mã PIN Văn phòng do Chủ dự án cấp để vào chung ca trực trực tuyến.</p>"
+            f"{err_block}"
+            "<input type='password' name='pin' placeholder='••••••' autofocus required>"
+            "<button type='submit'>Mở cửa Văn phòng →</button></form></body></html>"
+        )
+
+    async def handle_telegram_get(self, request: web.Request) -> web.Response:
+        return web.json_response(self.telegram.get_status())
+
+    async def handle_telegram_post(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        if actor not in ("owner", "linh"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Chủ dự án hoặc Linh CEO được cấu hình Bot Telegram."},
+                status=403,
+            )
+        body = await request.json()
+        act = str(body.get("action") or "save")
+        st = self.telegram.save_config(
+            enabled=body.get("enabled") if "enabled" in body else None,
+            bot_token=str(body["botToken"]) if "botToken" in body else None,
+            chat_id=str(body["chatId"]) if "chatId" in body else None,
+            notify_stage1=body.get("notifyStage1") if "notifyStage1" in body else None,
+            notify_stage3=body.get("notifyStage3") if "notifyStage3" in body else None,
+            notify_stage6=body.get("notifyStage6") if "notifyStage6" in body else None,
+        )
+        if act == "test":
+            try:
+                await self.telegram.send_test_message()
+                st = self.telegram.get_status()
+            except Exception as exc:
+                return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        await self.broadcast("telegram_updated", st)
+        return web.json_response(st)
+
     def create_web_app(self) -> web.Application:
         @web.middleware
         async def origin_and_session_guard(request: web.Request, handler):
@@ -2185,13 +2688,43 @@ class VirtualOfficeApp:
                 origin = (request.headers.get("Origin") or "").strip()
                 hdrs = {
                     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                    "Access-Control-Allow-Headers": "Content-Type, X-Halichi-Token",
+                    "Access-Control-Allow-Headers": "Content-Type, X-Halichi-Token, X-Halichi-Pin",
                 }
                 if origin:
                     hdrs["Access-Control-Allow-Origin"] = origin
                 return web.Response(status=204, headers=hdrs)
 
-            if request.path.startswith("/api/"):
+            if not self._is_allowed_host(request):
+                if request.path.startswith("/api/"):
+                    return web.json_response(
+                        {"ok": False, "error": "Host header không hợp lệ (DNS-Rebinding bị chặn)."},
+                        status=403,
+                    )
+                return web.Response(text="Host header không hợp lệ.", status=403)
+
+            # Remote Cloudflare Tunnel PIN Guard (loopback 127.0.0.1/localhost always bypasses zero-friction)
+            set_pin_cookie: str = ""
+            if self._is_remote_visitor(request) and request.path != "/api/tunnel/auth":
+                q_pin = (request.query.get("pin") or "").strip()
+                c_pin = (request.cookies.get("halichi_pin") or "").strip()
+                h_pin = (request.headers.get("X-Halichi-Pin") or "").strip()
+                cand_pin = q_pin or h_pin or c_pin
+                if not self.tunnel.verify_pin(cand_pin):
+                    if request.path.startswith("/api/") or request.path == "/ws":
+                        return web.json_response(
+                            {"ok": False, "error": "Cần xác thực Mã PIN Văn phòng để truy cập từ xa."},
+                            status=401,
+                        )
+                    return web.Response(
+                        text=self._render_pin_gate_html(),
+                        content_type="text/html",
+                        charset="utf-8",
+                        status=401,
+                    )
+                if q_pin and q_pin != c_pin:
+                    set_pin_cookie = q_pin
+
+            if request.path.startswith("/api/") and request.path != "/api/tunnel/auth":
                 if not self._is_allowed_origin(request):
                     return web.json_response(
                         {"ok": False, "error": "Truy cập chéo miền (Cross-Origin) bị khóa để bảo vệ dữ liệu cục bộ."},
@@ -2214,6 +2747,8 @@ class VirtualOfficeApp:
                 resp = await handler(request)
             except (ValueError, json.JSONDecodeError) as exc:
                 return web.json_response({"ok": False, "error": str(exc)}, status=400)
+            if set_pin_cookie:
+                resp.set_cookie("halichi_pin", set_pin_cookie, httponly=True, samesite="Lax", max_age=86400 * 7)
             origin = (request.headers.get("Origin") or "").strip()
             if origin and self._is_allowed_origin(request):
                 resp.headers["Access-Control-Allow-Origin"] = origin
@@ -2228,6 +2763,8 @@ class VirtualOfficeApp:
         app.router.add_get("/api/state", self.handle_state)
         app.router.add_get("/api/ai-staff/profiles", self.handle_profiles)
         app.router.add_post("/api/ai-staff/run", self.handle_ai_staff_run)
+        app.router.add_get("/api/radar-status", self.handle_radar_status)
+        app.router.add_post("/api/radar-scan", self.handle_radar_scan)
         app.router.add_get("/api/film-queue", self.handle_film_queue)
         app.router.add_post("/api/film-plan", self.handle_film_plan)
         app.router.add_post("/api/film-trigger", self.handle_film_trigger)
@@ -2267,6 +2804,11 @@ class VirtualOfficeApp:
         app.router.add_post("/api/scheduler", self.handle_scheduler_post)
         app.router.add_get("/api/cloud-sync", self.handle_cloud_sync_get)
         app.router.add_post("/api/cloud-sync", self.handle_cloud_sync_post)
+        app.router.add_get("/api/tunnel", self.handle_tunnel_get)
+        app.router.add_post("/api/tunnel", self.handle_tunnel_post)
+        app.router.add_post("/api/tunnel/auth", self.handle_tunnel_auth)
+        app.router.add_get("/api/telegram", self.handle_telegram_get)
+        app.router.add_post("/api/telegram", self.handle_telegram_post)
         app.router.add_get("/api/muse/status", self.handle_muse_status)
         app.router.add_post("/api/muse/connect", self.handle_muse_connect)
 
@@ -2278,8 +2820,11 @@ class VirtualOfficeApp:
             self._scheduler_task = asyncio.create_task(self._scheduler_loop())
             self._brain_sync_task = asyncio.create_task(self.brain_sync.background_loop(lambda: self.db.get_kv("cloudSyncConfig", {"enabled": True})))
             self._muse_autoconnect_task = asyncio.create_task(self._muse_autoconnect_loop())
+            self.telegram.start_background()
 
         async def on_cleanup(_app: web.Application):
+            await self.telegram.stop_background()
+            await self.tunnel.stop()
             for t in (self._model_warmup_task, self._scheduler_task, self._brain_sync_task, self._muse_autoconnect_task):
                 if t:
                     t.cancel()

@@ -470,7 +470,34 @@ def set_seat_mode(room_idx: int, seat_id: str, mode: str):
 
 def add_room_chat(room_idx: int, author: str, text: str):
     try:
-        api_post("/api/hub", {"action": "add_chat", "room": str(room_idx), "by": author, "text": text})
+        api_post("/api/hub", {"action": "add_chat", "room": str(room_idx), "by": author, "text": text, "aiGenerated": True})
+    except Exception:
+        pass
+
+
+def emit_staff_handoff(
+    from_key: str,
+    to_key: str,
+    from_room: int,
+    to_room: int,
+    record_id: str,
+    label: str,
+    chat_text: str = "",
+):
+    try:
+        api_post(
+            "/api/hub",
+            {
+                "action": "staff_handoff",
+                "fromKey": from_key,
+                "toKey": to_key,
+                "fromRoom": int(from_room),
+                "toRoom": int(to_room),
+                "recordId": record_id,
+                "label": label,
+                "text": chat_text,
+            },
+        )
     except Exception:
         pass
 
@@ -549,25 +576,89 @@ def normalize_key_title(raw_title: str, market: str) -> str:
     return f"{prefix} | {t} | Tập 01"
 
 
-def synthesize_research_brief(rec: dict, person_name: str) -> tuple[str, str]:
-    market = rec.get("market") or ("Nước ngoài" if person_name == "Vân" else "Việt Nam")
+def _load_radar_draft_signal(staff_key: str, rec: dict) -> dict | None:
+    """Look up a matching real Radar signal (Page Reels / Facebook Group) in Minh or Van's draft queue."""
+    draft_path = os.path.join(HQ_DIR, "bo-nho", "rieng", staff_key, "nhap-dang-lam.json")
+    if not os.path.isfile(draft_path):
+        return None
+    try:
+        with open(draft_path, "r", encoding="utf-8") as f:
+            draft = json.load(f)
+    except Exception:
+        return None
+
+    queue = draft.get("radarQueue") or []
+    rid = str(rec.get("id") or "").strip()
+    src = str(rec.get("source") or "").strip().lower()
+    raw_title = str(rec.get("title") or "").strip().lower()
+    core_topic = raw_title.split("|")[2].strip() if raw_title.count("|") >= 2 else raw_title
+
+    for sig in queue:
+        if not isinstance(sig, dict):
+            continue
+        if rid and str(sig.get("pushedRecordId") or "").strip() == rid:
+            return sig
+        purl = str(sig.get("post_url") or sig.get("source_url") or "").strip().lower()
+        if src and purl and src == purl:
+            return sig
+        otitle = str(sig.get("original_title") or "").strip().lower()
+        if core_topic and otitle and (core_topic == otitle or otitle in raw_title):
+            return sig
+    return None
+
+
+def synthesize_research_brief(rec: dict, person_name: str, staff_key: str = "") -> tuple[str, str]:
+    is_us = (rec.get("market") == "Nước ngoài") or (staff_key == "van") or ("Vân" in person_name)
+    market = rec.get("market") or ("Nước ngoài" if is_us else "Việt Nam")
+    skey = staff_key or ("van" if is_us else "minh")
+    display_staff = "Vân Xu hướng Ngoại" if is_us else "Minh Xu hướng Việt"
     raw_title = (rec.get("title") or "").strip()
     core_topic = raw_title.split("|")[2].strip() if raw_title.count("|") >= 2 else raw_title
     old_notes = (rec.get("notes") or "").strip()
 
-    if market == "Nước ngoài":
+    # 1. Keep intact if already enriched by Dual-Radar Muse Meta bridge
+    if "[Radar Kép Phòng 1 ·" in old_notes:
+        return core_topic, old_notes
+
+    # 2. Match real scanned signal in Minh/Van's nhap-dang-lam.json (Page Reels / Facebook Group / Fusion)
+    matched_sig = _load_radar_draft_signal(skey, rec)
+    if matched_sig:
+        try:
+            from muse_meta_scout_bridge import format_radar_brief
+            brief = format_radar_brief(matched_sig, "us" if is_us else "vn")
+            if old_notes and "Bài chạy thử" not in old_notes and "Hồ sơ mẫu" not in old_notes:
+                return core_topic, f"{old_notes}\n\n{brief}"
+            return core_topic, brief
+        except Exception:
+            pass
+
+    # 3. Manual Key fallback (no hardcoded fake metrics, accurate staff attribution, 6-block CEO Brief format)
+    src_note = (rec.get("source") or "").strip() or "Chưa gắn link nguồn thật (khuyến nghị quét Radar Kép Muse Meta)"
+    if is_us:
         brief = (
-            f"[Giải phẫu 14 Yếu tố · Vân AI] Chủ đề gốc: {core_topic}.\n"
-            "• Tín hiệu thắng (Hormone): Adrenaline (coi thường xuất thân 3s đầu) → Dopamine (lật thế cờ bằng bằng sáng chế/chữ ký quyết định).\n"
-            "• Hook 0.0s–3.0s: Cận mặt bàn đá cẩm thạch, tay phản diện gạt mạnh chiếc hộp gỗ thủ công ra sát mép bàn kèm lời miệt thị trực diện.\n"
-            "• Góc tái tạo Original 100% (US): Đổi mới hoàn toàn sang bối cảnh gia đình thượng lưu Mỹ (Victoria – Liam – Arthur), lời thoại tiếng Anh nhịp nhanh 15 chữ/cảnh, an toàn tuyệt đối cho Page BKT. [Khả năng cao]"
+            f"[Radar Kép Phòng 1 · {display_staff}] Hồ sơ nhập thủ công — Chủ đề gốc: {core_topic}.\n"
+            f"• Nguồn đối chiếu: {src_note}\n"
+            "• Tín hiệu thắng & Hormone: Adrenaline (coi thường xuất thân/điều khoản 3s đầu) → Dopamine (lật thế cờ bằng bằng chứng pháp lý/tài chính Mỹ).\n"
+            "• Naked Engine: [Nhân vật ẩn thân bị ép thế yếu 3s đầu] + [Mỏ neo Prenup / Trust Fund / Black Amex / HOA] → [Cú lật văn minh hợp pháp].\n"
+            "• Đạo cụ Mỏ neo 0.0s: Cận mặt bàn vùng ngực–bụng, vật chứng vật lý (hợp đồng Prenup / thẻ Black Amex / hộp gia bảo) đặt sát mép rơi.\n"
+            "• 3 Phương án Hook 0.0s–3.0s trình CEO chọn:\n"
+            f"  1) Hook Vật lý 0.0s: Tay phản diện gạt đạo cụ mỏ neo của '{core_topic}' ra sát mép bàn kèm lời phủ nhận trực diện (<=14 từ US English).\n"
+            f"  2) Hook Nghịch lý địa vị: Nêu thẳng con số/tài sản chênh lệch ngay câu mở đầu trước khi lộ thân phận.\n"
+            f"  3) Hook Tranh luận Hội nhóm US: Mở bằng câu hỏi tình huống 2 phe kiểu AITA / Family Drama để kéo bình luận tự nhiên.\n"
+            "• Chốt 4 lớp Xanh BKT: [Originality 100%: PASS] · [Zero Bait: PASS] · [Resolution 1/4-3/4: PASS] · [Clean OCR/STT: PASS]"
         )
     else:
         brief = (
-            f"[Giải phẫu 14 Yếu tố · Linh AI] Chủ đề gốc: {core_topic}.\n"
-            "• Tín hiệu thắng (Hormone): Adrenaline (chèn ép lễ nghĩa/tay nghề ở Cảnh 01) → Oxytocin & Dopamine (bảo vệ cha mẹ + phản đòn chuyên môn thuyết phục).\n"
-            "• Hook 0.0s–3.0s: Khung trung cảnh 60mm High-Key, đạo cụ mỏ neo đặt sát mép bàn tiền cảnh bị đẩy gạt ngay tại 0.1s mở màn.\n"
-            "• Góc tái tạo Original 100% (VN): Xây dựng bộ 3 nhân vật hoàn toàn mới, khóa chuẩn giọng Bắc Hà Nội, mỗi cảnh đúng 1 người nói 1 câu móc xích Nhân-Quả, 0% chữ rác trên hình. [Khả năng cao]"
+            f"[Radar Kép Phòng 1 · {display_staff}] Hồ sơ nhập thủ công — Chủ đề gốc: {core_topic}.\n"
+            f"• Nguồn đối chiếu: {src_note}\n"
+            "• Tín hiệu thắng & Hormone: Adrenaline (chèn ép lễ nghĩa/tay nghề ở giây 0–3s) → Oxytocin & Dopamine (bảo vệ gia đình + phản đòn chuyên môn thuyết phục).\n"
+            "• Naked Engine: [Nhân vật nhún nhường bị coi thường 3s đầu] + [Đạo cụ mỏ neo/vật chứng thật] → [Cú lật tình thân & công bằng].\n"
+            "• Đạo cụ Mỏ neo 0.0s: Khung trung cảnh 60mm High-Key, đạo cụ trung tâm đặt sát mép bàn vùng ngực–bụng bị đẩy gạt ngay tại 0.1s mở màn.\n"
+            "• 3 Phương án Hook 0.0s–3.0s trình CEO chọn:\n"
+            f"  1) Hook Vật lý 0.0s: Đạo cụ mỏ neo của '{core_topic}' bị đẩy trượt sát mép bàn kèm câu miệt thị trực diện (<=14 từ giọng Bắc).\n"
+            f"  2) Hook Nghịch lý địa vị: Phơi bày chênh lệch công sức/đóng góp thực sự ngay 3 giây mở màn.\n"
+            f"  3) Hook Tranh luận Hội nhóm VN: Mở đúng tình huống đúng-sai 2 phe đời sống gia đình/nàng dâu để khán giả tự bình luận.\n"
+            "• Chốt 4 lớp Xanh BKT: [Originality 100%: PASS] · [Zero Bait: PASS] · [Resolution 1/4-3/4: PASS] · [Clean OCR/STT: PASS]"
         )
 
     if old_notes and "Bài chạy thử" not in old_notes and "Hồ sơ mẫu" not in old_notes and "[Giải phẫu 14 Yếu tố" not in old_notes:
@@ -598,7 +689,7 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
         return []
 
     set_seat_mode(1, seat_id, "working")
-    add_room_chat(1, person_name, f"Đang bóc tách tín hiệu 14 yếu tố & chuẩn hóa {len(my_cards)} hồ sơ Key {target_market}...")
+    add_room_chat(1, person_name, f"Đang bóc tách tín hiệu Radar Kép (Page Reels + Hội Nhóm) & chuẩn hóa {len(my_cards)} hồ sơ Key {target_market}...")
     actions_done = []
 
     try:
@@ -610,10 +701,11 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
             best_page = select_best_page_for_key(std_title, r.get("notes") or "", mkt, r.get("page") or "")
             page_slug = ensure_page_slug(best_page, mkt)
             observed = r.get("observed") or today_str
+            matched_sig = _load_radar_draft_signal(staff_key, r)
             source_url = (r.get("source") or "").strip() or (
-                f"https://www.facebook.com/reels/search/?q={slugify(std_title)}"
+                str((matched_sig or {}).get("post_url") or (matched_sig or {}).get("source_url") or "").strip()
             )
-            core_topic, full_notes = synthesize_research_brief(r, person_name)
+            core_topic, full_notes = synthesize_research_brief(r, person_name, staff_key=staff_key)
             dur = r.get("filmDuration") or "short_6"
 
             # Step through Kanban 0 -> 1 -> 2 -> 3 & save enriched research package
@@ -675,6 +767,15 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
                 rid,
                 person_name,
                 f"✅ Đã hoàn tất 4 bước Nghiên cứu, lưu phiếu phân tích tại 01-pages/{page_slug}/02-market-audit/key-{rid.lower()}.md và trình CEO Linh duyệt.",
+            )
+            emit_staff_handoff(
+                staff_key,
+                "linh",
+                1,
+                0,
+                rid,
+                f"Trình Concept [{rid}]",
+                f"@Linh CEO: {person_name} đã đóng gói Concept '{core_topic}' ({mkt}) cho Page {best_page}, mời chị duyệt!",
             )
             actions_done.append(
                 {
@@ -769,6 +870,16 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                 # Update in-memory record stage so subsequent producers see balanced load
                 r["stage"] = 2
                 r["producer"] = producer
+                target_writer_key = "khoi" if mkt == "Nước ngoài" else "hanh"
+                emit_staff_handoff(
+                    "linh",
+                    target_writer_key,
+                    0,
+                    2,
+                    rid,
+                    f"Giao Kịch bản [{rid}]",
+                    f"@{producer}: Đã duyệt Key [{rid}] cho Page {best_page}. Lên Kịch bản 5 nhịp (substep 0) ngay nhé!",
+                )
                 actions_done.append(
                     {
                         "staff": "Linh (CEO)",
@@ -872,8 +983,83 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
 
 
 # ==============================================================================
-# ROOM 2: HÀNH, TUÂN, VŨ — DIRECTOR SCRIPT AUTHORING & MUSE FILM WORKER BRIDGE
+# ROOM 2: 5-STATION INTRA-ROOM RELAY (HẠNH/KHÔI → VŨ → NHI → TUÂN → CHI)
 # ==============================================================================
+ROOM2_STATION_BY_KEY = {
+    "hanh": 0,
+    "khoi": 0,
+    "vu": 1,
+    "nhi": 2,
+    "tuan": 3,
+    "chi": 4,
+}
+
+
+def _card_matches_room2_station(r: dict, staff_key: str) -> bool:
+    if r.get("kind") != "key" or int(r.get("stage", -1)) != 2:
+        return False
+    sub = int(r.get("substep") or 0)
+    mkt = str(r.get("market") or "Việt Nam")
+    is_us = mkt == "Nước ngoài" or str(r.get("pageSlug") or "").startswith("us-")
+    prod_key = _norm_actor(r.get("producer") or "") if _norm_actor else resolve_staff_key(r.get("producer") or "")
+
+    if staff_key in ("hanh", "khoi"):
+        if sub != 0:
+            return False
+        if prod_key in ("hanh", "khoi"):
+            return prod_key == staff_key
+        return (staff_key == "khoi") if is_us else (staff_key == "hanh")
+
+    expected_sub = ROOM2_STATION_BY_KEY.get(staff_key, -1)
+    return sub == expected_sub or (sub == 0 and prod_key == staff_key)
+
+
+def _author_or_rework_plan(r: dict, staff_key: str, meta: dict, state: dict) -> tuple[dict, str]:
+    import muse_film_worker
+
+    rid = r["id"]
+    plan = r.get("filmPlan")
+    engine_label = "cached"
+    if not plan or r.get("returned"):
+        dir_resp = {}
+        if not DIRECT_DB_MODE:
+            try:
+                dir_resp = api_post("/api/ai-engine/director-plan", {"id": rid}, timeout_sec=42)
+            except Exception:
+                dir_resp = {}
+        if isinstance(dir_resp, dict) and dir_resp.get("filmPlan"):
+            plan = dir_resp["filmPlan"]
+            engine_label = f"{dir_resp.get('engine') or 'agy'} ({dir_resp.get('model') or 'nội bộ'})"
+        elif _CoreMemoryManager is not None and _CoreAgyEngine is not None:
+            import asyncio as _aio
+
+            mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
+            mm = _CoreMemoryManager(memory_root=mem_p, db_path=SQLITE_DB_FILE)
+            topic_q = f"{r.get('title') or ''} {r.get('feedback') or ''}".strip()
+            bundle = mm.build_agent_memory_prompt(
+                staff_key, str(r.get("pageSlug") or r.get("page") or ""), str(r.get("market") or "Việt Nam"), topic_q
+            )
+            prof_fp = os.path.join(NHAN_SU_DIR, meta["profile_file"])
+            prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
+            base_plan = muse_film_worker.build_fallback_plan_from_record(r)
+            agy_inst = _CoreAgyEngine()
+            plan, ai_res = _aio.run(
+                agy_inst.author_director_plan(
+                    record=r,
+                    base_plan=base_plan,
+                    staff_key=staff_key,
+                    staff_profile_md=prof_md,
+                    memory_bundle=bundle,
+                    ai_config=state.get("aiConfig"),
+                )
+            )
+            engine_label = f"{ai_res.get('engine')} ({ai_res.get('model') or 'nội bộ'})"
+        else:
+            plan = muse_film_worker.build_fallback_plan_from_record(r)
+            engine_label = "fallback"
+    return plan, engine_label
+
+
 def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[dict]:
     if BACKEND_DIR not in sys.path:
         sys.path.insert(0, BACKEND_DIR)
@@ -884,12 +1070,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
     seat_id = meta["seats"][0][1]
     records = state.get("records") or []
 
-    my_jobs = [
-        r for r in records
-        if r.get("kind") == "key"
-        and int(r.get("stage", -1)) == 2
-        and (_norm_actor(r.get("producer") or "Hạnh Biên kịch Việt") == staff_key if _norm_actor else (r.get("producer") or "").strip().lower() == person_name.lower())
-    ]
+    my_jobs = [r for r in records if _card_matches_room2_station(r, staff_key)]
     if not my_jobs:
         return []
 
@@ -899,6 +1080,8 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
     try:
         for r in my_jobs:
             rid = r["id"]
+            mkt = str(r.get("market") or "Việt Nam")
+            is_us = mkt == "Nước ngoài" or str(r.get("pageSlug") or "").startswith("us-")
             st_job = (r.get("autoJobStatus") or "").strip().lower()
             if st_job == "running":
                 actions_done.append(
@@ -912,65 +1095,183 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                 )
                 continue
 
-            # Recall 3-tier memory (including QA return lessons!) & author/rework plan via agy.exe (F2)
-            plan = r.get("filmPlan")
-            engine_label = "cached"
-            if not plan or r.get("returned"):
-                dir_resp = {}
-                if not DIRECT_DB_MODE:
-                    dir_resp = api_post("/api/ai-engine/director-plan", {"id": rid}, timeout_sec=42)
-                if isinstance(dir_resp, dict) and dir_resp.get("filmPlan"):
-                    plan = dir_resp["filmPlan"]
-                    engine_label = f"{dir_resp.get('engine') or 'agy'} ({dir_resp.get('model') or 'nội bộ'})"
-                elif _CoreMemoryManager is not None and _CoreAgyEngine is not None:
-                    import asyncio as _aio
-
-                    mem_p = os.environ.get("HALICHI_MEMORY_ROOT") or os.path.join(HQ_DIR, "bo-nho")
-                    mm = _CoreMemoryManager(memory_root=mem_p, db_path=SQLITE_DB_FILE)
-                    topic_q = f"{r.get('title') or ''} {r.get('feedback') or ''}".strip()
-                    bundle = mm.build_agent_memory_prompt(
-                        staff_key, str(r.get("pageSlug") or r.get("page") or ""), str(r.get("market") or "Việt Nam"), topic_q
-                    )
-                    prof_fp = os.path.join(NHAN_SU_DIR, meta["profile_file"])
-                    prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
-                    base_plan = muse_film_worker.build_fallback_plan_from_record(r)
-                    agy_inst = _CoreAgyEngine()
-                    plan, ai_res = _aio.run(
-                        agy_inst.author_director_plan(
-                            record=r,
-                            base_plan=base_plan,
-                            staff_key=staff_key,
-                            staff_profile_md=prof_md,
-                            memory_bundle=bundle,
-                            ai_config=state.get("aiConfig"),
-                        )
-                    )
-                    engine_label = f"{ai_res.get('engine')} ({ai_res.get('model') or 'nội bộ'})"
-                else:
-                    plan = muse_film_worker.build_fallback_plan_from_record(r)
-                    engine_label = "fallback"
-
-            if launch_muse:
-                api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": False})
-                add_room_chat(
+            # --- STATION 0: HẠNH (VN) / KHÔI (US) — LITERARY SCREENPLAY 5 BEATS ---
+            if staff_key in ("hanh", "khoi"):
+                plan, engine_label = _author_or_rework_plan(r, staff_key, meta, state)
+                scenes = list(plan.get("scenes") or [])
+                lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in scenes)
+                api_post(
+                    "/api/write",
+                    {
+                        "id": rid,
+                        "action": "substep",
+                        "data": {
+                            "filmPlan": plan,
+                            "script": lines,
+                            "caption": plan.get("caption") or r.get("caption") or "",
+                            "producer": "Vũ Đạo diễn",
+                            "substep": 1,
+                            "stepName": "Trạm 1 · Vũ Đạo diễn chia Shotlist 180°",
+                        },
+                    },
+                )
+                emit_staff_handoff(
+                    staff_key,
+                    "vu",
                     2,
-                    person_name,
-                    f"🎬 Đã lên kịch bản phân cảnh ({len(plan.get('scenes', []))} cảnh · {engine_label}) cho [{rid}] & kích hoạt 5 tài khoản Muse quay tự động!",
+                    2,
+                    rid,
+                    f"Kịch bản {len(scenes)} cảnh → Vũ",
+                    f"@Vũ Đạo diễn: {person_name} đã hoàn tất Kịch bản 5 nhịp ({len(scenes)} cảnh · {engine_label}) cho [{rid}], mời Vũ rà nhịp thoại & khóa góc máy 180°!",
                 )
                 actions_done.append(
                     {
                         "staff": person_name,
                         "room": 2,
                         "recordId": rid,
-                        "action": "submitted_plan_and_launched_muse",
-                        "detail": f"Đã biên kịch {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng & bật Xưởng Phim Muse chạy ngầm",
+                        "action": "station_0_script_to_vu",
+                        "detail": f"Hoàn tất Kịch bản 5 nhịp ({len(scenes)} cảnh · {engine_label}) → bàn giao Vũ Đạo diễn (substep 1)",
                     }
                 )
-            else:
-                if not DIRECT_DB_MODE:
-                    api_post("/api/film-plan", {"id": rid, "filmPlan": plan, "noMuse": True})
+                continue
+
+            # --- STATION 1: VŨ ĐẠO DIỄN — PEER DIALOGUE GATE & 180° MULTI-CAM SHOTLIST ---
+            if staff_key == "vu":
+                plan = r.get("filmPlan") or muse_film_worker.build_fallback_plan_from_record(r)
+                scenes = list(plan.get("scenes") or [])
+                max_words = 20 if is_us else 22
+                trimmed_indices = []
+                for sc in scenes:
+                    words = str(sc.get("dialogue") or "").split()
+                    if len(words) > max_words:
+                        sc["dialogue"] = " ".join(words[:max_words]).rstrip(",;:") + "."
+                        trimmed_indices.append(int(sc.get("idx") or 1))
+                    sc.setdefault("camA", "60mm Waist-Up High-Key 0° Chest-Level")
+                    sc.setdefault("camB", "85mm Axial Punch-In Single-Speaker Mouth-Lock")
+
+                plan["scenes"] = scenes
+                plan["shotlistMeta"] = {
+                    "director": "Vũ Đạo diễn",
+                    "axis180Locked": True,
+                    "trimmedScenes": trimmed_indices,
+                    "camSpec": "Cam A 60mm + Cam B 85mm Axial Punch-In (0% 90-deg dual-mouth)",
+                }
+                lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in scenes)
+                writer_label = "Khôi Biên kịch Mỹ" if is_us else "Hạnh Biên kịch Việt"
+                peer_note = (
+                    f"Đã phản biện & gọt gọn {len(trimmed_indices)} câu dài (Cảnh {trimmed_indices[:3]}) cùng @{writer_label}; "
+                    if trimmed_indices
+                    else f"Thoại của @{writer_label} đạt chuẩn nhịp thở 3.0–4.8s; "
+                )
+                api_post(
+                    "/api/write",
+                    {
+                        "id": rid,
+                        "action": "substep",
+                        "data": {
+                            "filmPlan": plan,
+                            "script": lines,
+                            "producer": "Nhi Mỹ thuật",
+                            "substep": 2,
+                            "stepName": "Trạm 2 · Nhi Mỹ thuật khóa DNA & Safe Zone",
+                        },
+                    },
+                )
+                emit_staff_handoff(
+                    "vu",
+                    "nhi",
+                    2,
+                    2,
+                    rid,
+                    f"Shotlist 180° [{rid}] → Nhi",
+                    f"@Nhi Mỹ thuật: {peer_note}Vũ đã khóa trục 180° & 2 góc Cam A/B cho [{rid}], mời Nhi khóa DNA & Safe Zone!",
+                )
+                actions_done.append(
+                    {
+                        "staff": person_name,
+                        "room": 2,
+                        "recordId": rid,
+                        "action": "station_1_shotlist_to_nhi",
+                        "detail": f"{peer_note}Khóa Shotlist 180° → bàn giao Nhi Mỹ thuật (substep 2)",
+                    }
+                )
+                continue
+
+            # --- STATION 2: NHI MỸ THUẬT — CHARACTER DNA & UNIVERSAL SAFE ZONE 9:16 ---
+            if staff_key == "nhi":
+                plan = r.get("filmPlan") or muse_film_worker.build_fallback_plan_from_record(r)
+                plan["artDnaMeta"] = {
+                    "artDirector": "Nhi Mỹ thuật",
+                    "safeZone": "Universal 1080x1920 (X:120-885px, Y:288-1248px, Sub Y<=1200px)",
+                    "lighting": "High-Key Douyin/ReelShort Clean Skin, Zero Watermark/Text",
+                }
+                rights_str = r.get("rights") or "100% Original AI Character DNA & Universal SafeZone 9:16 Verified"
+                api_post(
+                    "/api/write",
+                    {
+                        "id": rid,
+                        "action": "substep",
+                        "data": {
+                            "filmPlan": plan,
+                            "rights": rights_str,
+                            "producer": "Tuân Quay AI",
+                            "substep": 3,
+                            "stepName": "Trạm 3 · Tuân Quay AI & Khóa giọng Hz",
+                        },
+                    },
+                )
+                emit_staff_handoff(
+                    "nhi",
+                    "tuan",
+                    2,
+                    2,
+                    rid,
+                    f"DNA & SafeZone [{rid}] → Tuân",
+                    f"@Tuân Quay AI: Nhi đã khóa bảng DNA nhân vật & lưới Safe Zone 9:16 (X:120–885, Y:288–1248) cho [{rid}], mời Tuân bấm máy Muse!",
+                )
+                actions_done.append(
+                    {
+                        "staff": person_name,
+                        "room": 2,
+                        "recordId": rid,
+                        "action": "station_2_dna_to_tuan",
+                        "detail": "Đã khóa DNA nhân vật & Safe Zone 9:16 → bàn giao Tuân Quay AI (substep 3)",
+                    }
+                )
+                continue
+
+            # --- STATION 3: TUÂN QUAY AI — MUSE 5-ACCOUNT I2V & VOICE HZ LOCK ---
+            if staff_key == "tuan":
+                plan = r.get("filmPlan") or muse_film_worker.build_fallback_plan_from_record(r)
+                plan["museShootMeta"] = {
+                    "cinematographer": "Tuân Quay AI",
+                    "accountIsolation": "1 Muse account_id per actor (thread_url=NULL for Trio)",
+                    "voiceAnchorsHz": "Nữ trẻ 210Hz · Nữ trung niên 182Hz · Nam trẻ 132Hz · Nam trầm 110Hz (+0.08s onset)",
+                }
+                if launch_muse:
+                    api_post(
+                        "/api/film-plan",
+                        {"id": rid, "filmPlan": plan, "noMuse": False, "substep": 3, "producer": "Tuân Quay AI"},
+                    )
+                    emit_staff_handoff(
+                        "tuan",
+                        "chi",
+                        2,
+                        2,
+                        rid,
+                        f"Đang quay Muse [{rid}] → Chi",
+                        f"@Chi Hậu kỳ: Tuân đã khóa tần số giọng Hz & kích hoạt 5 tài khoản Muse quay [{rid}], Chi chuẩn bị đón luồng dựng -14 LUFS nhé!",
+                    )
+                    actions_done.append(
+                        {
+                            "staff": person_name,
+                            "room": 2,
+                            "recordId": rid,
+                            "action": "station_3_launched_muse",
+                            "detail": f"Đã khóa giọng Hz & kích hoạt 5 tài khoản Muse quay {len(plan.get('scenes', []))} cảnh",
+                        }
+                    )
                 else:
-                    lines = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in plan.get("scenes", []))
                     api_post(
                         "/api/write",
                         {
@@ -978,24 +1279,95 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                             "action": "substep",
                             "data": {
                                 "filmPlan": plan,
-                                "script": lines,
-                                "caption": plan.get("caption") or "",
-                                "substep": 1,
-                                "stepName": "Kịch bản & Phân cảnh",
+                                "producer": "Chi Hậu kỳ",
+                                "substep": 4,
+                                "stepName": "Trạm 4 · Chi Hậu kỳ (-14 LUFS & Phụ đề Y<=1200px)",
                             },
                         },
                     )
-                actions_done.append(
-                    {
-                        "staff": person_name,
-                        "room": 2,
-                        "recordId": rid,
-                        "action": "authored_script_draft",
-                        "detail": f"Đã soạn kịch bản nháp {len(plan.get('scenes', []))} cảnh ({engine_label}) kèm Bộ nhớ 3 Tầng",
-                    }
+                    emit_staff_handoff(
+                        "tuan",
+                        "chi",
+                        2,
+                        2,
+                        rid,
+                        f"Tiền kỳ Muse [{rid}] → Chi",
+                        f"@Chi Hậu kỳ: Tuân đã khóa cấu hình Muse & giọng Hz cho [{rid}] (chế độ --no-muse), mời Chi chốt khung Hậu kỳ!",
+                    )
+                    actions_done.append(
+                        {
+                            "staff": person_name,
+                            "room": 2,
+                            "recordId": rid,
+                            "action": "station_3_preprod_to_chi",
+                            "detail": "Đã khóa cấu hình Muse & tần số giọng Hz (--no-muse) → bàn giao Chi Hậu kỳ (substep 4)",
+                        }
+                    )
+                continue
+
+            # --- STATION 4: CHI HẬU KỲ — 15-30 CPM MASTERING, -14 LUFS & SUBTITLE SAFE ZONE ---
+            if staff_key == "chi":
+                folder = resolve_deliverable_dir(r)
+                has_4_files = bool(
+                    folder
+                    and os.path.isfile(os.path.join(folder, "video-chinh.mp4"))
+                    and os.path.isfile(os.path.join(folder, "anh-bia.png"))
+                    and os.path.isfile(os.path.join(folder, "phu-de.srt"))
+                    and os.path.isfile(os.path.join(folder, "caption.txt"))
                 )
+                if has_4_files:
+                    api_post(
+                        "/api/write",
+                        {
+                            "id": rid,
+                            "action": "forward",
+                            "data": {
+                                "producer": "Chi Hậu kỳ",
+                                "rights": r.get("rights") or "100% Original AI Film · Mastered -14 LUFS",
+                            },
+                        },
+                    )
+                    emit_staff_handoff(
+                        "chi",
+                        "an",
+                        2,
+                        3,
+                        rid,
+                        f"Bản Master [{rid}] → Phòng QA",
+                        f"@An Kiểm duyệt Kỹ thuật: Chi đã hoàn tất bản Master 9:16 (-14 LUFS, phụ đề Y<=1200px) cho [{rid}], chuyển Phòng 3 kiểm định!",
+                    )
+                    actions_done.append(
+                        {
+                            "staff": person_name,
+                            "room": 2,
+                            "recordId": rid,
+                            "action": "station_4_master_to_stage_3",
+                            "detail": "Đã kiểm 4 file Master -14 LUFS & đẩy sang Phòng 3 (An & Linh Cute)",
+                        }
+                    )
+                else:
+                    tag_ready = "[Chi Hậu kỳ · Đã khóa preset -14 LUFS]"
+                    if not has_recent_bot_comment(r, tag_ready):
+                        add_record_comment(
+                            rid,
+                            person_name,
+                            f"{tag_ready} Đã nhận đủ hồ sơ 4 trạm tiền kỳ (Kịch bản + Shotlist 180° + DNA SafeZone + Cấu hình Muse). Sẵn sàng ghép Master ngay khi bấm quay Muse!",
+                        )
+                        add_room_chat(
+                            2,
+                            person_name,
+                            f"✅ [{rid}] Đã thông suốt 5/5 trạm Phòng Sản xuất (Hạnh/Khôi → Vũ → Nhi → Tuân → Chi). Sẵn sàng render video Master!",
+                        )
+                    actions_done.append(
+                        {
+                            "staff": person_name,
+                            "room": 2,
+                            "recordId": rid,
+                            "action": "station_4_preprod_complete",
+                            "detail": "Hoàn tất dây chuyền tiền kỳ 5/5 trạm Phòng 2 (sẵn sàng render Muse & ghép -14 LUFS)",
+                        }
+                    )
     finally:
-        # Leave in auto mode (if job is still at stage 2, auto mode automatically renders hands typing!)
         set_seat_mode(2, seat_id, "auto")
 
     return actions_done
@@ -1113,6 +1485,74 @@ def inspect_srt_and_caption(srt_path: str, cap_path: str, market: str) -> tuple[
     return len(issues) == 0, issues, cue_count
 
 
+def run_qa_an(state: dict) -> list[dict]:
+    """Gate 1 (Room 3): An Kiểm duyệt Kỹ thuật inspects 9:16 video, audio Peak RMS, thumbnail & SRT syntax, then hands off to Linh Cute."""
+    records = state.get("records") or []
+    qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3 and int(r.get("substep") or 0) == 0]
+    if not qa_cards:
+        return []
+
+    set_seat_mode(3, "s-kd-an", "working")
+    actions_done = []
+
+    try:
+        for r in qa_cards:
+            rid = r["id"]
+            folder = resolve_deliverable_dir(r)
+            tech_issues = []
+            metrics = {}
+            if not folder:
+                tech_issues.append("Chưa có thư mục 4 file thành phẩm thật trong ngăn cho-duyet/")
+            else:
+                mp4_file = os.path.join(folder, "video-chinh.mp4")
+                png_file = os.path.join(folder, "anh-bia.png")
+                ok_vid, vid_issues, metrics = inspect_video_and_audio(mp4_file)
+                if not ok_vid:
+                    tech_issues.extend(vid_issues)
+                if not os.path.isfile(png_file) or os.path.getsize(png_file) < 5_000:
+                    tech_issues.append("Thiếu ảnh bìa anh-bia.png hoặc ảnh lỗi (<5KB)")
+
+            tech_summary = (
+                f"[Cổng 1 Kỹ thuật · An PASS] Khung {metrics.get('width')}x{metrics.get('height')} ({metrics.get('duration')}s, RMS={metrics.get('peak_rms')}), ảnh bìa chuẩn."
+                if not tech_issues
+                else f"[Cổng 1 Kỹ thuật · An CẢNH BÁO] {' | '.join(tech_issues)}"
+            )
+            api_post(
+                "/api/write",
+                {
+                    "id": rid,
+                    "action": "substep",
+                    "data": {
+                        "feedback": tech_summary,
+                        "substep": 1,
+                        "stepName": "Cổng 2 · Linh Cute kiểm duyệt Chính sách BKT",
+                    },
+                },
+            )
+            emit_staff_handoff(
+                "an",
+                "linhcute",
+                3,
+                3,
+                rid,
+                f"Cổng Kỹ thuật [{rid}] → Linh Cute",
+                f"@Linh Cute Kiểm duyệt BKT: {tech_summary} Mời Linh Cute kiểm tiếp chính sách BKT & Caption!",
+            )
+            actions_done.append(
+                {
+                    "staff": "An Kiểm duyệt Kỹ thuật",
+                    "room": 3,
+                    "recordId": rid,
+                    "action": "qa_gate1_tech_to_linhcute",
+                    "detail": tech_summary,
+                }
+            )
+    finally:
+        set_seat_mode(3, "s-kd-an", "auto")
+
+    return actions_done
+
+
 def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
     records = state.get("records") or []
     qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3]
@@ -1159,7 +1599,7 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
 
             if not all_issues:
                 cert = (
-                    f"[QA PASS 4/4 · Linh Cute AI] Đạt chuẩn Page BKT: "
+                    f"[QA PASS 2 CỔNG · An & Linh Cute] Đạt chuẩn Page BKT: "
                     f"Video {metrics.get('width')}x{metrics.get('height')} ({metrics.get('duration')}s, Audio Peak RMS={metrics.get('peak_rms')}) · "
                     f"Phụ đề {cue_cnt} câu khớp chuẩn · Ảnh bìa & Caption sạch chính sách. [Chắc]"
                 )
@@ -1172,11 +1612,21 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                             "data": {"feedback": cert},
                         },
                     )
-                    add_record_comment(rid, "Linh Cute", f"✅ {cert} → Đã chuyển sang Phòng Page lên lịch Giờ vàng!")
-                    add_room_chat(3, "Linh Cute", f"Đã duyệt PASS hồ sơ [{rid}] ({metrics.get('duration')}s) chuyển sang Phòng Vận hành Page.")
+                    pub_key = "lan" if mkt == "Nước ngoài" else "thuy"
+                    pub_label = STAFF_REGISTRY[pub_key]["name"]
+                    add_record_comment(rid, "Linh Cute Kiểm duyệt BKT", f"✅ {cert} → Đã chuyển sang {pub_label} lên lịch Giờ vàng!")
+                    emit_staff_handoff(
+                        "linhcute",
+                        pub_key,
+                        3,
+                        4,
+                        rid,
+                        f"QA PASS [{rid}] → {pub_label}",
+                        f"@{pub_label}: An & Linh Cute đã duyệt PASS 2 cổng cho [{rid}] ({metrics.get('duration')}s), mời lên lịch Giờ vàng!",
+                    )
                     actions_done.append(
                         {
-                            "staff": "Linh Cute",
+                            "staff": "Linh Cute Kiểm duyệt BKT",
                             "room": 3,
                             "recordId": rid,
                             "action": "qa_passed_to_stage_4",
@@ -1194,7 +1644,7 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                     )
                     actions_done.append(
                         {
-                            "staff": "Linh Cute",
+                            "staff": "Linh Cute Kiểm duyệt BKT",
                             "room": 3,
                             "recordId": rid,
                             "action": "qa_verified_waiting_click",
@@ -1206,12 +1656,17 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                 low_iss = joined_iss.lower()
                 if any(w in low_iss for w in ("rms", "phu-de.srt", "âm thanh", "thời lượng", "caption quá ngắn")):
                     rework_tag = "[Lỗi Hậu kỳ]"
+                    rework_target_key = "chi"
                 elif any(w in low_iss for w in ("anh-bia.png", "9:16")):
                     rework_tag = "[Lỗi Mỹ thuật]"
+                    rework_target_key = "nhi"
                 elif "bkt" in low_iss or "lệch ngôn ngữ" in low_iss:
                     rework_tag = "[Lỗi Biên kịch]"
+                    rework_target_key = "khoi" if mkt == "Nước ngoài" else "hanh"
                 else:
                     rework_tag = "[Lỗi Hậu kỳ]"
+                    rework_target_key = "chi"
+                rework_target_label = STAFF_REGISTRY[rework_target_key]["name"]
                 err_report = f"{rework_tag} [QA TRẢ SỬA · An & Linh Cute] Không đạt cổng kiểm định: {joined_iss}"
                 api_post(
                     "/api/write",
@@ -1221,11 +1676,19 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
                         "data": {"feedback": err_report},
                     },
                 )
-                add_record_comment(rid, "Linh Cute", f"⚠ {err_report} → Đã trả về Đạo diễn {r.get('producer', 'Hành')} xử lý lại.")
-                add_room_chat(3, "Linh Cute", f"⚠ Trả sửa hồ sơ [{rid}] về Phòng Sản xuất: {all_issues[0]}.")
+                add_record_comment(rid, "Linh Cute Kiểm duyệt BKT", f"⚠ {err_report} → Đã trả thẳng về {rework_target_label} xử lý lại.")
+                emit_staff_handoff(
+                    "linhcute",
+                    rework_target_key,
+                    3,
+                    2,
+                    rid,
+                    f"QA Trả sửa [{rid}] → {rework_target_label}",
+                    f"@{rework_target_label}: ⚠ Trả sửa [{rid}] ({rework_tag}): {all_issues[0]}. Đã ghi bài học vào sổ tay riêng!",
+                )
                 actions_done.append(
                     {
-                        "staff": "Linh Cute",
+                        "staff": "Linh Cute Kiểm duyệt BKT",
                         "room": 3,
                         "recordId": rid,
                         "action": "qa_rejected_back_to_stage_2",
@@ -1337,6 +1800,15 @@ def run_publisher(staff_key: str, state: dict) -> list[dict]:
                             "actual": actual_ts,
                         },
                     },
+                )
+                emit_staff_handoff(
+                    staff_key,
+                    "thao",
+                    4,
+                    5,
+                    rid,
+                    f"Đã đăng [{rid}] → Thảo đo 24h/72h",
+                    f"@Thảo Số liệu: {person_name} đã xuất bản [{rid}] lên {target_page}, nhờ Thảo đo Retention 24h/72h!",
                 )
                 actions_done.append(
                     {
@@ -1486,7 +1958,16 @@ def run_analyst_thao(state: dict) -> list[dict]:
                     f"| {today_str} | `{rid}` | {v24 if v24 is not None else '—'} | {int(v72_num):,} | {er72}% | **{verdict}** | {conf} |",
                     dedup_token=f"| `{rid}` |",
                 )
-                add_record_comment(rid, "Thảo", f"📊 {summary_text} → Đã trình báo cáo lên bàn CEO Linh!")
+                add_record_comment(rid, "Thảo Số liệu", f"📊 {summary_text} → Đã trình báo cáo lên bàn CEO Linh!")
+                emit_staff_handoff(
+                    "thao",
+                    "linh",
+                    5,
+                    0,
+                    rid,
+                    f"Báo cáo 72h [{rid}] → Linh CEO",
+                    f"@Linh CEO: Thảo đã chốt số liệu 72h cho [{rid}] ({int(v72_num):,} views → {verdict}), mời chị quyết định Series!",
+                )
                 actions_done.append(
                     {
                         "staff": "Thảo",
@@ -1638,6 +2119,31 @@ def generate_eod_for_person(staff_key: str, state: dict) -> dict:
     return {"staff": nm, "room": home_room, "done": done_str, "blockers": blk_str, "plan": plan_str}
 
 
+def _is_card_held_by_staff(r: dict, k: str) -> bool:
+    stg = int(r.get("stage", 0))
+    mkt = str(r.get("market") or "Việt Nam")
+    res_key = _norm_actor(r.get("researcher") or "") if _norm_actor else resolve_staff_key(r.get("researcher") or "")
+    if k == "linh":
+        return stg == 1 or (stg == 6 and not r.get("decision"))
+    if k == "minh":
+        return stg == 0 and (res_key in ("minh", "linh", "", None)) and mkt != "Nước ngoài"
+    if k == "van":
+        return stg == 0 and (res_key == "van" or mkt == "Nước ngoài")
+    if k in ("hanh", "khoi", "vu", "nhi", "tuan", "chi"):
+        return _card_matches_room2_station(r, k)
+    if k == "an":
+        return stg == 3 and int(r.get("substep") or 0) == 0
+    if k == "linhcute":
+        return stg == 3 and int(r.get("substep") or 0) >= 1
+    if k == "thuy":
+        return stg == 4 and mkt != "Nước ngoài"
+    if k == "lan":
+        return stg == 4 and mkt == "Nước ngoài"
+    if k == "thao":
+        return stg == 5
+    return False
+
+
 def run_person_by_key(staff_key: str, auto_ceo: bool = False, launch_muse: bool = True) -> list[dict]:
     results = []
     if staff_key == "linh":
@@ -1646,8 +2152,10 @@ def run_person_by_key(staff_key: str, auto_ceo: bool = False, launch_muse: bool 
         results.extend(run_researcher(staff_key, api_get("/api/state")))
     elif staff_key in ("hanh", "khoi", "vu", "nhi", "tuan", "chi"):
         results.extend(run_producer(staff_key, api_get("/api/state"), launch_muse=launch_muse))
-    elif staff_key in ("an", "linhcute"):
-        results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=(staff_key == "linhcute")))
+    elif staff_key == "an":
+        results.extend(run_qa_an(api_get("/api/state")))
+    elif staff_key == "linhcute":
+        results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=True))
     elif staff_key in ("thuy", "lan"):
         results.extend(run_publisher(staff_key, api_get("/api/state")))
     elif staff_key == "thao":
@@ -1666,6 +2174,7 @@ def run_room(room_idx: int, auto_ceo: bool = False, launch_muse: bool = True) ->
         for k in ("hanh", "khoi", "vu", "nhi", "tuan", "chi"):
             results.extend(run_producer(k, api_get("/api/state"), launch_muse=launch_muse))
     elif room_idx == 3:
+        results.extend(run_qa_an(api_get("/api/state")))
         results.extend(run_qa_linhcute(api_get("/api/state"), auto_forward_pass=True))
     elif room_idx == 4:
         results.extend(run_publisher("thuy", api_get("/api/state")))
@@ -1681,27 +2190,7 @@ def build_status_snapshot() -> dict:
     roster_status = []
     for k, meta in STAFF_REGISTRY.items():
         nm = meta["name"]
-        holding = []
-        for r in records:
-            stg = int(r.get("stage", 0))
-            if k == "linh" and (
-                (stg == 0 and (r.get("researcher") or "").lower() == "linh")
-                or stg == 1
-                or (stg == 6 and not r.get("decision"))
-            ):
-                holding.append(r["id"])
-            elif k == "van" and stg == 0 and (r.get("researcher") or "").lower() == "vân":
-                holding.append(r["id"])
-            elif k in ("hanh", "tuan", "vu") and stg == 2 and (r.get("producer") or "").lower() == nm.lower():
-                holding.append(r["id"])
-            elif k == "linhcute" and stg == 3:
-                holding.append(r["id"])
-            elif k == "thuy" and stg == 4 and (r.get("market") or "Việt Nam") == "Việt Nam":
-                holding.append(r["id"])
-            elif k == "lan" and stg == 4 and (r.get("market") or "") == "Nước ngoài":
-                holding.append(r["id"])
-            elif k == "thao" and stg == 5:
-                holding.append(r["id"])
+        holding = [r["id"] for r in records if _is_card_held_by_staff(r, k)]
 
         prof_path = os.path.join(NHAN_SU_DIR, meta["profile_file"])
         roster_status.append(

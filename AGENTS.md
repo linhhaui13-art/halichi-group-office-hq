@@ -1,17 +1,21 @@
-# AGENTS.md — Quy tắc vận hành Văn phòng ảo HQ (`03-halichi-group-office-hq`)
+# AGENTS.md — Quy tắc vận hành Văn phòng ảo HQ (`03-halichi-group-office-hq` · v2.2)
 
-## 1. Lệnh nhanh "cập nhật code" trên máy Team
-Khi người dùng gõ **"cập nhật code"** (hoặc `cap nhat code`, `update code`, `pull code`), AI **bắt buộc** thực hiện tuần tự tại thư mục gốc repo này:
+Chủ dự án: **Ethan (Phạm Tuấn Vũ)**. Giao tiếp bằng tiếng Việt, ngắn gọn, phản biện có dẫn chứng (`[Chắc]` / `[Khả năng cao]` / `[Giả thuyết]`), luôn kèm giải pháp.
 
-1. **Kéo code mới nhất từ Git**:
+---
+
+## 1. Lệnh nhanh `"cập nhật code"` trên máy Team
+Khi thành viên gõ **"cập nhật code"** (`cap nhat code`, `update code`, `pull code`), thực hiện tuần tự tại thư mục gốc repo này:
+
+1. **Kéo code + Bộ nhớ & Wiki mới nhất từ Git**:
    ```powershell
-   git pull origin main
+   git pull --rebase --autostash origin main
    ```
-2. **Cài đặt & đồng bộ môi trường (không chặn `pause`)**:
+2. **Cài đặt & đồng bộ môi trường Python (không chặn `pause`)**:
    ```powershell
    .\Cai-Dat-Moi-Truong.bat --auto
    ```
-3. **Khởi động Văn phòng ảo (hoặc khởi động lại nếu `backend/server.ps1` vừa thay đổi)**:
+3. **Khởi động Văn phòng ảo cổng `8787`**:
    ```powershell
    $listening = Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue
    if (-not $listening) {
@@ -20,12 +24,40 @@ Khi người dùng gõ **"cập nhật code"** (hoặc `cap nhat code`, `update 
        Start-Process "http://localhost:8787"
    }
    ```
-4. Xác nhận `http://localhost:8787/` trả về HTTP `200` và báo ngắn gọn kết quả.
+4. Kiểm tra `http://localhost:8787/api/cloud-sync` trả về HTTP `200` và báo ngắn gọn kết quả.
 
-## 2. Bản đồ Phân khu Nội bộ
-- `backend/server.ps1`: HTTP Server cổng `8787` (lưu ý luôn giữ mã hóa **UTF-8 with BOM** để tương thích Windows PowerShell 5.1).
-- `backend/ai_staff_dispatcher.py`: Bộ điều phối 9 Nhân sự AI (`Linh`, `Vân`, `Hành`, `Tuân`, `Vũ`, `Linh Cute`, `Thủy`, `Lan`, `Thảo`).
-- `backend/muse_film_worker.py` & `backend/antigravity_director.py`: Cầu nối sản xuất phim tự động với `HaHanhNhi-XuongSanXuatFilmViet`.
-- `nhan-su/`: Hồ sơ chi tiết từng nhân sự AI (`.md`).
-- `quy-trinh/`: SOP liên phòng ban.
-- `public/` & `docs/`: Khi sửa `public/app.js`, `index.html`, `style.css`, luôn đồng bộ bản sao sang `docs/` để giữ GitHub Pages khớp 100%.
+---
+
+## 2. Kiến trúc 6 Phòng × 14 Nhân sự AI Độc lập (`1 — 2 — 6 — 2 — 2 — 1`)
+Tuyệt đối loại trừ kênh tin tức `tin-nay-nghia-la-gi` (`@tinnaynghialagi`) khỏi mọi luồng Phim AI, Bộ nhớ 3 Tầng và Tủ sách Wiki.
+
+| Phòng | Nhân sự (`key` — Tên hiển thị) | Vai trò & Trạm (`stage` / `substep`) |
+|---|---|---|
+| **Phòng 0 — Điều hành** | `linh` (**Linh CEO**) | Tổng Đạo diễn · Phản biện Concept (`stage 1 → 2`) & Chốt Series 72h (`stage 6`) |
+| **Phòng 1 — Nghiên cứu** | `minh` (**Minh Xu hướng Việt**), `van` (**Vân Xu hướng Ngoại**) | Giải phẫu 14 yếu tố & Lên Concept nguyên gốc 100% (`stage 0 → 1`) |
+| **Phòng 2 — Sản xuất 9:16** | `hanh` (**Hạnh Biên kịch Việt** · `substep 0` VN)<br/>`khoi` (**Khôi Biên kịch Mỹ** · `substep 0` US)<br/>`vu` (**Vũ Đạo diễn** · `substep 1`)<br/>`nhi` (**Nhi Mỹ thuật** · `substep 2`)<br/>`tuan` (**Tuân Quay AI** · `substep 3`)<br/>`chi` (**Chi Hậu kỳ** · `substep 4`) | Dây chuyền 5 trạm tự động bàn giao & phản biện nội bộ (`stage 2`: Kịch bản 5 nhịp → Shotlist 20 cảnh trục `180°` → Khóa DNA & Safe Zone → Muse I2V & Giọng Hz → Dựng `-14 LUFS`) |
+| **Phòng 3 — Kiểm duyệt** | `an` (**An Kiểm duyệt Kỹ thuật**), `linhcute` (**Linh Cute Kiểm duyệt BKT**) | Hội ý kiểm chéo 2 cổng: Kỹ thuật (`9:16`, Safe Zone, Audio RMS, SRT) + Chính sách xanh BKT (`stage 3 → 4` hoặc trả sửa đúng `substep 0..4`) |
+| **Phòng 4 — Vận hành Page** | `thuy` (**Thủy Page Việt**), `lan` (**Lan Page Ngoại**) | Lên lịch Giờ vàng VN / US EST-PST & bàn giao thư mục `da-dang/` (`stage 4 → 5`) |
+| **Phòng 5 — Số liệu** | `thao` (**Thảo Số liệu**) | Đo Retention 24h/72h (`3s Hook Rate`, `15s Drop-off`, `Completion Rate`) trình CEO (`stage 5 → 6`) |
+
+---
+
+## 3. Bản đồ Phân khu Kỹ thuật (v2.2 — Giai đoạn 2)
+- `backend/app.py`: Máy chủ trung tâm Python (`aiohttp` + SQLite WAL `data/office.db` + WebSocket `/ws` cổng `8787`).
+- `backend/ai_staff_dispatcher.py`: Bộ điều phối ca trực & chuyền trạm tự động 14 Nhân sự AI (`status`, `profiles`, `run --person / --room / --all`).
+- `backend/core/`:
+  - `rules.py` & `database.py`: Luật phân quyền, kho SQLite WAL và định tuyến trả sửa thông minh `resolve_qa_rework_target`.
+  - `memory_manager.py` & `wiki_vault.py`: Bộ nhớ Sống 3 Tầng (`bo-nho/`, FTS5) + Tủ sách Obsidian 1-hop (`tri-thuc/`).
+  - `brain_sync.py`: Tự động `git pull` (5 phút/lần) và `git push` (debounce 30s) riêng 2 thư mục `bo-nho/` & `tri-thuc/` (`0` token AI).
+  - `agy_engine.py`: Bộ gọi AI thuê bao `agy.exe` (`0đ` phí API lẻ), tự động tiêm kỹ năng từ `.agents/skills/*/SKILL.md`.
+  - `room_bus.py`: Bộ đàm đối thoại `@mention` & hội ý đa nhân sự trong `roomChats` (khóa cứng tối đa `2 vòng` phản biện/lượt để chống lặp vô hạn).
+  - `tunnel_manager.py`: Quản lý đường truyền Team Realtime qua Cloudflare Tunnel (`cloudflared`) kèm lớp bảo vệ **Mã PIN Văn phòng**.
+  - `telegram_bridge.py`: Cầu nối Bot Telegram báo tin & duyệt bài 1 chạm từ điện thoại (`stage 1`, `stage 3`, `stage 6`), lưu khóa mật cục bộ tại `config.local.json` (`.gitignore`).
+- `.agents/skills/`: 9 bộ kỹ năng làm phim ngắn 9:16 đóng gói sẵn theo repo.
+- `public/` & `docs/`: Giao diện Web Văn phòng ảo + Sa bàn hoạt ảnh bàn giao trực tiếp. Mọi chỉnh sửa ở `public/` bắt buộc chạy `python backend/sync_docs.py` để đồng bộ sang `docs/`.
+
+---
+
+## 4. Điều phối Đa Nhân sự khi mở riêng repo này trong Antigravity
+1. Đọc skill `.agents/skills/dieu-hanh-nhan-su-van-phong-ao/SKILL.md` trước khi điều phối liên phòng.
+2. Có thể kích hoạt dây chuyền qua API/CLI (`python backend/ai_staff_dispatcher.py run --room 2 --no-muse`), gõ `@tên_nhân_sự` trong Chat Phòng trên `http://localhost:8787/`, hoặc tách Subagent theo đúng hồ sơ `nhan-su/<ten>.md` rồi ghi kết quả qua HTTP API cổng `8787` để giao diện Web nhảy trạng thái trực tiếp.

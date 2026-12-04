@@ -1,0 +1,5 @@
+name: "fb_dual_trend_scout"
+title: "HALICHI Dual-Radar Facebook Page & Group Trend Scout (VN & US)"
+description: "Scan competitor Facebook Pages (Reels/Video outliers >=3x baseline) AND public Facebook Groups (high-debate drama/story posts) for Vietnam or US markets, analyze 14 viral factors, fuse group conflict with Reels 3s hooks into 100% original CMP-safe Micro-Drama briefs, and emit structured HALICHI_RADAR_JSON."
+category: "Work and knowledge"
+include_in_prompt: true

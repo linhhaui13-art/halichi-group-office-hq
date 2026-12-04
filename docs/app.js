@@ -515,17 +515,50 @@ const late = (r) =>
     (r.stage === 5 &&
       [24, 72].some((h) => r['v' + h] == null && r.actual && Date.parse(instant(r.actual)) + h * 36e5 < Date.now())));
 
+function normStaffKeyUi(raw) {
+  const s = String(raw || '').trim().toLocaleLowerCase('vi');
+  if (!s) return '';
+  if (s.includes('linh cute') || s === 'linhcute' || s.includes('s-kd-linhcute')) return 'linhcute';
+  if (s.startsWith('khôi') || s.startsWith('khoi') || s.includes('s-sx-khoi')) return 'khoi';
+  if (s.startsWith('hạnh') || s.startsWith('hành') || s === 'hanh' || s.includes('s-sx-hanh')) return 'hanh';
+  if (s.startsWith('minh') || s.includes('s-nc-minh')) return 'minh';
+  if (s.startsWith('vân') || s.startsWith('van') || s.includes('s-nc-van')) return 'van';
+  if (s.startsWith('vũ') || s.startsWith('vu') || s.includes('s-sx-vu')) return 'vu';
+  if (s.startsWith('nhi') || s.includes('s-sx-nhi')) return 'nhi';
+  if (s.startsWith('tuân') || s.startsWith('tuan') || s.includes('s-sx-tuan')) return 'tuan';
+  if (s.startsWith('chi') || s.includes('s-sx-chi')) return 'chi';
+  if (s === 'an' || s.startsWith('an ') || s.includes('s-kd-an')) return 'an';
+  if (s.startsWith('thủy') || s.startsWith('thuy') || s.includes('s-vh-thuy')) return 'thuy';
+  if (s.startsWith('lan') || s.includes('s-vh-lan')) return 'lan';
+  if (s.startsWith('thảo') || s.startsWith('thao') || s.includes('s-dl-thao')) return 'thao';
+  if (s.startsWith('linh') || s.includes('s-ceo-linh')) return 'linh';
+  return s;
+}
+
+function crossRoomHint(roomIdx) {
+  const hints = [
+    'Phản biện Concept & Chốt 72h',
+    'Minh (VN) · Vân (US)',
+    '5 trạm: Hạnh/Khôi → Vũ → Nhi → Tuân → Chi',
+    '2 cổng: An (Kỹ thuật) ⇄ Linh Cute (BKT)',
+    'Thủy (VN) · Lan (US EST/PST)',
+    'Retention 24h / 72h',
+  ];
+  return `<span class="v2-mention-hint">⚡ ${esc(hints[roomIdx] || '')}</span>`;
+}
+
 const owner = (r) => {
-  if (r.kind === 'issue') return 'Linh';
-  const r0 = staff[0]?.[0]?.name || 'Linh';
-  const r3 = staff[3]?.[0]?.name || 'Linh Cute';
-  const r5 = staff[5]?.[0]?.name || 'Thảo';
-  const pubVN = staff[4]?.[0]?.name || 'Thủy';
-  const pubInt = staff[4]?.[1]?.name || staff[4]?.[0]?.name || 'Lan';
+  if (r.kind === 'issue') return 'Linh CEO';
+  const r0 = staff[0]?.[0]?.name || 'Linh CEO';
+  const r3 = Number(r.substep || 0) >= 1 ? (staff[3]?.[1]?.name || 'Linh Cute Kiểm duyệt BKT') : (staff[3]?.[0]?.name || 'An Kiểm duyệt Kỹ thuật');
+  const r5 = staff[5]?.[0]?.name || 'Thảo Số liệu';
+  const pubVN = staff[4]?.[0]?.name || 'Thủy Page Việt';
+  const pubInt = staff[4]?.[1]?.name || staff[4]?.[0]?.name || 'Lan Page Ngoại';
+  const resDef = r.market === 'Nước ngoài' ? 'Vân Xu hướng Ngoại' : 'Minh Xu hướng Việt';
   return [
-    r.researcher || 'Linh',
+    r.researcher || resDef,
     r0,
-    r.producer || 'Hành',
+    r.producer || 'Hạnh Biên kịch Việt',
     r3,
     r.market === 'Việt Nam' ? pubVN : pubInt,
     r5,
@@ -546,27 +579,42 @@ const peopleLabel = (n) => (staff[n] || []).map((p) => p.name).join(' · ') || '
 
 const cnt = (n) => items.filter((r) => belongs(r, n) && active(r)).length;
 
-// Exact tasks currently handled by a specific person inside a specific room
+// Exact tasks currently handled by a specific person inside a specific room (14-staff substep-aware)
 function personTasks(roomIdx, personName) {
+  const pk = normStaffKeyUi(personName);
   return items.filter((r) => {
     if (!active(r) || !belongs(r, roomIdx)) return false;
     if (roomIdx === 0) {
-      return sameName(personName, staff[0]?.[0]?.name || 'Linh') || sameName(owner(r), personName);
+      return pk === 'linh' || sameName(owner(r), personName);
     }
     if (roomIdx === 1) {
-      return r.kind !== 'issue' && r.stage === 0 && sameName(r.researcher, personName);
+      if (r.kind === 'issue' || r.stage !== 0) return false;
+      const rk = normStaffKeyUi(r.researcher);
+      if (rk === pk) return true;
+      return (!rk || rk === 'linh') && (r.market === 'Nước ngoài' ? pk === 'van' : pk === 'minh');
     }
     if (roomIdx === 2) {
-      return r.kind !== 'issue' && r.stage === 2 && sameName(r.producer, personName);
+      if (r.kind === 'issue' || r.stage !== 2) return false;
+      const sub = Number(r.substep || 0);
+      const prodK = normStaffKeyUi(r.producer);
+      if (prodK === pk) return true;
+      if (sub === 0) return r.market === 'Nước ngoài' ? pk === 'khoi' : pk === 'hanh';
+      if (sub === 1) return pk === 'vu';
+      if (sub === 2) return pk === 'nhi';
+      if (sub === 3) return pk === 'tuan';
+      if (sub >= 4) return pk === 'chi';
+      return false;
     }
     if (roomIdx === 3) {
-      return r.kind !== 'issue' && r.stage === 3 && (sameName(personName, staff[3]?.[0]?.name || 'Linh Cute') || sameName(owner(r), personName));
+      if (r.kind === 'issue' || r.stage !== 3) return false;
+      return Number(r.substep || 0) === 0 ? pk === 'an' : pk === 'linhcute';
     }
     if (roomIdx === 4) {
-      return r.kind !== 'issue' && r.stage === 4 && sameName(owner(r), personName);
+      if (r.kind === 'issue' || r.stage !== 4) return false;
+      return r.market === 'Nước ngoài' ? pk === 'lan' : pk === 'thuy';
     }
     if (roomIdx === 5) {
-      return r.kind !== 'issue' && r.stage === 5 && (sameName(personName, staff[5]?.[0]?.name || 'Thảo') || sameName(owner(r), personName));
+      return r.kind !== 'issue' && r.stage === 5 && (pk === 'thao' || sameName(owner(r), personName));
     }
     return false;
   });
@@ -1325,22 +1373,27 @@ function draw() {
 
     const rmMtg = meetings.find((m) => Number(m.room) === room) || { active: false, link: 'https://meet.jit.si/Halichi-Phong-' + room };
     const chatMsgs = (roomChats && roomChats[String(room)]) || [];
-    const roomChatHtml = `<div class="chat-box">
+    const mentionChipsHtml = [
+      ...(rmStaff.length > 1 ? [`<button type="button" class="v2-mention-chip all" data-mention-tag="@Cả phòng ">🗣 @Họp cả phòng (tối đa 2 lượt)</button>`] : []),
+      ...rmStaff.map((p) => `<button type="button" class="v2-mention-chip" data-mention-tag="@${esc(p.name)} ">@${esc(p.name)}</button>`), crossRoomHint(room),
+    ].join('');
+    const roomChatHtml = `<div class="chat-box" data-room-chat-box="${room}">
       <div class="head" style="padding:0 0 6px">
-        <h3 style="margin:0">Trao đổi nội bộ · ${esc(short[room])}</h3>
+        <h3 style="margin:0">Bộ đàm Nội phòng & Hội ý AI · ${esc(short[room])}</h3>
         <a href="${esc(rmMtg.link)}" target="_blank" rel="noopener" style="font-size:12.5px">↗ Mở phòng gọi Video riêng (${esc(short[room])})</a>
       </div>
-      <div class="chat-messages">
+      <div class="v2-mention-bar">${mentionChipsHtml}</div>
+      <div class="chat-messages" id="roomChatFeed">
         ${
           chatMsgs.length
             ? chatMsgs
-                .map((m) => `<div class="chat-msg"><b>${esc(m.by)}:</b>${esc(m.text)}<small>${fmt(m.t)}</small></div>`)
+                .map((m) => `<div class="chat-msg ${m.aiGenerated ? 'is-ai-msg' : ''}"><b>${esc(m.by)}${m.aiGenerated ? ' <span class="v2-ai-tag">AI</span>' : ''}:</b> ${esc(m.text)}<small>${fmt(m.t)}</small></div>`)
                 .join('')
-            : '<p class="muted" style="padding:6px 0">Chưa có tin nhắn trong phòng này.</p>'
+            : '<p class="muted" style="padding:6px 0">Chưa có tin nhắn. Bấm @Tên nhân sự ở trên để gọi AI trao đổi trực tiếp.</p>'
         }
       </div>
       <form id="roomChatForm" data-room="${room}" class="chat-form">
-        <input name="text" placeholder="Nhắn nhanh cho thành viên ${esc(short[room])} dưới tên ${esc(currentProfile.name)}…" required>
+        <input name="text" placeholder="Gõ @Tên nhân sự để giao việc / hội ý trực tiếp dưới tên ${esc(currentProfile.name)}…" required>
         <button type="submit" class="primary">Gửi</button>
       </form>
     </div>`;
@@ -1359,6 +1412,7 @@ function draw() {
             <button type="button" data-rmode="kanban" class="${roomViewMode === 'kanban' ? 'sel' : ''}">Bảng luồng 4 bước</button>
             <button type="button" data-rmode="list" class="${roomViewMode === 'list' ? 'sel' : ''}">Danh sách</button>
           </div>
+          ${room === 1 ? `<button type="button" class="primary" data-radar-modal="vn" title="Mở Trạm Muse Meta quét tự động Page Reels đối thủ & Hội Nhóm Facebook cho Minh (VN) và Vân (US)">📡 Radar Kép Muse (Page + Nhóm)</button>` : ''}
           ${room === 3 ? `<button type="button" class="primary" data-v2-demo-moment="1">Thử khoảnh khắc học bài (Hộp cát)</button>` : ''}
           <button type="button" data-knock="${room}">Gõ cửa</button>
           <button type="button" data-meet-toggle="${room}">${rmMtg.active ? 'Tắt họp' : 'Bật họp'}</button>
@@ -1924,6 +1978,13 @@ function openPersonModal(roomIdx, personId) {
             Giao AI ${esc(p.name)} xử lý việc ngay
           </button>
           ${
+            (sKey === 'minh' || sKey === 'van') && roomIdx === 1
+              ? `<button type="button" data-radar-modal="${sKey === 'van' ? 'us' : 'vn'}" title="Mở Trạm Muse Meta quét Page Reels đối thủ + Hội Nhóm Facebook">
+                  📡 Quét Radar Kép Muse
+                </button>`
+              : ''
+          }
+          ${
             sKey === 'linh' && roomIdx === 0
               ? `<button type="button" data-ai-run-person="linh" data-auto-ceo="1" data-proom="0" data-pid="${esc(p.id)}" title="Tự động duyệt các Key đạt chuẩn ở Phòng CEO & giao cho Đạo diễn rảnh ghế">
                   Duyệt & Giao Sản xuất tự động
@@ -2269,8 +2330,8 @@ function localApiFallback(path, body) {
   if (path === 'state') return st;
   if (path === 'records') return st.records;
   if (path === 'ai-staff/profiles') return { ok: true, profiles: DEFAULT_AI_PROFILES };
-  if (path === 'ai-staff/run') {
-    throw Error('Cần chạy server.ps1 trên máy (http://localhost:8787) để kích hoạt Worker Nhân sự AI thực thi thật!');
+  if (path === 'ai-staff/run' || path === 'radar-scan' || path === 'radar-status') {
+    throw Error('Cần chạy server.ps1 trên máy (http://localhost:8787) để kích hoạt Worker Nhân sự AI & Trạm Muse Meta thực thi thật!');
   }
   if (path === 'roles') {
     st.roles.reviewer = body.reviewer;
@@ -2815,6 +2876,119 @@ document.addEventListener('click', async (e) => {
       b.disabled = false;
       b.textContent = prevTxt;
     }
+  } else if (d.radarModal) {
+    const defMkt = d.radarModal === 'us' ? 'us' : 'vn';
+    openModal(`
+      <div class="kicker">PHÒNG 1 · RADAR KÉP MUSE AI (META)</div>
+      <h2>📡 Quét Tự Động Page Đối Thủ &amp; Hội Nhóm Facebook</h2>
+      <p class="muted" style="margin-bottom:10px">
+        Dùng cửa sổ Chrome riêng của <b>Trạm Muse Meta</b> (tách khỏi Chrome cá nhân) để quét cả <b>Page Reels đối thủ (&gt;=3x view)</b> lẫn <b>Hội Nhóm tranh luận 2 chiều</b>, tự chấm điểm 0–100 và đẩy thẳng hồ sơ Hạng S/A lên Phòng 1 trình Linh CEO.
+      </p>
+      <div id="radarStatusBox" style="padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:12.5px;margin-bottom:12px">
+        Đang kiểm tra trạng thái Chrome Trạm Muse &amp; Tiện ích...
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+        <label style="display:block;font-size:12.5px">
+          <b>Thị trường &amp; Nhân sự:</b>
+          <select id="radarMarketSel" style="width:100%;margin-top:4px;padding:7px;border-radius:8px">
+            <option value="vn" ${defMkt === 'vn' ? 'selected' : ''}>🇻🇳 Việt Nam — Minh Xu hướng Việt</option>
+            <option value="us" ${defMkt === 'us' ? 'selected' : ''}>🇺🇸 Mỹ (US) — Vân Xu hướng Ngoại</option>
+          </select>
+        </label>
+        <label style="display:block;font-size:12.5px">
+          <b>Nguồn quét Facebook:</b>
+          <select id="radarModeSel" style="width:100%;margin-top:4px;padding:7px;border-radius:8px">
+            <option value="both" selected>🔥 Cả Page Reels Đối Thủ + Hội Nhóm</option>
+            <option value="pages">🎬 Chỉ Page Reels Đối Thủ</option>
+            <option value="groups">💬 Chỉ Hội Nhóm Facebook</option>
+          </select>
+        </label>
+      </div>
+      <div class="actions" style="flex-wrap:wrap;gap:8px">
+        <button type="button" data-radar-setup="1">🔑 Bước 1: Mở Chrome Trạm Muse (Đăng nhập Muse + FB + Tiện ích)</button>
+        <button type="button" class="primary" data-radar-scan="1">🚀 Bước 2: Chạy Quét Radar Kép Tự Động</button>
+        <button type="button" data-radar-prompt="1">📋 Xem / Copy Lệnh Quét Tay</button>
+      </div>
+      <div id="radarOutputBox" style="margin-top:10px"></div>
+    `);
+    try {
+      const stR = await api('radar-status');
+      const box = $('#radarStatusBox');
+      if (box) {
+        const extBadge = stR.extension_installed
+          ? '<span class="chip work">✓ Đã cài Tiện ích Muse from Meta</span>'
+          : '<span class="chip chill">⚠ Chưa cài Tiện ích Muse from Meta (bấm Bước 1)</span>';
+        const profBadge = stR.profile_initialized
+          ? '<span class="chip work">✓ Đã tạo Profile Chrome riêng</span>'
+          : '<span class="chip chill">⚠ Chưa đăng nhập lần đầu (bấm Bước 1)</span>';
+        const zipBadge = stR.skill_zip_ready
+          ? '<span class="chip work">✓ Gói Skill Radar Kép sẵn sàng</span>'
+          : '<span class="chip chill">Chưa đóng gói Skill</span>';
+        box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${profBadge} ${extBadge} ${zipBadge}</div>
+          <div class="muted" style="font-size:12px">Hàng đợi bàn nháp: Minh (<b>${stR.minh_queue_count || 0}</b>) · Vân (<b>${stR.van_queue_count || 0}</b>) · Cấu hình nguồn: <code>data/watchlist_radar.json</code></div>`;
+      }
+    } catch (err) {
+      const box = $('#radarStatusBox');
+      if (box) box.innerHTML = `<span style="color:#fca5a5">${esc(err.message)}</span>`;
+    }
+  } else if (d.radarSetup) {
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = 'Đang mở Chrome Trạm Muse…';
+    try {
+      const res = await api('radar-scan', { action: 'setup' });
+      const out = $('#radarOutputBox');
+      if (out) {
+        out.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#064e3b;color:#ecfdf5;font-size:12.5px;line-height:1.5">
+          <b>✓ ${esc(res.message || 'Đã mở cửa sổ Chrome riêng Trạm Muse!')}</b>
+        </div>`;
+      }
+      toast('Đã mở cửa sổ Chrome Trạm Muse (3 tab: muse.ai, Tiện ích, Facebook)');
+    } catch (err) {
+      toast('Lỗi mở Chrome Trạm Muse: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.radarScan) {
+    const market = $('#radarMarketSel')?.value || 'vn';
+    const mode = $('#radarModeSel')?.value || 'both';
+    const prevTxt = b.textContent;
+    b.disabled = true;
+    b.textContent = 'Đang kích hoạt quét…';
+    try {
+      const res = await api('radar-scan', { action: 'scan', market, mode });
+      const out = $('#radarOutputBox');
+      if (out) {
+        out.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#1e3a8a;color:#eff6ff;font-size:12.5px;line-height:1.5">
+          <b>🚀 ${esc(res.message || 'Đã kích hoạt quét Radar Kép tự động!')}</b><br/>
+          <small>Nhật ký chạy ngầm: <code>${esc(res.logFile || '')}</code></small>
+        </div>`;
+      }
+      toast(`Đã kích hoạt Radar Kép (${market.toUpperCase()} · ${mode})!`);
+    } catch (err) {
+      toast('Lỗi chạy Radar Kép: ' + err.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = prevTxt;
+    }
+  } else if (d.radarPrompt) {
+    const market = $('#radarMarketSel')?.value || 'vn';
+    const mode = $('#radarModeSel')?.value || 'both';
+    try {
+      const res = await api('radar-scan', { action: 'prompt', market, mode });
+      const out = $('#radarOutputBox');
+      if (out) {
+        out.innerHTML = `<div style="font-size:12px;margin-bottom:4px;color:#93c5fd"><b>Lệnh Radar Kép chuẩn (${esc(market.toUpperCase())} · ${esc(mode)}):</b></div>
+          <textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:11.5px;padding:8px;border-radius:8px;background:#020617;color:#e2e8f0;border:1px solid #334155">${esc(res.prompt || '')}</textarea>`;
+      }
+      if (navigator.clipboard && res.prompt) {
+        navigator.clipboard.writeText(res.prompt).catch(() => {});
+        toast('Đã copy lệnh Radar Kép vào Clipboard!');
+      }
+    } catch (err) {
+      toast('Lỗi sinh lệnh Radar: ' + err.message);
+    }
   } else if (d.dismissToast) {
     $('#toast').style.display = 'none';
   } else if (d.closeModal) {
@@ -2967,10 +3141,16 @@ document.addEventListener('submit', async (e) => {
   if (f.id === 'roomChatForm') {
     e.preventDefault();
     const rm = f.dataset.room;
+    const inp = f.querySelector('input[name="text"]');
     const txt = new FormData(f).get('text');
-    await api('hub', { action: 'add_chat', room: rm, by: currentProfile.name, text: txt });
+    if (inp) inp.value = '';
+    const res = await api('hub', { action: 'add_chat', room: rm, by: currentProfile.name, text: txt });
     await sync();
-    toast('Đã gửi tin nhắn vào phòng');
+    if (res && Array.isArray(res.aiParticipants) && res.aiParticipants.length) {
+      toast(`🎙 Đã gửi — ${res.aiParticipants.length} nhân sự AI trong phòng đang phản hồi…`);
+    } else {
+      toast('Đã gửi tin nhắn vào phòng');
+    }
     return;
   }
 

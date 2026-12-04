@@ -1,154 +1,162 @@
 ---
 name: phan-tich-kenh-xu-huong-tai-tao-kich-ban
 description: >-
-  Phân tích chuyên sâu kênh lên xu hướng (Facebook Reels, TikTok, YouTube Shorts/Long)
-  để giải phẫu DNA kênh triệu view + 14 yếu tố cốt lõi, đề xuất 3 hướng chiến lược,
-  và tái tạo lại kịch bản mới 100% nguyên gốc (Original Content) chuẩn xanh chính sách
-  kiếm tiền theo công thức của kênh lên xu hướng. Kích hoạt khi người dùng gửi link kênh,
-  link video xu hướng, danh sách video, hoặc yêu cầu phân tích kênh / mổ xẻ xu hướng /
-  làm lại kịch bản theo kênh triệu view.
+  Kỹ năng Phòng 1 (Minh Xu hướng Việt & Vân Xu hướng Ngoại) — Radar Kép săn xu hướng trên cả
+  Page Reels Đối Thủ (Facebook Reels, TikTok, YouTube Shorts) VÀ Hội Nhóm Facebook (VN & US)
+  qua Muse AI (Meta) + Facebook Connector. Tự lọc video đột biến (>=3x) & bài hội nhóm tranh luận
+  cao, giải phẫu DNA kênh + 14 yếu tố triệu view, hợp lưu thành Concept Nguyên gốc 100% (xanh BKT)
+  và xuất Brief 3 Hook trình Linh CEO (stage 0 -> 1), kèm chế độ gọi lẻ viết kịch bản chi tiết.
 ---
 
-# Hướng Dẫn Kỹ Năng: Phân Tích Kênh Lên Xu Hướng & Tái Tạo Kịch Bản Triệu View (All-in-One)
+# Kỹ Năng Phòng 1: Radar Kép (Page Đối Thủ + Hội Nhóm) & Tái Tạo Kịch Bản Triệu View
 
-Kỹ năng này kết hợp **Giải phẫu DNA cấp độ Kênh (Channel Audit — 8 chỉ số)** và **Giải phẫu 14 Yếu tố Triệu View (Deep Viral Engine)**, vận hành nghiêm ngặt theo **3 GIAI ĐOẠN CÓ CỔNG DỪNG KIỂM SOÁT** để người dùng nắm trọn công thức kênh gốc trước khi sản xuất kịch bản mới chuẩn xanh kiếm tiền.
+Kỹ năng này vận hành **Radar Kép (Dual Radar)** cho **Phòng 1 — Nghiên cứu Xu hướng (`stage 0 → 1`)**:
+- **Luồng A — Quét Page Đối Thủ (Reels/Video):** Bắt video đột biến view (`>= 3.0x` trung bình Page) để rút **Hook thị giác `0–3s`, Đạo cụ mỏ neo `0.0s`, Nhịp cắt & Hormone cảm xúc**.
+- **Luồng B — Quét Hội Nhóm (Facebook Groups VN & US):** Bắt bài viết/tâm sự có **Comment tranh luận 2 chiều & Share bùng nổ** để rút **Cốt truyện đời thật, Mâu thuẫn dễ cãi nhau & Bình luận mồi tự nhiên**.
+- **Hợp lưu (Fusion Engine):** Lấy **chất liệu mâu thuẫn từ Hội Nhóm** bọc vào **cấu trúc Hook 3s & nhịp dựng triệu view của Page Reels** → tái tạo **100% Original Content** chuẩn xanh BKT.
 
 ---
 
-## QUY TẮC BẤT KHẢ XÂM PHẠM
+## 0. PHÂN LUỒNG 2 CHẾ ĐỘ VẬN HÀNH (CHỌN ĐÚNG TRƯỚC KHI CHẠY)
+
+| Chế độ | Khi nào kích hoạt | Phạm vi thực thi | Cổng dừng |
+|---|---|---|---|
+| **CHẾ ĐỘ 1 — PIPELINE PHÒNG 1 (`AUTO` · Mặc định cho Minh & Vân)** | Khi chạy trong dây chuyền Văn phòng ảo (`stage 0 → 1`), xử lý dữ liệu từ `muse_meta_scout_bridge.py` / `nhap-dang-lam.json` hoặc lệnh `run --room 1` | Quét/Đọc dữ liệu thật (Page + Group) → Chấm điểm Radar (0–100, Hạng S/A/B/C) → Giải phẫu 14 yếu tố rút gọn → **Xuất Brief + 3 Phương án Hook `0–3s` trình Linh CEO**. **KHÔNG viết phân cảnh chi tiết** (nhường Phòng 2: Hạnh/Khôi/Vũ). | **KHÔNG dừng hỏi** — xuất thẳng Brief chuẩn nộp `stage 1`. |
+| **CHẾ ĐỘ 2 — GỌI LẺ FULL SCRIPT (`MANUAL`)** | Khi người dùng chat trực tiếp gửi link kênh/video/nhóm và yêu cầu mổ xẻ hoặc viết kịch bản trọn gói | Chạy đủ **Giai đoạn 1 (Giải phẫu 2 tầng)** → **Giai đoạn 2 (3 Hướng chiến lược)** → Dừng chốt → **Giai đoạn 3 (Kịch bản chi tiết Khuôn A/B/C)**. | **Có cổng dừng** sau Giai đoạn 2 (trừ khi người dùng lệnh chạy gộp từ đầu). |
+
+---
+
+## 1. QUY TẮC BẤT KHẢ XÂM PHẠM
 
 1. **Trung thực dữ liệu gốc (Zero Hallucination):**
-   - Khi người dùng gửi **URL kênh / video mạng xã hội** (Facebook Reels, TikTok, YouTube): dùng công cụ trình duyệt (`browser`) hoặc tìm kiếm (`search_web`) để thu thập tiêu đề, mô tả, lượt xem, khung hình mở đầu, thời lượng và nội dung thực tế.
-   - Nếu nền tảng chặn đăng nhập hoặc dính CAPTCHA: **dừng thu thập tự động**, báo rõ cho người dùng và đề nghị họ gửi 3–5 tiêu đề / tóm tắt / lời thoại video cao view nhất của kênh. **Tuyệt đối không tự bịa số liệu hay nội dung kênh chưa xem.**
-2. **Kiểm soát cổng dừng (Strict Phase Gate):**
-   - Ở lượt đầu tiên khi nhận dữ liệu kênh/video, **CHỈ** thực hiện **Giai đoạn 1** (Giải phẫu Kênh + 14 Yếu tố) và **Giai đoạn 2** (Đề xuất 3 Hướng chiến lược), sau đó **TẠM DỪNG HỎI NGƯỜI DÙNG**. Tuyệt đối không tự ý viết tràn kịch bản khi người dùng chưa chốt hướng, thị trường và khung thời lượng.
-   - *Ngoại lệ duy nhất:* Người dùng chủ động ra lệnh chạy gộp từ đầu đến cuối trong câu lệnh mở màn.
+   - Ưu tiên dữ liệu quét thật từ **Trạm Muse Meta** (`data/muse_skills/fb_dual_trend_scout.zip` + `backend/muse_meta_scout_bridge.py`) đổ về `bo-nho/rieng/minh/nhap-dang-lam.json` (VN) hoặc `bo-nho/rieng/van/nhap-dang-lam.json` (US), cấu hình nguồn tại `data/watchlist_radar.json`.
+   - Khi quét trực tiếp URL kênh/nhóm bằng trình duyệt hoặc web search mà bị chặn login/CAPTCHA: **dừng thu thập tự động**, báo rõ để chạy qua Trạm Muse Meta hoặc nhận 3–5 mẫu thật từ người dùng. **Tuyệt đối không bịa link nguồn, không bịa số view/comment.**
+2. **Phân vai thị trường tuyệt đối (Minh VN vs. Vân US):**
+   - **Minh (`minh` — `vn-*`):** Quét Page Reels & Hội nhóm Việt Nam / Douyin Duanju (*gia đình, mẹ chồng nàng dâu, hào môn, hiếu thảo, lật mặt tay nghề*). Khóa văn hoá Việt thực tế, giọng Bắc Hà Nội.
+   - **Vân (`van` — `us-*`):** Quét Page Reels/Shorts & Hội nhóm Bắc Mỹ (*ReelShort, DramaBox, Family Drama US, AITA, HOA, Prenup, Trust Fund, Black Amex, Hidden Billionaire*). Cấm dịch máy mô-típ phong kiến Á Đông sang kênh Mỹ.
+   - **Loại trừ cứng:** Tuyệt đối không chạm vào `tin-nay-nghia-la-gi` (`@tinnaynghialagi`).
 3. **100% Tái tạo Nguyên gốc (Rebuild, Not Copy):**
-   - Giữ lại **Naked Engine** (mô hình xung đột, hormone cảm xúc, nhịp cắt, cơ chế giữ chân, cấu trúc Hook), nhưng **thay mới 100%** tên nhân vật, ngoại hình, bối cảnh cụ thể, đạo cụ mỏ neo và câu chữ lời thoại để đạt chuẩn *Original Content* trên Meta / TikTok / YouTube.
+   - Giữ lại **Naked Engine** (cấu trúc xung đột, hormone cảm xúc, nhịp cắt, cơ chế giữ chân, mô hình Hook), nhưng **thay mới 100%** tên nhân vật, ngoại hình, bối cảnh cụ thể, đạo cụ mỏ neo và câu chữ lời thoại để đạt chuẩn *Original Content* trên Meta / TikTok / YouTube.
 
 ---
 
-## GIAI ĐOẠN 1: GIẢI PHẪU KÊNH LÊN XU HƯỚNG (MẶC ĐỊNH KHI NHẬN KÊNH / VIDEO)
+## 2. CHUẨN RADAR KÉP & THANG CHẤM ĐIỂM TÍN HIỆU (0–100 ĐIỂM)
 
-Bắt buộc xuất đầy đủ **2 Tầng Giải Phẫu** theo cấu trúc dưới đây:
+Trước khi đưa tín hiệu vào giải phẫu, Phòng 1 lọc theo bộ tiêu chuẩn sau (được tính tự động trong `backend/muse_meta_scout_bridge.py`):
 
-### PHẦN 1A — Giải Phẫu DNA Cấp Độ Kênh (8 Chỉ Số Kênh Lên Xu Hướng)
-1. **Định vị Ngách & Tệp Khán Giả Mục Tiêu (Niche & Audience Persona):** Quốc gia & ngôn ngữ (VN / US / Global), độ tuổi, giới tính, nỗi đau hoặc khát khao thầm kín khiến người xem dừng lướt.
-2. **Nhận diện Hình ảnh & Nhân vật Thương hiệu (Visual & Character Signature):** Mô hình nhân vật (1 Host POV xuyên suốt / Cặp đôi cố định / Đa nhân vật theo mô típ); trang phục, bối cảnh, tone màu ánh sáng, góc máy và chất giọng nhận diện ngay trong `0.5s` đầu.
-3. **Giải mã Video Đột Biến Triệu View (Outlier vs. Baseline Analysis):** So sánh nhóm Top video nổ view cao nhất kênh với video trung bình để chỉ ra chính xác **"Biến số kích nổ đề xuất" (Outlier Trigger)**.
-4. **Trụ cột Nội dung & Ma trận Đề tài (Content Pillars):** 3–4 nhóm đề tài cốt lõi kênh lặp đi lặp lại để thuật toán phân phối đúng tệp (*Topic Authority*).
-5. **Định dạng & Nhịp độ Chuẩn của Kênh (Format & Pacing Signature):** Thời lượng vàng hiệu quả nhất (`15s` / `30s` / `60s` / `3 phút`), mật độ cắt cảnh (số giây/cut), tỷ lệ Đối thoại trực tiếp vs. Voiceover tâm sự vs. Hành động vật lý.
-6. **Quy luật Khung hình `0.0s` & Thumbnail Đồng bộ:** Bố cục thị giác mở đầu và quy tắc đặt chữ trên màn hình / ảnh bìa toàn kênh.
-7. **Động cơ Kích hoạt Bình luận & Chia sẻ Tự nhiên (Organic Comment/Share Loop):** Chi tiết gây tranh luận hai chiều, sự đồng cảm đời sống hoặc câu hỏi mở khiến khán giả tự bình luận/lưu/chia sẻ mà không cần xin tương tác.
-8. **Mô hình Kiếm tiền & Điểm Rủi ro Chính sách của Kênh Gốc:** Kênh tối ưu nguồn thu nào (Facebook Content Monetization, View ngoại US, Affiliate/Shop, Phễu thương hiệu) và những yếu tố nhạy cảm cần lọc bỏ khi tái tạo.
+### Luồng A — Tiêu chuẩn Lọc Page Đối Thủ (Reels / Video)
+- **Tỷ lệ Đột biến (Outlier Ratio):** `Lượt xem video / Trung bình 10 video gần nhất của Page >= 3.0x` (ưu tiên `>= 5.0x`).
+- **Ngưỡng View tối thiểu:** `>= 50.000 views` (VN) hoặc `>= 100.000 views` (US) trong vòng `<= 14 ngày`.
+- **Đủ 3 yếu tố tái chế sang Phim AI 9:16:** Có xung đột đối thoại rõ ở `0–3s`, có **Đạo cụ mỏ neo vật lý** đặt được ở vùng ngực–bụng (`Y: 850–1200px`), không phụ thuộc hiệu ứng cháy nổ/đông người phức tạp.
 
-### PHẦN 1B — Giải Phẫu Chuyên Sâu 14 Yếu Tố Công Thức Triệu View (Deep Viral Engine)
-Mổ xẻ đại diện video nổ view nhất (hoặc công thức kịch bản chuẩn nhất của kênh) theo đúng **14 yếu tố**:
-1. **Tóm tắt cốt truyện / cấu trúc trung tâm (Core Plot):** Bối cảnh → Xuất thân/Trạng thái đầu → Biến cố khởi điểm → Leo thang mâu thuẫn → Điểm bùng nổ (Climax/Twist).
-2. **Hệ thống nhân vật & Tâm lý (Character Mapping):** Main Character, Antagonist, Catalyst — lột trần Động cơ ngầm (*Hidden Motives*) và Điểm yếu chí mạng (*Fatal Flaw*).
-3. **Nghệ thuật kể chuyện & Thủ pháp điện ảnh:** Pacing (nhịp điệu), Camera Angle (góc máy), Editing (dựng cắt), Sound Design & Worldbuilding.
-4. **Thông điệp & Giá trị cốt lõi:** Sợi dây cảm xúc nào khiến khán giả đồng cảm sâu sắc?
-5. **Tử huyệt cảm xúc người xem (Emotional Triggers):** Bóc tách loại hormone chủ đạo — **Adrenaline** (hồi hộp/kịch tính), **Dopamine** (thỏa mãn/lật mặt/giải mã), hay **Oxytocin** (ấm áp/tình thân/rung động).
-6. **Phẫu thuật Công thức Hook (`0–3s` đầu):** Bóc tách đủ 3 lớp **Visual Hook** (cú bắt mắt thị giác) + **Audio/Dialogue Hook** (âm thanh/câu mở màn) + **Text Hook** (dòng chữ neo trên hình cản lướt).
-7. **Động cơ Giữ chân (Retention Engine):** Cách đặt **Open Loop** (vòng lặp mở), **Escalation** (nấc thang đẩy kịch tính), **Mini-Payoff** và **Cliffhanger / Loop Ending**.
-8. **Biểu đồ Cảm xúc (Emotional Arc):** `LOW/NORMAL → CURIOSITY → TENSION → PEAK → RELEASE → NEW HOOK/LOOP`.
-9. **Cấu trúc Chapter / Beat:** Chia video thành 4–6 nhịp (Beat) kèm chức năng và tỷ lệ thời lượng từng nhịp.
-10. **Công thức Tiêu đề & Caption (Title Formula):** Cấu trúc từ khóa tâm lý kéo người xem mới (*Cold Traffic*) và giữ người xem cũ (*Returning Viewers*).
-11. **Công thức Kịch bản Lõi trần trụi (Naked Engine):** Gọt bỏ toàn bộ tên riêng và bối cảnh bề mặt, rút trích công thức khung: `[Nhân vật A ở vị thế X] + [Nghịch lý/Biến cố Y trong 3s đầu] + [Nấc thang thử thách Z] → [Cú lật/Chân lý W]`.
-12. **Timeline Chuẩn theo Giây:** Bảng phân bổ mốc giây chuẩn xác (ví dụ: `00–03s`, `03–10s`, `10–20s`, `20–27s`, `27–30s`).
-13. **Công thức Sinh 100 Tập / Video Tiếp Theo (Infinite Series Generator):** Chỉ rõ hằng số cố định của kênh và biến số thay đổi mỗi tập để nhân bản 50–100 video không cạn ý tưởng.
-14. **Công thức Xu hướng Lõi (Viral Core):** Chốt đúng **3 gạch đầu dòng sắc bén nhất** quyết định việc thuật toán ưu tiên đề xuất kênh này.
+### Luồng B — Tiêu chuẩn Lọc Hội Nhóm Facebook (Groups VN & US)
+- **Tỷ lệ Tranh luận (Debate Signal):** Bài viết/tâm sự có `>= 80 bình luận` (VN) hoặc `>= 100 bình luận` (US) VÀ `>= 20 lượt chia sẻ`, đặc biệt ưu tiên bài có tỷ lệ `Bình luận / Cảm xúc >= 15%` (dấu hiệu khán giả cãi nhau 2 phe mạnh).
+- **Độ chuyển thể kịch tính (Drama Adaptability):** Rút ra được tối thiểu **1 nghịch lý vị thế**, **1 bằng chứng/đạo cụ lật mặt** và **1 câu hỏi mở 2 chiều** kéo bình luận tự nhiên.
+- **Lọc rủi ro Hội nhóm:** Loại ngay bài chính trị, tôn giáo, bạo lực đẫm máu, 18+, công kích cá nhân có thật hoặc tin giả câu tương tác.
 
----
+### Xếp hạng Tín hiệu Radar (`S / A / B / C`)
+- **Hạng `S` (`85–100 điểm`):** Đẩy thẳng lên đầu hàng đợi `stage 0 → 1`, đề xuất làm **Series 3–5 tập** nếu có nhánh mở rộng.
+- **Hạng `A` (`70–84 điểm`):** Đạt chuẩn sản xuất ngay 1 tập độc lập trình `Linh CEO`.
+- **Hạng `B` (`55–69 điểm`):** Chỉ giữ ở bàn nháp (`nhap-dang-lam.json`) để ghép cặp (ví dụ: lấy cốt truyện Hội nhóm hạng B ghép với Hook Page Reels hạng S).
+- **Hạng `C` (`< 55 điểm` hoặc vi phạm BKT):** Loại bỏ, ghi log tránh quét lặp.
 
-## GIAI ĐOẠN 2: ĐỀ XUẤT 3 HƯỚNG TÁI TẠO CHIẾN LƯỢC & CỔNG CHỐT
+### Lệnh vận hành Cầu nối Muse Meta (Phòng 1)
+```powershell
+# 1. Tạo prompt Radar Kép (Page + Group) từ data/watchlist_radar.json
+python .\backend\muse_meta_scout_bridge.py build-prompt --market vn --mode both
+python .\backend\muse_meta_scout_bridge.py build-prompt --market us --mode both
 
-Ngay sau Giai đoạn 1, bắt buộc đưa ra **3 Hướng Tái Tạo Chiến Lược** để người dùng chọn:
+# 2. Chạy tự động qua Trạm Muse Meta (Chrome Extension + Facebook Connector) & đẩy về Văn phòng ảo
+python .\backend\muse_meta_scout_bridge.py run-muse --market vn --mode both --auto-push
+python .\backend\muse_meta_scout_bridge.py run-muse --market us --mode both --auto-push
 
-- **HƯỚNG 1 — TÁI TẠO CÙNG NGÁCH CHUẨN ORIGINAL 100% (SAME-NICHE CLONE UPGRADE):**
-  + Giữ nguyên tệp khán giả, thời lượng vàng, nhịp cắt và hormone cảm xúc của kênh gốc.
-  + Thay mới 100% Nhân vật, Bối cảnh, Đạo cụ mỏ neo và Tình huống; tối ưu độ giữ chân cao hơn bản gốc.
-  + Đề xuất 3 ý tưởng video mở màn (Tên + Hook `0–3s` + Điểm chạm/Cú lật cuối).
+# 3. Nạp thủ công kết quả copy từ web muse.ai (file .json hoặc .md) vào Phòng 1
+python .\backend\muse_meta_scout_bridge.py ingest --market vn --input ".\output\muse_vn_raw.md" --auto-push
 
-- **HƯỚNG 2 — BỌC CÔNG THỨC LÕI SANG NGÁCH MỚI / ĐỔI THỊ TRƯỜNG (CROSS-NICHE / VN ↔ US):**
-  + Lấy nguyên **Naked Engine** (Mục 11) + **Timeline Chuẩn** (Mục 12), bọc vào một ngách mới ít cạnh tranh hơn hoặc bản địa hóa chéo (**Việt Nam ↔ Mỹ/US**; **Người thật ↔ Hoạt hình 3D/5D/POV**).
-  + Đề xuất Ngách mục tiêu cụ thể + 3 ý tưởng video mở màn.
-
-- **HƯỚNG 3 — XÂY CHUỖI SERIES 5–10 TẬP NUÔI KÊNH LÊN XU HƯỚNG (CHANNEL SERIES BLUEPRINT):**
-  + Biến công thức kênh gốc thành chuỗi **Series 5–10 tập liên hoàn** (hoặc ma trận 10 video phủ 3 Content Pillars) chung DNA nhân vật để kênh mới cắn đề xuất nhanh.
-  + Tóm tắt lộ trình Tập 1 → Tập 5/10.
-
-> **🛑 ĐIỂM DỪNG BẮT BUỘC — HỎI NGƯỜI DÙNG TRƯỚC KHI VIẾT KỊCH BẢN:**
-> *"Bạn muốn triển khai theo **Hướng nào (1, 2 hay 3)**? Vui lòng chốt nhanh giúp tôi:*
-> *1. **Thị trường & Ngôn ngữ:** Việt Nam (Tiếng Việt) hay Mỹ/Quốc tế (US English kèm dịch Việt)?*
-> *2. **Định dạng & Khung chia cảnh:** 8s (Veo 3) / 10s (Muse - Xưởng Phim Việt) / 15s (Mini-Drama Shorts/Reels) / 30s–60s (POV Voiceover hoặc Dola)?*
-> *3. **Số lượng kịch bản / phân cảnh** muốn xuất ngay?"*
+# 4. Đóng gói lại gói skill .zip nạp lên muse.ai sau khi chỉnh sửa
+python .\backend\muse_meta_scout_bridge.py pack-skill
+```
 
 ---
 
-## GIAI ĐOẠN 3: BỘ LỌC XANH KIẾM TIỀN & KHUÔN XUẤT KỊCH BẢN TÁI TẠO
+## 3. ĐẦU RA CHUẨN CHẾ ĐỘ 1 — BRIEF PHÒNG 1 TRÌNH LINH CEO (`stage 0 → 1`)
 
-Khi người dùng chốt hướng, bắt buộc thực thi **Bộ lọc Chính sách Kiếm tiền** rồi xuất kịch bản theo đúng khuôn tương ứng.
+Khi chạy **Chế độ 1 (Pipeline Phòng 1)**, Minh & Vân bắt buộc xuất gọn, sắc, đủ **6 khối** sau (tuyệt đối không viết tràn sang phân cảnh 20 cảnh của Phòng 2):
 
-### 1. Bộ Lọc Chính Sách Kiếm Tiền 4 Chốt Chặn (Monetization Safeguard)
-1. **100% Originality (Chống Reused Content):** Không bê nguyên tên riêng, địa danh, con số đặc thù hay lời thoại nguyên văn của kênh gốc.
-2. **Zero Engagement Bait (Cấm gạ tương tác):** Tuyệt đối không dùng *"Hãy like/share/comment/follow"* trong thoại, chữ trên hình và caption. Thay bằng câu hỏi mở khơi gợi góc nhìn đời sống.
-3. **Resolution Rule (Quy tắc 1/4 – 3/4):** Nếu có mâu thuẫn, phản bội hoặc bi kịch, tối đa **25% thời lượng đầu** đặt vấn đề, **75% thời lượng sau** phải là sự tỉnh táo, xử lý hợp pháp/văn minh hoặc thông điệp nhân văn, chữa lành.
-4. **Linguistic DNA & Visual Cleanliness (Né bộ lọc OCR & STT):**
-   - Trang phục thanh lịch, **100% vải che phủ kín đáo vùng nhạy cảm**, không gợi dục, không máu me hay bạo lực trực diện.
-   - Chuyển toàn bộ từ nhạy cảm sang ngôn ngữ điện ảnh an toàn:
-     + *Bạo lực (đánh đập, tát, đâm chém, giết)* → Giơ tay định cản lại, ánh mắt sững sờ, làm rơi vỡ chiếc ly, bước lùi giữ khoảng cách.
-     + *Tiêu cực cực đoan (tự tử, chết chóc)* → Đêm dài thức trắng, khép lại quá khứ để bước sang trang mới.
-     + *Tiền bạc/Y tế cam kết quá đà (làm giàu 100%, chữa khỏi 100%)* → Khủng hoảng vận hành, thu hồi đặc quyền hợp tác, biên lai viện phí, kiên trì hồi phục.
-     + *Chửi bới/Nhạy cảm 18+* → Lời nói lạnh lùng thiếu tôn trọng, mời rời phòng họp, chiếc khuyên tai lạ trên ghế phụ, hai tấm vé máy bay trùng chuyến.
+1. **Hồ sơ Nguồn Thật & Xếp hạng Radar:**
+   - Loại nguồn (`Page Reels` / `Facebook Group` / `Hợp lưu Page × Group`), tên Page/Nhóm, URL thật, ngày ghi nhận (`observed`), chỉ số thật (`Views / Baseline = X.Xx` hoặc `Comments / Shares / Reactions`), điểm Radar (`XX/100 · Hạng S/A`).
+2. **Giải phẫu 14 Yếu tố (Bản rút gọn thực chiến cho Showrunner):**
+   - Core Plot (1–2 câu) · Động cơ ngầm & Điểm yếu nhân vật · Hormone chủ đạo (`Adrenaline` / `Dopamine` / `Oxytocin`) · Cơ chế giữ chân (`Open Loop` → `Escalation` → `Twist`) · Tác nhân gây bình luận 2 chiều (từ comment thật ở Hội nhóm/Reels).
+3. **Naked Engine (Công thức lõi trần trụi):**
+   - 1 dòng công thức: `[Nhân vật A ở vị thế X] + [Biến cố/Nghịch lý Y trong 0–3s] + [Vật chứng/Leo thang Z] → [Cú lật hợp pháp/nhân văn W]`.
+4. **3 Phương án Hook `0–3s` + Đạo cụ Mỏ neo `0.0s` (Bắt buộc đủ 3 phương án cho Linh CEO chọn):**
+   - **Hook 1 (Vật lý cận mép rơi `0.0s`):** Mô tả hành động tay/đạo cụ vùng ngực–bụng + câu thoại mở đầu (`<= 14 từ`).
+   - **Hook 2 (Nghịch lý địa vị / Con số sốc):** Câu thoại đâm thẳng vào nỗi đau/định kiến + phản ứng ánh mắt.
+   - **Hook 3 (Tranh luận Hội nhóm 2 chiều):** Mở màn bằng tình huống "Ai đúng ai sai?" lấy từ tâm lý tranh cãi thật trong Group.
+5. **Góc Tái tạo Original 100% & Đề xuất Page Đích:**
+   - Bối cảnh mới, bộ 3 nhân vật mới (VN hoặc US bản địa), đạo cụ mỏ neo mới, Page đích (`vn-*` hoặc `us-*`), định hướng `1 tập đơn` hay `Series 3–5 tập`.
+6. **Chốt 4 Lớp Xanh BKT (Monetization Gate):**
+   - `[Originality 100%: PASS]` · `[Zero Engagement Bait: PASS]` · `[Resolution Rule 1/4–3/4: PASS]` · `[Linguistic & Visual Clean OCR/STT: PASS]`.
 
-### 2. Hồ Sơ Khóa Đồng Nhất Kênh & Nhân Vật Mới (Luôn In Đầu Tiên Ở Giai Đoạn 3)
-- **Định hướng & Thị trường:** `[Hướng 1/2/3]` | `[VN / US]` | **Naked Engine kế thừa:** `[1 câu tóm tắt]`
-- **Nhân vật Chính (`CHAR-01` — Tên mới):** Tuổi, vóc dáng, gương mặt, kiểu tóc, trang phục cố định, điểm yếu/tính cách + **Voice Lock** (giới tính, âm sắc, tốc độ nói).
-- **Nhân vật Đối trọng (`CHAR-02` — nếu có):** Mô tả chi tiết tương tự + **Voice Lock**.
-- **Bối cảnh Khóa (`LOC-01`) & Đạo cụ Mỏ neo (`PROP-01`):** Không gian, ánh sáng, trục máy `180°` và vật thể xuyên suốt.
+---
 
-### 3. Khuôn Xuất Kịch Bản Chi Tiết (Chọn Đúng Khuôn Người Dùng Yêu Cầu)
+## 4. CHẾ ĐỘ 2 — GIẢI PHẪU SÂU & TÁI TẠO KỊCH BẢN TRỌN GÓI (GỌI LẺ MANUAL)
 
-#### KHUÔN A — Micro-Drama / Phim Ngắn Chia Cảnh Chuẩn AI Video (`8s Veo 3` / `10s Muse` / `15s Reels-Shorts`)
-*(Lặp lại cấu trúc chuẩn dưới đây cho từng phân cảnh)*
-━━━━━━━━━━━━━━━━━━
-**PHÂN CẢNH [XX]/[Tổng] — [TÊN PHÂN CẢNH]**
-⏱️ **Mốc thời gian:** `[00:00–00:10]` | **Thời lượng:** `[8s / 10s / 15s]` | **Vai trò Beat:** `[Hook In Media Res / Leo thang / Twist / Resolution]`
+Áp dụng khi người dùng chat trực tiếp yêu cầu mổ xẻ 1 kênh/video/nhóm cụ thể và xuất kịch bản hoàn chỉnh.
 
-- **Khóa Nhân vật & Tỷ lệ:** `[Tên NV + trang phục + vị trí đứng Trái/Phải]`.
-- **Bối cảnh & Đạo cụ Mỏ neo:** `[LOC + PROP + hướng ánh sáng]`.
-- **Diễn biến Hành động & Góc máy:**
-  + **Nhịp 1 (nửa đầu cảnh):** `[Cỡ cảnh & Chuyển động máy]` → `[Hành động vật lý & Biểu cảm]`. *(Cảnh 01 ghi rõ `[Visual Hook]` + `[Text Hook]`)*.
-  + **Nhịp 2 (nửa cuối cảnh):** `[Cắt cảnh / Đổi tiêu cự]` → `[Phản ứng đối phương & Hành động đẩy kịch tính]`.
-- **Lời thoại & Khóa Khẩu Hình (Lip-Sync & Voice Lock):**
-  + `[Mốc giây 1]` | **[Tên NV 1]** *(Voice Lock: `[...]`)*: «`[Câu thoại chuẩn số từ khớp giây]`» *(Chỉ miệng NV 1 mở; người nghe khép chặt môi)*.
-  + `[Mốc giây 2]` | **[Tên NV 2]** *(Voice Lock: `[...]`)*: «`[Câu thoại đáp trả]`» *(Chỉ miệng NV 2 mở)*.
-  *(Nếu thị trường US: viết thoại US English tự nhiên kèm dòng dịch nghĩa tiếng Việt).*
-- **Khóa Nối Cảnh (Continuity Bridge):**
-  + `First Frame Lock:` `[Trạng thái 0.0s kế thừa chính xác Last Frame cảnh trước]`.
-  + `Last Frame Lock:` `[Trạng thái khung cuối cùng để nối mượt sang cảnh kế tiếp]`.
-━━━━━━━━━━━━━━━━━━
+### GIAI ĐOẠN 1: GIẢI PHẪU 2 TẦNG (8 CHỈ SỐ KÊNH/NHÓM + 14 YẾU TỐ)
 
-#### KHUÔN B — Reels / TikTok POV, Tâm Sự, Kể Chuyện Hoặc Voiceover (`30s` / `60s`)
-━━━━━━━━━━━━━━━━━━
-**KỊCH BẢN VIDEO #[XX] — [TÊN CONCEPT]**
-⏱️ **Tổng thời lượng:** `[30s / 60s]` | **Khung hình:** `9:16 (1080×1920)` | **Nhịp giọng:** `[Thủ thỉ trầm ấm / Cuốn hút 1.2x]`
+#### PHẦN 1A — Giải Phẫu DNA Cấp Độ Kênh / Hội Nhóm (8 Chỉ Số)
+1. **Định vị Ngách & Tệp Khán Giả (Niche & Audience Persona):** Quốc gia, độ tuổi, giới tính, nỗi đau/khát khao khiến họ dừng lướt hoặc nhảy vào tranh luận.
+2. **Nhận diện Hình ảnh / Văn phong Thương hiệu (Visual & Tone Signature):** Mô hình nhân vật, trang phục, bối cảnh, ánh sáng, góc máy (nếu là Page) hoặc kiểu kể chuyện/giọng điệu tranh luận (nếu là Group).
+3. **Giải mã Bài/Video Đột Biến (Outlier vs. Baseline Analysis):** Chỉ ra đúng **"Biến số kích nổ đề xuất" (Outlier Trigger)** giữa nhóm Top bài nổ view/comment và nhóm trung bình.
+4. **Trụ cột Nội dung (Content Pillars):** 3–4 nhóm đề tài cốt lõi lặp đi lặp lại.
+5. **Định dạng & Nhịp độ Chuẩn:** Thời lượng vàng (`15s` / `30s` / `60s` / `90s`), mật độ cắt cảnh, tỷ lệ Đối thoại vs. Hành động vật lý.
+6. **Quy luật Khung hình `0.0s` / Mở bài Cản lướt:** Bố cục thị giác giây `0.0s` hoặc câu dẫn đầu tiên kéo dừng mắt.
+7. **Động cơ Kích hoạt Bình luận & Chia sẻ Tự nhiên:** Chi tiết gây tranh luận 2 phe hoặc đồng cảm đời sống mà không cần xin tương tác.
+8. **Mô hình Kiếm tiền & Điểm Rủi ro Chính sách:** Nguồn thu chính và các yếu tố nhạy cảm phải lọc bỏ khi tái tạo.
 
-1. **Hook `0–3s` cản lướt:**
-   - **Visual Hook:** `[Khung hình mở đầu, ánh mắt, cử chỉ, ánh sáng]`
-   - **Text Hook trên màn hình:** «`[5–8 từ kích tò mò]`»
-   - **Câu mở đầu (`0–3s`):** «`[Câu chạm thẳng cảm xúc]`»
-2. **Bảng Phân Cảnh Hình Ảnh & Lời Thoại Theo Nhịp Giây:**
-   - Chia rõ từng nhịp (`00–05s`, `05–12s`, `12–20s`, `20–26s`, `26–30s` cho bản 30s; hoặc 8–10 nhịp cho bản 60s) gồm: **Hình ảnh/Góc máy** | **Lời thoại chuẩn số từ** | **Text màn hình/SFX**.
-3. **Prompt Ảnh Tham Chiếu Nhân Vật / Khung Hình Đầu 8K:**
-   - Xuất 1 khối prompt tiếng Anh chi tiết (`9:16 photorealistic 8K, 100% opaque Meta CMP-safe wardrobe, no text, no watermark`).
-━━━━━━━━━━━━━━━━━━
+#### PHẦN 1B — Giải Phẫu Chuyên Sâu 14 Yếu Tố Công Thức Triệu View (Deep Viral Engine)
+1. **Core Plot:** Bối cảnh → Trạng thái đầu → Biến cố → Leo thang → Climax/Twist.
+2. **Character Mapping:** Main, Antagonist, Catalyst — Động cơ ngầm (*Hidden Motives*) & Điểm yếu chí mạng (*Fatal Flaw*).
+3. **Thủ pháp điện ảnh:** Pacing, Camera Angle, Editing, Sound Design & Worldbuilding.
+4. **Thông điệp & Giá trị cốt lõi:** Sợi dây cảm xúc giữ chân khán giả.
+5. **Tử huyệt cảm xúc (Hormone):** Adrenaline / Dopamine / Oxytocin.
+6. **Phẫu thuật Hook `0–3s`:** Visual Hook + Audio/Dialogue Hook + Text Hook.
+7. **Retention Engine:** Open Loop, Escalation, Mini-Payoff, Cliffhanger / Loop Ending.
+8. **Biểu đồ Cảm xúc:** `LOW/NORMAL → CURIOSITY → TENSION → PEAK → RELEASE → NEW HOOK/LOOP`.
+9. **Cấu trúc Chapter / Beat:** 4–6 nhịp kèm chức năng và tỷ lệ thời lượng.
+10. **Công thức Tiêu đề & Caption:** Kéo *Cold Traffic* & giữ *Returning Viewers*.
+11. **Naked Engine:** Công thức kịch bản lõi đã gọt sạch tên riêng và bối cảnh cũ.
+12. **Timeline Chuẩn theo Giây:** Phân bổ mốc giây chính xác (`00–03s`, `03–10s`, ...).
+13. **Infinite Series Generator:** Hằng số cố định + biến số thay đổi để sinh 50–100 tập.
+14. **Viral Core:** Đúng 3 gạch đầu dòng sắc nhất quyết định đề xuất thuật toán.
 
-#### KHUÔN C — Bản Đồ Chuỗi 5–10 Video Nuôi Kênh Mới (Khi Chọn Hướng 3)
-- Lập bảng quy hoạch 5–10 tập gồm các cột: `Tập/Video` | `Trụ cột (Pillar)` | `Tên tập (4–6 từ)` | `Hook 0–3s` | `Xung đột/Điểm chạm chính` | `Cú lật/Bài học cuối (Resolution)` | `Câu hỏi mở kéo bình luận`, sau đó viết chi tiết kịch bản tập đầu tiên.
+### GIAI ĐOẠN 2: ĐỀ XUẤT 3 HƯỚNG TÁI TẠO & CỔNG CHỐT (CHỈ ÁP DỤNG Ở CHẾ ĐỘ 2)
+- **HƯỚNG 1 — TÁI TẠO CÙNG NGÁCH ORIGINAL 100%:** Giữ nguyên tệp, thời lượng, hormone; thay mới 100% nhân vật, bối cảnh, đạo cụ; đề xuất 3 ý tưởng mở màn.
+- **HƯỚNG 2 — HỢP LƯU HỘI NHÓM × PAGE / ĐỔI THỊ TRƯỜNG (VN ↔ US):** Lấy Naked Engine của Page hoặc mâu thuẫn Hội nhóm bọc sang thị trường/ngách mới ít cạnh tranh hơn; đề xuất 3 ý tưởng mở màn.
+- **HƯỚNG 3 — CHUỖI SERIES 5–10 TẬP NUÔI KÊNH:** Biến công thức thành chuỗi liên hoàn chung DNA nhân vật để kênh mới cắn đề xuất nhanh.
 
-### 4. Gói Đóng Gói Đăng Kênh & Nhãn Kiểm Duyệt Cuối Bài (Bắt Buộc Đính Kèm)
-- **3 Phương án Tiêu đề / Chữ Thumbnail** bám sát tâm lý học của kênh xu hướng gốc.
-- **Caption đăng kèm:** 1–2 dòng dẫn cảm xúc + **1 câu hỏi mở (`?`)** khơi gợi bình luận tự nhiên (0% nhắc tiền bạc lộ liễu, 0% gạ like/share) + **4–5 Hashtag** chuẩn ngách.
-- **Nhãn Kiểm Duyệt (Brand Safety Tagging):** `[Originality 100%: PASS]` · `[Hook 0-3s An Toàn: PASS]` · `[Linguistic DNA Sạch OCR/STT: PASS]` · `[Resolution Rule: PASS]`.
+> **🛑 ĐIỂM DỪNG CHẾ ĐỘ 2 (KHÔNG DÙNG Ở CHẾ ĐỘ 1 PIPELINE PHÒNG 1):**
+> Hỏi người dùng chốt: (1) Hướng `1 / 2 / 3`; (2) Thị trường `VN / US`; (3) Định dạng chia cảnh (`8s Veo 3` / `10s Muse` / `15s Shorts-Reels` / `30–60s POV`); (4) Số lượng kịch bản xuất ngay.
+
+### GIAI ĐOẠN 3: BỘ LỌC XANH BKT & KHUÔN XUẤT KỊCH BẢN (CHỈ ÁP DỤNG Ở CHẾ ĐỘ 2)
+
+#### Bộ Lọc Chính Sách Kiếm Tiền 4 Chốt Chặn (Monetization Safeguard)
+1. **100% Originality:** Không bê tên riêng, địa danh, con số đặc thù hay lời thoại gốc.
+2. **Zero Engagement Bait:** Cấm tuyệt đối *"like/share/comment/follow"* trong thoại, chữ trên hình và caption. Dùng câu hỏi mở đời sống.
+3. **Resolution Rule (1/4 – 3/4):** Tối đa 25% đầu đặt mâu thuẫn; 75% sau phải là xử lý văn minh/hợp pháp, lật ngược bằng chứng hoặc thông điệp nhân văn.
+4. **Linguistic DNA & Visual Cleanliness (Né OCR & STT):**
+   - Trang phục thanh lịch, 100% vải che phủ kín đáo, không máu me hay bạo lực trực diện.
+   - Chuyển từ nhạy cảm sang hành động điện ảnh an toàn:
+     + *Bạo lực (tát, đánh, đâm, giết)* → giơ tay cản lại, ánh mắt sững sờ, làm rơi vỡ chiếc ly, bước lùi giữ khoảng cách.
+     + *Tiêu cực cực đoan (tự tử, chết chóc)* → đêm dài thức trắng, khép lại quá khứ sang trang mới.
+     + *Cam kết tiền/y tế quá đà* → khủng hoảng vận hành, thu hồi đặc quyền hợp tác, biên lai viện phí, kiên trì hồi phục.
+     + *Chửi bới/18+* → lời nói lạnh lùng thiếu tôn trọng, mời rời phòng họp, chiếc khuyên tai lạ trên ghế phụ, hai tấm vé máy bay trùng chuyến.
+
+#### Khuôn Xuất Kịch Bản Chi Tiết (Gọi lẻ)
+- **Hồ sơ khóa đầu bài:** Định hướng & Thị trường | `CHAR-01`, `CHAR-02` (+ Voice Lock) | `LOC-01` & `PROP-01` (trục `180°`).
+- **KHUÔN A (`8s / 10s / 15s` Micro-Drama):** Mỗi phân cảnh ghi rõ Mốc thời gian, Beat, Khóa Nhân vật & Tỷ lệ, Bối cảnh & Đạo cụ, Nhịp 1 / Nhịp 2 hành động + góc máy, Lời thoại + Khóa khẩu hình (chỉ 1 người mở miệng), First Frame Lock & Last Frame Lock.
+- **KHUÔN B (`30s / 60s` POV / Voiceover):** Hook 3 lớp (`Visual` + `Text` + `Audio`) + Bảng phân cảnh theo giây + Prompt ảnh tham chiếu 8K (`9:16, 100% opaque Meta CMP-safe wardrobe, no text, no watermark`).
+- **KHUÔN C (Series 5–10 tập):** Bảng quy hoạch 5–10 tập (`Tập | Pillar | Tên | Hook 0–3s | Xung đột | Resolution | Câu hỏi mở`) + chi tiết Tập 1.
+- **Đóng gói cuối bài:** 3 tiêu đề/thumbnail + Caption 1 câu hỏi mở (`?`) + 4–5 Hashtag + 4 nhãn kiểm duyệt PASS.
