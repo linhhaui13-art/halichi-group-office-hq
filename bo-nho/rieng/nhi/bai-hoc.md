@@ -4,5 +4,5 @@
 
 ## Quy tắc & Bài học Đang Áp Dụng
 
-- [2026-12-03] Luôn chạy 02-tools/safe-zone-9x16/generate_safe_zones.py --qa kiểm 20 Keyframe 9:16 và loại bỏ áo in chữ/kẻ caro trước khi giao quay.
-- [2026-12-05] Khi QA Keyframe c?nh m?ng/ch? tay: ??nh TR??T ngay m?i ?nh ng??i n?i c?i m?t nh?n xu?ng s?n ngo?i khung 9:16 ho?c xoay th?n ng??c h??ng ng??i b? m?ng; b?t bu?c c? ?nh m?t l?n ng?n tr? c?ng h??ng th?ng v? ph?a m?t nh?n v?t m?c ti?u.
+- [2026-12-03] Luôn kiểm định đủ 40 Keyframe `9:16` (`20 Cam A + 20 Cam B`) và loại bỏ áo in chữ, huy hiệu đỏ ve áo (`0% lapel pin`), đạo cụ sai kích thước (thẻ VIP bắt buộc đúng cỡ `8.5x5.4cm`, cấm vẽ to như máy tính bảng) trước khi giao quay.
+- [2026-12-05] Khi QA Keyframe cảnh mắng/chỉ tay: đánh TRƯỢT ngay mọi ảnh người nói cúi mặt nhìn xuống sàn ngoài khung `9:16` hoặc xoay thân ngược hướng người bị mắng; bắt buộc cả ánh mắt lẫn ngón trỏ cùng hướng ngang tầm ngực/mặt về phía nhân vật mục tiêu.

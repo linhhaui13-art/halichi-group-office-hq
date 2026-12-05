@@ -4,6 +4,6 @@
 
 ## Quy tắc & Bài học Đang Áp Dụng
 
-- [2026-12-03] Gán cố định 1 account_id Muse cho 1 nhân vật, ép thread_url = NULL cho cảnh Trio và khóa tần số giọng Hz + khởi thoại 0.08s.
-- [2026-12-05] V?i C?nh 01 Hook c? v?t l? ??o c? r?i: lu?n b?n 3 Candidate Takes song song tr?n 3 nick Muse (acc 1, 2, 10) v? tr?ch l??i 8 khung h?nh (0.1s->3.5s) ?? ch?n Take c? qu? ??o ??o c? l?t qua m?p b?n r?i th?t nh?t v? tay nh?n v?t kh?ng qu? l?p l?i.
-- [2026-12-05] Ki?m duy?t Video c?nh n?i th?t c? tho?i nh?c t?i tr?i m?a/gi?: ?o chuy?n ??ng g?c t??ng t?nh h?u c?nh (bg_motion < 1.0), ch?n ??ng l?i h?t m?a r?i l?t ph?t trong s?nh/ph?ng kh?ch.
+- [2026-12-03] Gán cố định `1 account_id` Muse cho `1 nhân vật`, bắt buộc `thread_url = NULL` cho toàn bộ task Video I2V để chống nhân bản người (`anti-clone`) và khóa ngữ âm Bắc Bộ Hà Nội + khởi thoại `0.08s`.
+- [2026-12-05] Thực thi Phễu Lọc `Candidate Takes` 2 Tầng (`backend/core/voiceprint_gate.py`): Tầng 1 bắn mặc định `3 đúp` cho `Cảnh 01 Hook` + cảnh mở giọng nhân vật mới; Tầng 2 tự động chấm `20/20` cảnh sau lượt quay đầu (`Voiceprint Cosine >= 0.982`, `|ΔCentroid| <= 200Hz`, `|ΔF2| <= 150Hz`, `LAB Drift <= 26.0`), chỉ tự bắn bù `3 đúp` cho đúng các cảnh trượt cổng rồi xóa ngay các đúp loại.
+- [2026-12-05] Khóa đồng nhất độ mở thanh quản trong Prompt I2V cho nhân vật quyền uy (`sharp open-throat bright resonant projection — NEVER muffled or nasal`) để tránh AI tự hạ tông trầm đục ở các cảnh đứng tĩnh cầm đạo cụ.
