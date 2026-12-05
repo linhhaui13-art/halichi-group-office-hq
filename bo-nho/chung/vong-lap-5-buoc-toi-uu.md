@@ -24,3 +24,12 @@ Mọi lỗi sai (hình ảnh, vật lý đạo cụ, ánh mắt, thời tiết, 
     - `Whisper Word Coverage >= 85%` (đủ cả 2 vế qua dấu phẩy) + khớp khởi âm `50ms Acoustic Onset`.
     - `Visual LAB Background Drift <= 26.0` so với Keyframe gốc `0.0s`.
   - Cảnh nào trượt tự động bắn bù `3 Candidate Takes` song song trên 5 tài khoản Muse -> chấm chọn đúp cao nhất -> xóa ngay 2 đúp loại -> áp `8-Band Spectral Formant EQ` (`±4.2 dB`, cấm `asetrate`) đồng bộ toàn tập.
+  - **Cổng Sinh Trắc Học Giọng Nói (`WeSpeaker ResNet34 256-dim`) & `Speech-to-Speech Voice Cloning` (`RTX 4060`)**: Vì nền tảng `muse.ai` không truyền âm thanh qua lại giữa các clip (dù chung 1 đoạn chat vẫn bốc ngẫu nhiên giọng mới `WeSpeaker ~ 0.46`), thước đo cuối cùng bắt buộc dùng `data/models/wespeaker_en_voxceleb_resnet34.onnx` (`>= 0.72`) kết hợp chuyển đổi Giọng-sang-Giọng cục bộ giữ `100%` khẩu hình gốc.
+
+## 3. Ngữ Pháp 3 Cỡ Cảnh Điện Ảnh & 6 Chuyển Động Máy (`backend/core/cinematic_camera.py` — Dọc `9:16` & Ngang `16:9`)
+- **Phân tách đúng chức năng từng cỡ cảnh**:
+  1. **Toàn cảnh (`WIDE_SPACE` 35–45mm)**: Chỉ dùng để định vị không gian kiến trúc, ánh sáng và tương quan vị trí các phe khi mở hồi / đổi bối cảnh.
+  2. **Trung cảnh (`MEDIUM_STORY` 50–60mm Waist-Up)**: Dùng kể diễn biến câu chuyện, hành động tay trên đạo cụ và đối đáp trực tiếp (Vế 1 trước dấu phẩy).
+  3. **Cận cảnh Cảm xúc Thật (`CLOSEUP_EMOTION` 100mm f/1.6)**: Cắt sát từ xương quai xanh lên đỉnh đầu (`9:16`) hoặc cằm lên trán (`16:9`), gương mặt chiếm `65%–72%` khung hình, `0%` dính người phụ ở rìa. Bắt buộc cắt bồi vào Cận cảnh ngay sau dấu phẩy (hoặc chèn `Reaction Cutaway` cận mắt `1.2s–1.8s`) ở mọi cảnh cao trào cảm xúc!
+- **6 Chuyển động máy bắt buộc theo nhịp tâm lý (cấm khóa chết khung tĩnh cả tập)**:
+  - `SLOW_PUSH_IN` (đẩy sát vào mắt khi rơi nước mắt / dồn ép uy quyền), `SLOW_PULL_OUT` (lùi máy mở không gian / cô lập), `SUBTLE_TRUCK_LEFT / RIGHT` (trượt ngang tạo chiều sâu 3D ở cảnh `OTS / Z-Axis`), `TILT_UP_REVEAL` (lia từ đạo cụ lên ánh mắt), `HANDHELD_BREATHING` (nhịp thở máy cầm tay tự nhiên ở cảnh đấu khẩu căng thẳng).
