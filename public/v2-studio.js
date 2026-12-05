@@ -95,6 +95,10 @@
     scheduler: { enabled: false, intervalMinutes: 30, autoCeo: false, nextRunAt: null, lastError: '' },
     cloudSync: { enabled: true, pendingPush: false, busy: false, lastPullAt: null, lastPushAt: null, lastCommit: '', lastError: '' },
     tunnel: { running: false, binaryInstalled: false, publicUrl: '', shareUrlWithPin: '', requirePin: true, accessPin: '', lastError: '' },
+    serverAccess: { tailscaleUrls: [], lanUrls: [], ceoPin: '***', producerPin: '***', qaPin: '***', autoPublishOutboxDir: '', autoAdvanceStage4To5: false },
+    renderQueue: { runningCount: 0, queuedCount: 0, maxConcurrent: 1, jobs: [] },
+    sessionHumanRole: 'local_console',
+    sessionRoleLabel: 'Máy Chủ Tại Chỗ',
     telegram: { enabled: false, configured: false, maskedToken: '', chatId: '', notifyStage1: true, notifyStage3: true, notifyStage6: true, lastError: '' },
   };
 
@@ -179,7 +183,11 @@
     const st = await fetch('./api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (st && st.sessionToken) {
       window.halichiSessionToken = st.sessionToken;
-      if (st.sessionActor === 'viewer') {
+      if (st.sessionHumanRole) V2.sessionHumanRole = st.sessionHumanRole;
+      if (st.sessionRoleLabel) V2.sessionRoleLabel = st.sessionRoleLabel;
+      if (st.serverAccess) V2.serverAccess = st.serverAccess;
+      if (st.renderQueue) V2.renderQueue = st.renderQueue;
+      if (st.sessionActor === 'viewer' && (!st.sessionHumanRole || st.sessionHumanRole === 'local_console')) {
         const ak = actorKeyFromProfile() || 'linh';
         await fetch('./api/session', {
           method: 'POST',
@@ -442,6 +450,14 @@
             if (msg.data) V2.tunnel = { ...V2.tunnel, ...msg.data };
             renderTelemetryStrip();
           }
+          if (msg.type === 'server_access_updated') {
+            if (msg.data) V2.serverAccess = { ...V2.serverAccess, ...msg.data };
+            renderTelemetryStrip();
+          }
+          if (msg.type === 'render_queue_updated') {
+            if (msg.data) V2.renderQueue = msg.data;
+            renderTelemetryStrip();
+          }
           if (msg.type === 'telegram_updated') {
             if (msg.data) V2.telegram = { ...V2.telegram, ...msg.data };
             renderTelemetryStrip();
@@ -555,6 +571,9 @@
         </button>
       </div>
       <div class="v2-tele-right v2-desktop-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" id="v2TeleClusterBtn" class="v2-pill live" data-v2-server-cluster="1" style="min-height:44px" title="Quản lý Máy Chủ Trung Tâm, 3 Thẻ PIN Máy Con, Hàng đợi Quay Video & Ngăn san-sang-dang/">
+          🖥 ${esc(V2.sessionRoleLabel || '3 Máy Con')}${(V2.renderQueue?.runningCount || V2.renderQueue?.queuedCount) ? ` · 🎬 Quay ${V2.renderQueue.runningCount}/${V2.renderQueue.queuedCount} chờ` : ''}
+        </button>
         <button type="button" id="v2TeleTunnelBtn" class="v2-pill ${V2.tunnel?.running ? 'live' : ''}" data-v2-tunnel="1" style="min-height:44px" title="Mở đường truyền Cloudflare Tunnel dùng chung 1 văn phòng thời gian thực">
           🌐 Team Live: ${isStatic ? 'Mẫu tĩnh' : V2.tunnel?.installing ? 'Đang tải…' : V2.tunnel?.running ? 'Đang mở cửa' : 'Cục bộ'}
         </button>
@@ -573,7 +592,7 @@
 
   async function loadMemoryStudioData() {
     try {
-      const [ov, doc, agy, wOv, wNote, tun, tg] = await Promise.all([
+      const [ov, doc, agy, wOv, wNote, tun, tg, srvAcc, rq] = await Promise.all([
         v2Api('memory/overview'),
         v2Api(`memory/doc?tier=${encodeURIComponent(V2.selectedTier)}&target=${encodeURIComponent(V2.selectedTarget)}`),
         v2Api('ai-engine/status'),
@@ -581,9 +600,13 @@
         v2Api(`wiki/note?slug=${encodeURIComponent(V2.selectedWikiSlug)}`).catch(() => null),
         v2Api('tunnel').catch(() => null),
         v2Api('telegram').catch(() => null),
+        v2Api('server-access').catch(() => null),
+        v2Api('render-queue').catch(() => null),
       ]);
       if (tun && tun.ok) V2.tunnel = tun;
       if (tg && tg.ok) V2.telegram = tg;
+      if (srvAcc && srvAcc.ok) V2.serverAccess = srvAcc;
+      if (rq && rq.ok) V2.renderQueue = rq;
       V2.memoryLoadError = '';
       if (ov && ov.ok) {
         V2.memoryOverview = ov;
@@ -1616,6 +1639,17 @@
       openSchedulerModal();
     } else if (d.v2Cloud) {
       openCloudSyncModal();
+    } else if (d.v2ServerCluster) {
+      await openServerClusterModal();
+    } else if (d.rqCancelJob) {
+      try {
+        V2.renderQueue = await v2Api('render-queue', { action: 'cancel', jobId: d.rqCancelJob });
+        renderTelemetryStrip();
+        await openServerClusterModal();
+        toast('Đã hủy lượt chờ quay trong Hàng đợi Máy Chủ.');
+      } catch (err) {
+        toast('Không hủy được lượt quay: ' + err.message, { sticky: true });
+      }
     } else if (d.v2Tunnel) {
       await openTunnelModal();
     } else if (d.v2Telegram) {
@@ -1907,6 +1941,29 @@
       } catch (err) {
         toast('Lỗi kiểm thử liên tưởng: ' + err.message, { sticky: true });
       }
+    } else if (f.id === 'v2ServerAccessForm') {
+      e.preventDefault();
+      const fd = new FormData(f);
+      try {
+        const res = await fetch('./api/server-access', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Halichi-Token': await ensureSessionToken() },
+          body: JSON.stringify({
+            ceoPin: String(fd.get('ceoPin') || '').trim(),
+            producerPin: String(fd.get('producerPin') || '').trim(),
+            qaPin: String(fd.get('qaPin') || '').trim(),
+            autoPublishOutboxDir: String(fd.get('autoPublishOutboxDir') || '').trim(),
+            autoAdvanceStage4To5: fd.get('autoAdvanceStage4To5') === 'on',
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        V2.serverAccess = data;
+        await openServerClusterModal();
+        toast('Đã lưu 3 Mã PIN Máy Con & cấu hình Ngăn Tự Động Đăng!');
+      } catch (err) {
+        toast('Lỗi lưu cấu hình Máy Chủ: ' + err.message, { sticky: true });
+      }
     } else if (f.id === 'v2SchedForm') {
       e.preventDefault();
       const fd = new FormData(f);
@@ -2053,6 +2110,102 @@
       setTimeout(() => courier.remove(), 300);
       dstEl.classList.remove('v2-handoff-target');
     }, prefersReducedMotion() ? 900 : 2100);
+  }
+
+  async function openServerClusterModal() {
+    const modal = $('#modal');
+    if (!modal) return;
+    try {
+      const [accRes, rqRes] = await Promise.all([
+        fetch('./api/server-access', { headers: { 'X-Halichi-Token': await ensureSessionToken() } }).then((r) => r.json()).catch(() => null),
+        fetch('./api/render-queue', { headers: { 'X-Halichi-Token': await ensureSessionToken() } }).then((r) => r.json()).catch(() => null),
+      ]);
+      if (accRes && accRes.ok) V2.serverAccess = accRes;
+      if (rqRes && rqRes.ok) V2.renderQueue = rqRes;
+    } catch {}
+
+    const acc = V2.serverAccess || {};
+    const rq = V2.renderQueue || { runningCount: 0, queuedCount: 0, jobs: [] };
+    const tsUrls = acc.tailscaleUrls || [];
+    const lanUrls = acc.lanUrls || [];
+    const primaryUrl = tsUrls[0] || lanUrls[0] || location.origin;
+    const isCeo = acc.ceoPin && acc.ceoPin !== '***';
+    const activeJobs = (rq.jobs || []).filter((j) => ['running', 'queued'].includes(j.status));
+
+    modal.querySelector('article').innerHTML = `
+      <h2>🖥 Trung Tâm Máy Chủ 24/7 & Phân Vai 3 Máy Con</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Phiên hiện tại của máy bạn: <strong class="v2-role-chip">${esc(V2.sessionRoleLabel || 'Máy Chủ Tại Chỗ')}</strong>.
+        Mọi dữ liệu, AI và Render Video chạy tập trung trên PC Chủ; 3 Máy Con ra lệnh từ xa qua Tailscale/Wi-Fi trên cả Web lẫn cửa sổ Antigravity.
+      </p>
+      <div class="mem-perm-banner" style="margin-bottom:12px">
+        <strong>1. Địa chỉ nối Máy Con (dùng chung cho cả Web & <code>Ket-Noi-May-Con.bat</code>):</strong>
+        <div class="v2-share-box" style="margin-top:8px">
+          <span style="flex:1">${esc(primaryUrl)}</span>
+          <button type="button" class="primary" data-copy-tunnel-url="${esc(primaryUrl)}">Sao chép Địa chỉ</button>
+        </div>
+        <small style="display:block;margin-top:6px;color:#94a3b8">
+          ${tsUrls.length ? `Tailscale xuyên mạng: ${esc(tsUrls.join(', '))}` : 'Mẹo: Bật phần mềm Tailscale miễn phí trên PC Chủ để làm việc từ nhà không cần mở port modem.'}
+          ${lanUrls.length ? ` · Wi-Fi nội bộ: ${esc(lanUrls.join(', '))}` : ''}
+        </small>
+      </div>
+
+      <div class="mem-perm-banner" style="margin-bottom:12px">
+        <strong>2. Hàng Đợi Quay Video Tuần Tự Trên PC Chủ (Đang quay: ${rq.runningCount || 0} · Đang chờ: ${rq.queuedCount || 0}):</strong>
+        ${
+          activeJobs.length
+            ? `<div class="v2-rq-list" style="margin-top:8px">${activeJobs
+                .map(
+                  (j) => `<div class="v2-rq-row">
+                    <span><strong>${esc(j.recordId)}</strong> · ${j.status === 'running' ? '🎬 Đang quay trên Muse/FFmpeg' : `⏳ Xếp hàng vị trí #${j.position}`} (bởi ${esc(j.requestedBy)})</span>
+                    ${j.status === 'queued' ? `<button type="button" data-rq-cancel-job="${esc(j.jobId)}">Hủy chờ</button>` : ''}
+                  </div>`
+                )
+                .join('')}</div>`
+            : `<div style="margin-top:6px;color:#a7f3d0;font-size:13px">Hàng đợi đang rảnh — sẵn sàng nhận lệnh quay mới từ Máy Con 2.</div>`
+        }
+      </div>
+
+      <div class="mem-perm-banner" style="margin-bottom:12px">
+        <strong>3. Ngăn Quét Bài Tự Động Từng Page (Sau khi Máy Con 3 duyệt Cổng 2):</strong>
+        <div style="margin-top:4px;font-size:13px;color:#cbd5e1">
+          Tool đăng bài tự động chỉ quét thư mục: <code>01-pages/&lt;tên-page&gt;/03-noi-dung/san-sang-dang/</code> (chứa sẵn <code>video-chinh.mp4</code> + <code>caption.txt</code>). Đăng xong dời sang <code>da-dang/</code> là hệ thống tự chuyển sang Phòng 5!
+        </div>
+      </div>
+
+      ${
+        isCeo
+          ? `<form id="v2ServerAccessForm" class="stack">
+              <div class="v2-pin-grid">
+                <label>
+                  <span>🔑 Mã PIN Máy Con 1 (Tổng Chỉ Huy · Cổng 1 & 3):</span>
+                  <input name="ceoPin" value="${esc(acc.ceoPin)}" required>
+                </label>
+                <label>
+                  <span>🎬 Mã PIN Máy Con 2 (Điều Phối Sản Xuất · Phòng 1–2):</span>
+                  <input name="producerPin" value="${esc(acc.producerPin)}" required>
+                </label>
+                <label>
+                  <span>🔍 Mã PIN Máy Con 3 (Kiểm Duyệt Video · Cổng 2 & Số liệu):</span>
+                  <input name="qaPin" value="${esc(acc.qaPin)}" required>
+                </label>
+              </div>
+              <label>
+                <span>Thư mục sao lưu phụ cho Tool Đăng Bài ngoài (để trống nếu quét trực tiếp <code>01-pages/&lt;page&gt;/03-noi-dung/san-sang-dang/</code>):</span>
+                <input name="autoPublishOutboxDir" value="${esc(acc.autoPublishOutboxDir || '')}" placeholder="Ví dụ: D:\\ToolDangBai\\HangDoi">
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <input type="checkbox" name="autoAdvanceStage4To5" ${acc.autoAdvanceStage4To5 ? 'checked' : ''} style="width:auto">
+                <span>Chuyển thẳng sang Phòng 5 ngay khi xuất ra <code>san-sang-dang/</code> (không chờ dời sang <code>da-dang/</code>)</span>
+              </label>
+              <div class="actions" style="margin-top:10px">
+                <button type="submit" class="primary">Lưu 3 Mã PIN & Cấu hình Máy Chủ</button>
+              </div>
+            </form>`
+          : `<div class="mem-perm-banner locked">Chỉ tài khoản <strong>Máy Con 1 (Tổng Chỉ Huy / Chủ dự án)</strong> mới xem và đổi được 3 Mã PIN của Team.</div>`
+      }
+    `;
+    modal.showModal();
   }
 
   async function openTunnelModal() {

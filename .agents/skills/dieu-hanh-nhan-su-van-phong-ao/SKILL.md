@@ -31,7 +31,25 @@ Kỹ năng kết nối trực tiếp Antigravity với **14 Nhân sự AI** tạ
 | `lan` | **Lan Page Ngoại** | Phòng 4 (`stage 4 → 5` · US) | `van-hanh-phat-hanh-page-gio-vang`, `bien-kich-ban-dia-hoa-phim-my-us` | `nhan-su/lan-page-ngoai.md` |
 | `thao` | **Thảo Số liệu** | Phòng 5 (`stage 5 → 6`) | `phan-tich-retention-72h-nhan-ban-series` | `nhan-su/thao-so-lieu.md` |
 
-## 2. Lệnh Điều phối Thực thi Chuẩn
+## 2. Lệnh Điều phối Thực thi Chuẩn (Tự động nhận diện Máy Chủ vs Máy Con)
+
+- **Kiểm tra chế độ máy đang mở**:
+  - Nếu có tệp `config.client.json` ở thư mục gốc repo → Đang ngồi trên **Máy Con từ xa (Máy Con 1 / 2 / 3)**: **TUYỆT ĐỐI KHÔNG** bật `app.py` cục bộ hay gọi `localhost:8787`, mà dùng cầu nối `hq_remote_cli.py` bắn thẳng lệnh về Máy Chủ Trung Tâm:
+    ```powershell
+    # Xem tổng quan sàn Kanban, 3 Cổng Duyệt & Hàng đợi Quay trên Máy Chủ
+    python .\backend\hq_remote_cli.py status
+
+    # Tạo ý tưởng mới / Gửi tin nhắn @mention cho nhân sự AI trong Phòng Chat
+    python .\backend\hq_remote_cli.py create-key --title "<tieu-de>" --market "Việt Nam" --page "VN Phim Gia Đình"
+    python .\backend\hq_remote_cli.py chat --room 2 --msg "@Hạnh sửa lại câu thoại Cảnh 1 sắc hơn"
+
+    # Kích hoạt nhân sự AI / Đẩy vào Hàng đợi Quay / Duyệt hoặc Trả sửa theo quyền Máy Con
+    python .\backend\hq_remote_cli.py run-staff --person <ma-nhan-su> --no-muse
+    python .\backend\hq_remote_cli.py enqueue-render --id <HL-XXXX>
+    python .\backend\hq_remote_cli.py approve --id <HL-XXXX> --note "<ghi-chu>"
+    python .\backend\hq_remote_cli.py reject --id <HL-XXXX> --reason "[Lỗi Hậu kỳ] <chi-tiet>"
+    ```
+  - Nếu **không có** `config.client.json` → Đang thao tác trực tiếp trên **Máy Chủ Trung Tâm**:
 
 ```powershell
 # Kiểm tra trạng thái trực chiến 14 nhân sự AI

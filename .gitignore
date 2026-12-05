@@ -6,6 +6,8 @@ Thumbs.db
 __pycache__/
 *.pyc
 config.local.json
+config.client.json
+.superpowers/
 output/
 tools/
 
@@ -19,3 +21,6 @@ data/db.mirror.json
 data/worker_*.log
 data/worker_*.err.log
 bo-nho/rieng/*/nhap-dang-lam.json
+
+# Local-only Antigravity plugins (Superpowers)
+.agents/plugins/superpowers/

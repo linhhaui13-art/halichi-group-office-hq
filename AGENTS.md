@@ -53,11 +53,26 @@ Tuyệt đối loại trừ kênh tin tức `tin-nay-nghia-la-gi` (`@tinnaynghia
   - `room_bus.py`: Bộ đàm đối thoại `@mention` & hội ý đa nhân sự trong `roomChats` (khóa cứng tối đa `2 vòng` phản biện/lượt để chống lặp vô hạn).
   - `tunnel_manager.py`: Quản lý đường truyền Team Realtime qua Cloudflare Tunnel (`cloudflared`) kèm lớp bảo vệ **Mã PIN Văn phòng**.
   - `telegram_bridge.py`: Cầu nối Bot Telegram báo tin & duyệt bài 1 chạm từ điện thoại (`stage 1`, `stage 3`, `stage 6`), lưu khóa mật cục bộ tại `config.local.json` (`.gitignore`).
+  - `voiceprint_gate.py`: Phễu kiểm duyệt tự động 2 tầng (`2-Stage Adaptive QA Funnel`), Sổ cái giọng gốc xuyên tập (`Series Voiceprint Registry`), đo trôi nền `LAB Drift` và cân bằng phổ `8-Band Spectral Formant EQ`.
 - `.agents/skills/`: 9 bộ kỹ năng làm phim ngắn 9:16 đóng gói sẵn theo repo.
 - `public/` & `docs/`: Giao diện Web Văn phòng ảo + Sa bàn hoạt ảnh bàn giao trực tiếp. Mọi chỉnh sửa ở `public/` bắt buộc chạy `python backend/sync_docs.py` để đồng bộ sang `docs/`.
 
 ---
 
-## 4. Điều phối Đa Nhân sự khi mở riêng repo này trong Antigravity
+## 4. Điều phối Đa Nhân sự & Mô hình 1 Máy Chủ + 3 Máy Con (v2.3)
 1. Đọc skill `.agents/skills/dieu-hanh-nhan-su-van-phong-ao/SKILL.md` trước khi điều phối liên phòng.
-2. Có thể kích hoạt dây chuyền qua API/CLI (`python backend/ai_staff_dispatcher.py run --room 2 --no-muse`), gõ `@tên_nhân_sự` trong Chat Phòng trên `http://localhost:8787/`, hoặc tách Subagent theo đúng hồ sơ `nhan-su/<ten>.md` rồi ghi kết quả qua HTTP API cổng `8787` để giao diện Web nhảy trạng thái trực tiếp.
+2. **Phân biệt Máy Chủ vs Máy Con**:
+   - **Trên Máy Con từ xa (có tệp `config.client.json` tạo bởi `Ket-Noi-May-Con.bat`)**: Không khởi chạy `app.py` cục bộ. Mọi lệnh từ cửa sổ Antigravity bắn thẳng về Máy Chủ Trung Tâm qua `python backend/hq_remote_cli.py` (`status`, `create-key`, `chat`, `run-staff`, `enqueue-render`, `approve`, `reject`, `metrics`, `decision-72h`), tuân thủ đúng quyền của 3 Mã PIN Vai trò (`Máy Con 1: Tổng Chỉ Huy`, `Máy Con 2: Sản xuất`, `Máy Con 3: Kiểm duyệt`).
+   - **Trên Máy Chủ Trung Tâm (`Chay-May-Chu-Trung-Tam.bat`)**: Điều hành trực tiếp qua `http://localhost:8787/` hoặc CLI nội bộ (`python backend/ai_staff_dispatcher.py run --room 2 --no-muse`).
+
+---
+
+## 5. Vòng Lặp 5 Bước Tự Tiến Hóa Hệ Thống & Kỷ Luật `0%` File Rác (Bắt buộc)
+Mỗi khi phát hiện bất kỳ lỗi nào trong sản xuất hoặc vận hành, tuyệt đối không vá tay một lần rồi bỏ qua mà bắt buộc khép kín đủ **5 bước**:
+1. **Tìm nguyên nhân (`Telemetry`)**: Đo bằng số học thực tế (`Voiceprint Cosine`, `Centroid Hz`, `Formant F2/F3`, `RMS 50ms`, `LAB Drift`).
+2. **Giải pháp (`Root Fix`)**: Triệt tiêu tận gốc cơ chế sinh lỗi ở Prompt / Bố cục / Hậu kỳ.
+3. **Đúc kết kinh nghiệm (`Rule`)**: Lưu quy tắc kèm ngưỡng số cụ thể vào Bộ nhớ 3 Tầng (`bo-nho/chung/vong-lap-5-buoc-toi-uu.md` & `bo-nho/rieng/<ten>/bai-hoc.md`, chuẩn UTF-8 trực tiếp).
+4. **Đưa vào triển khai thực tế (`Code Gate + Single Master`)**:
+   - Nhúng thẳng thành cổng tự động trong `backend/core/` (như Phễu 2 Tầng `voiceprint_gate.py`: mặc định `3 đúp` cho `Cảnh 01 Hook` + cảnh mở giọng mới; quét tự động `20/20` cảnh, cảnh nào `< 0.982` tự bắn bù `3 đúp` + áp `8-Band Formant EQ` toàn tập).
+   - **Cấm để file rác**: Bản sửa sau khi đạt QA bắt buộc ghi đè trực tiếp lên file chuẩn duy nhất (`*_Master.mp4`, `*.srt`) và xóa sạch `100%` bản lỗi cũ (`_v2`, `_v3`, `concat_no_bgm`, take ứng viên bị loại).
+5. **Tiếp tục tối ưu (`Verify & Tighten`)**: Đối chiếu chỉ số `Trước vs Sau` và kế thừa Sổ cái `refs/voiceprints/` sang các tập kế tiếp.

@@ -1,0 +1,36 @@
+@echo off
+pushd "%~dp0"
+chcp 65001 >nul
+title HALICHI GROUP - MAY CHU TRUNG TAM 24/7 (Port 8787)
+set "HALICHI_ALLOW_EXTERNAL_WRITE=1"
+
+set "PYEXE="
+if exist "config.local.json" (
+    for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "$c = Get-Content -Raw -Encoding UTF8 'config.local.json' | ConvertFrom-Json; if ($c.pythonExe -and (Test-Path $c.pythonExe)) { Write-Output $c.pythonExe }"`) do set "PYEXE=%%I"
+)
+if "%PYEXE%"=="" if exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" set "PYEXE=%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
+if "%PYEXE%"=="" if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PYEXE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+if "%PYEXE%"=="" set "PYEXE=python"
+
+"%PYEXE%" -c "import aiohttp" >nul 2>nul
+if errorlevel 1 (
+    echo [Canh bao] Chua cai thu vien aiohttp. Dang tu dong chay Cai-Dat-Moi-Truong.bat ...
+    call ".\Cai-Dat-Moi-Truong.bat" --auto
+)
+
+echo ================================================================
+echo   HALICHI GROUP - MAY CHU TRUNG TAM 24/7 (3 MAY CON TU XA)
+echo ================================================================
+"%PYEXE%" -c "import sys; sys.path.insert(0, 'backend'); from core.auth_roles import RoleAuthManager; r = RoleAuthManager('.').get_public_summary(True, 8787); print('  Dia chi Tailscale :', ', '.join(r['tailscaleUrls']) or '(Hay bat Tailscale tren may nay)'); print('  Dia chi Wi-Fi LAN :', ', '.join(r['lanUrls']) or 'http://localhost:8787'); print('  PIN May Con 1 CEO :', r['ceoPin']); print('  PIN May Con 2 SX  :', r['producerPin']); print('  PIN May Con 3 QA  :', r['qaPin'])"
+echo ================================================================
+
+if /I "%~1"=="--background" (
+    start "HALICHI Master Server 24x7" /min "%PYEXE%" ".\backend\server_watchdog.py" --host 0.0.0.0 --port 8787
+    popd
+    exit /b 0
+)
+
+start "" powershell -NoProfile -Command "Start-Sleep -Milliseconds 1000; Start-Process 'http://localhost:8787'"
+"%PYEXE%" ".\backend\server_watchdog.py" --host 0.0.0.0 --port 8787
+popd
+pause

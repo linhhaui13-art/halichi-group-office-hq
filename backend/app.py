@@ -28,8 +28,22 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from core.agy_engine import AgySubscriptionEngine
+from core.auth_roles import (
+    ROLE_DEFAULT_ACTOR,
+    ROLE_LABELS,
+    RoleAuthManager,
+    is_trusted_lan_or_tailscale_host,
+)
 from core.database import OfficeDatabase, utc_now_iso
 from core.memory_manager import STAFF_DISPLAY_NAMES, MemoryManager
+from core.outbox_publisher import (
+    cleanup_all_staging_dirs,
+    compute_next_golden_slot,
+    polish_publish_bundle,
+    reconcile_published_folders,
+    stage_approved_package_atomic,
+)
+from core.render_queue import RenderJobQueue
 from core.brain_sync import BrainGitSync
 from core.wiki_vault import WikiVaultManager
 from core.room_bus import (
@@ -238,20 +252,21 @@ def _parse_optional_num(val):
 
 
 def _get_page_inventory(slug: str, pages_read_root: str) -> dict[str, int]:
-    counts = {"choDuyet": 0, "daDang": 0}
-    for key, sub in (("choDuyet", "cho-duyet"), ("daDang", "da-dang")):
+    counts = {"choDuyet": 0, "sanSangDang": 0, "daDang": 0}
+    for key, sub in (("choDuyet", "cho-duyet"), ("sanSangDang", "san-sang-dang"), ("daDang", "da-dang")):
         folder = os.path.join(pages_read_root, slug, "03-noi-dung", sub)
         if os.path.isdir(folder):
             try:
-                counts[key] = sum(1 for entry in os.scandir(folder) if entry.is_dir())
+                counts[key] = sum(1 for entry in os.scandir(folder) if entry.is_dir() and not entry.name.startswith("."))
             except OSError:
                 pass
     return counts
 
 
 class VirtualOfficeApp:
-    def __init__(self, port: int = 8787):
+    def __init__(self, port: int = 8787, hq_config_dir: str | None = None):
         self.port = port
+        self.cfg_root = os.path.abspath(hq_config_dir) if hq_config_dir else ROOT_DIR
         self.public_dir = os.path.join(ROOT_DIR, "public")
         self.nhan_su_dir = os.path.join(ROOT_DIR, "nhan-su")
         self.pages_read_root = _resolve_pages_read_root()
@@ -273,12 +288,20 @@ class VirtualOfficeApp:
             on_pulled_callback=self._on_brain_pulled_from_git,
         )
         self.tunnel = CloudflareTunnelManager(
-            hq_root=ROOT_DIR,
+            hq_root=self.cfg_root,
             local_port=port,
             on_change=self._on_tunnel_changed,
         )
+        self.role_auth = RoleAuthManager(hq_root=self.cfg_root)
+        self.render_queue = RenderJobQueue(
+            db_path=db_path,
+            spawn_fn=self._run_muse_worker_async,
+            on_change=self._on_render_queue_changed,
+            max_concurrent=1,
+        )
+        self.render_queue.recover_interrupted_jobs()
         self.telegram = TelegramOfficeBridge(
-            hq_root=ROOT_DIR,
+            hq_root=self.cfg_root,
             on_callback_action=self._handle_telegram_callback,
             on_status_query=self._build_telegram_status_summary,
         )
@@ -287,6 +310,7 @@ class VirtualOfficeApp:
         self._model_warmup_task: asyncio.Task | None = None
         self._brain_sync_task: asyncio.Task | None = None
         self._muse_autoconnect_task: asyncio.Task | None = None
+        self._outbox_watcher_task: asyncio.Task | None = None
         self._muse_status: dict = {
             "connected": False,
             "autoConnect": True,
@@ -298,9 +322,9 @@ class VirtualOfficeApp:
             "error": None,
         }
 
-        # Per-process worker token + per-browser session table (default actor = least-privileged 'viewer')
+        # Per-process worker token + SQLite-backed session table
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
-        self.sessions: dict[str, dict] = {}
+        self.sessions: dict[str, dict] = self.db.load_recent_sessions(512)
 
     def _extract_host_name(self, raw_host: str) -> str:
         if not raw_host:
@@ -313,7 +337,7 @@ class VirtualOfficeApp:
         if not raw_host:
             return True
         h = self._extract_host_name(raw_host)
-        if h in ("localhost", "127.0.0.1", "::1"):
+        if h in ("localhost", "127.0.0.1", "::1") or is_trusted_lan_or_tailscale_host(h):
             return True
         tun_st = self.tunnel.get_status(include_pin=False)
         if tun_st.get("customDomain"):
@@ -333,6 +357,18 @@ class VirtualOfficeApp:
         if request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For"):
             return True
         return not is_loopback_host(request.headers.get("Host") or "", request.remote or "")
+
+    def _extract_request_pin(self, request: web.Request) -> str:
+        q_pin = (request.query.get("pin") or "").strip()
+        h_role_pin = (request.headers.get("X-Halichi-Role-Pin") or "").strip()
+        h_pin = (request.headers.get("X-Halichi-Pin") or "").strip()
+        c_pin = (request.cookies.get("halichi_pin") or "").strip()
+        return q_pin or h_role_pin or h_pin or c_pin
+
+    def _verify_any_remote_pin(self, pin: str) -> bool:
+        if self.role_auth.verify_role_pin(pin) is not None:
+            return True
+        return self.tunnel.verify_pin(pin)
 
     def _is_allowed_origin(self, request: web.Request) -> bool:
         if not self._is_allowed_host(request):
@@ -357,19 +393,48 @@ class VirtualOfficeApp:
             return True
         return bool(req_host and orig_host == req_host)
 
+    def _resolve_live_remote_role(self, request: web.Request) -> str:
+        pin = self._extract_request_pin(request)
+        matched = self.role_auth.verify_role_pin(pin)
+        if matched:
+            return matched
+        return "viewer"
+
     def _issue_or_get_session(self, request: web.Request) -> tuple[str, str]:
         hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
         if hdr_tok and hdr_tok == self.worker_token:
             return self.worker_token, "owner"
-        if hdr_tok and hdr_tok in self.sessions:
-            return hdr_tok, self.sessions[hdr_tok]["actor"]
+        is_remote = self._is_remote_visitor(request)
+        pin_role = self.role_auth.verify_role_pin(self._extract_request_pin(request))
+        live_role = self._resolve_live_remote_role(request) if is_remote else pin_role
+        if hdr_tok:
+            sess = self.sessions.get(hdr_tok) or self.db.get_session(hdr_tok)
+            if sess:
+                self.sessions[hdr_tok] = sess
+                if live_role and sess.get("humanRole") != live_role:
+                    sess["humanRole"] = live_role
+                    if not self.role_auth.can_switch_actor(live_role, sess["actor"]) or sess["actor"] == "viewer":
+                        sess["actor"] = ROLE_DEFAULT_ACTOR[live_role]
+                    self.db.save_session(hdr_tok, sess["actor"], sess["humanRole"], sess["issuedAt"])
+                return hdr_tok, sess["actor"]
+
         new_tok = secrets.token_urlsafe(24)
-        # Least-privileged default: 'viewer' has 0 write permissions on 3-tier memory until session switches role
-        self.sessions[new_tok] = {"actor": "viewer", "issuedAt": utc_now_iso()}
+        now_iso = utc_now_iso()
+        if live_role:
+            h_role = live_role
+            def_actor = ROLE_DEFAULT_ACTOR[live_role]
+        elif not is_remote:
+            h_role = "local_console"
+            def_actor = "viewer"
+        else:
+            h_role = "viewer"
+            def_actor = "viewer"
+        self.sessions[new_tok] = {"actor": def_actor, "humanRole": h_role, "issuedAt": now_iso}
+        self.db.save_session(new_tok, def_actor, h_role, now_iso)
         if len(self.sessions) > 512:
             oldest = next(iter(self.sessions))
             self.sessions.pop(oldest, None)
-        return new_tok, "viewer"
+        return new_tok, def_actor
 
     def _resolve_request_actor(self, request: web.Request) -> str | None:
         hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
@@ -377,8 +442,50 @@ class VirtualOfficeApp:
             return None
         if hdr_tok == self.worker_token:
             return "owner"
-        sess = self.sessions.get(hdr_tok)
-        return sess["actor"] if sess else None
+        sess = self.sessions.get(hdr_tok) or self.db.get_session(hdr_tok)
+        if sess:
+            self.sessions[hdr_tok] = sess
+            if self._is_remote_visitor(request):
+                live_role = self._resolve_live_remote_role(request)
+                if sess.get("humanRole") != live_role:
+                    sess["humanRole"] = live_role
+                    sess["actor"] = ROLE_DEFAULT_ACTOR[live_role]
+                    self.db.save_session(hdr_tok, sess["actor"], live_role, sess["issuedAt"])
+            return sess["actor"]
+        return None
+
+    def _resolve_request_human_role(self, request: web.Request) -> str:
+        hdr_tok = (request.headers.get("X-Halichi-Token") or "").strip()
+        if hdr_tok and hdr_tok == self.worker_token:
+            return "human_ceo"
+        is_remote = self._is_remote_visitor(request)
+        if is_remote:
+            live_role = self._resolve_live_remote_role(request)
+            if hdr_tok:
+                sess = self.sessions.get(hdr_tok) or self.db.get_session(hdr_tok)
+                if sess:
+                    self.sessions[hdr_tok] = sess
+                    if sess.get("humanRole") != live_role:
+                        sess["humanRole"] = live_role
+                        sess["actor"] = ROLE_DEFAULT_ACTOR[live_role]
+                        self.db.save_session(hdr_tok, sess["actor"], live_role, sess["issuedAt"])
+            return live_role
+        if hdr_tok:
+            sess = self.sessions.get(hdr_tok) or self.db.get_session(hdr_tok)
+            if sess:
+                self.sessions[hdr_tok] = sess
+                return str(sess.get("humanRole") or "local_console")
+        pin_role = self.role_auth.verify_role_pin(self._extract_request_pin(request))
+        if pin_role:
+            return pin_role
+        return "local_console"
+
+    def _is_ceo_admin(self, request: web.Request) -> bool:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "human_ceo":
+            return True
+        actor = self._resolve_request_actor(request) or "viewer"
+        return h_role == "local_console" and actor in ("owner", "linh")
 
     async def _on_brain_pulled_from_git(self) -> None:
         self.memory.sync_all_from_disk()
@@ -415,29 +522,100 @@ class VirtualOfficeApp:
         if not os.path.isdir(existing_ext):
             target_dir = os.path.join(self.pages_write_root, slug)
             os.makedirs(os.path.join(target_dir, "03-noi-dung", "cho-duyet"), exist_ok=True)
+            os.makedirs(os.path.join(target_dir, "03-noi-dung", "san-sang-dang"), exist_ok=True)
             os.makedirs(os.path.join(target_dir, "03-noi-dung", "da-dang"), exist_ok=True)
         return slug
 
-    def _spawn_muse_worker(self, rec_id: str, allow_fallback: bool = False) -> None:
+    def _stage_record_at_gate2(self, rec: dict, all_records: list[dict], approved_by: str) -> dict:
+        mkt = str(rec.get("market") or "Việt Nam")
+        pg_name = str(rec.get("page") or ("US Family Drama Shorts" if mkt == "Nước ngoài" else "VN Phim Gia Đình"))
+        rec["page"] = pg_name
+        slug = rec.get("pageSlug") or self._ensure_film_page_structure(pg_name, mkt) or ""
+        rec["pageSlug"] = slug
+        sched = str(rec.get("scheduled") or "").strip() or compute_next_golden_slot(mkt, pg_name, all_records, str(rec.get("id") or ""))
+        cap_txt, pinned_txt, hashtags = polish_publish_bundle(
+            str(rec.get("caption") or ""),
+            str(rec.get("title") or ""),
+            mkt,
+            pg_name,
+        )
+        rec["scheduled"] = sched
+        rec["caption"] = cap_txt
+        rec["pinnedComment"] = pinned_txt
+        rec["humanApprovedBy"] = approved_by
+        rec["humanApprovedAt"] = utc_now_iso()
+        ext_outbox = str(self.role_auth._state.get("autoPublishOutboxDir") or "")
+        st_info = stage_approved_package_atomic(
+            record=rec,
+            pages_root=self.pages_write_root,
+            scheduled_iso=sched,
+            caption_text=cap_txt,
+            pinned_comment=pinned_txt,
+            hashtags=hashtags,
+            approved_by=approved_by,
+            external_outbox_dir=ext_outbox,
+            fallback_read_roots=[self.pages_read_root],
+        )
+        if st_info.get("staged") and st_info.get("folderName"):
+            out_f = st_info["folderName"]
+            rec["outboxStagedFolder"] = out_f
+            rec["folderState"] = "san-sang-dang"
+            rec["draft"] = f"/media/pages/{slug}/san-sang-dang/{out_f}/video-chinh.mp4"
+            rec["subs"] = f"/media/pages/{slug}/san-sang-dang/{out_f}/phu-de.srt"
+            rec["thumb"] = f"/media/pages/{slug}/san-sang-dang/{out_f}/anh-bia.png"
+        return st_info
+
+    async def _on_render_queue_changed(self, summary: dict) -> None:
+        await self.broadcast("render_queue_updated", summary)
+
+    async def _run_muse_worker_async(self, rec_id: str, allow_fallback: bool = False) -> int:
         if os.environ.get("HALICHI_DISABLE_MUSE") == "1":
-            return
+            return 0
         worker_script = os.path.join(BACKEND_DIR, "muse_film_worker.py")
         if not os.path.isfile(worker_script):
-            return
+            return 1
         data_dir = os.path.dirname(self.db.db_path)
         os.makedirs(data_dir, exist_ok=True)
-        log_out = open(os.path.join(data_dir, f"worker_{rec_id}.log"), "a", encoding="utf-8")
-        log_err = open(os.path.join(data_dir, f"worker_{rec_id}.err.log"), "a", encoding="utf-8")
+        out_path = os.path.join(data_dir, f"worker_{rec_id}.log")
+        err_path = os.path.join(data_dir, f"worker_{rec_id}.err.log")
         cmd = [sys.executable, worker_script, "--record-id", rec_id]
         if allow_fallback:
             cmd.append("--allow-fallback")
         env = os.environ.copy()
         env["HALICHI_OFFICE_API"] = f"http://127.0.0.1:{self.port}"
+        env["HALICHI_PAGES_ROOT"] = self.pages_write_root
         env["HALICHI_WORKER_TOKEN"] = self.worker_token
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.Popen(cmd, cwd=ROOT_DIR, env=env, stdout=log_out, stderr=log_err, creationflags=flags)
+        with open(out_path, "a", encoding="utf-8") as log_out, open(err_path, "a", encoding="utf-8") as log_err:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                cwd=ROOT_DIR,
+                env=env,
+                stdout=log_out,
+                stderr=log_err,
+                creationflags=flags,
+            )
+            return await proc.wait()
 
-    def _build_enriched_state(self, session_token: str = "", session_actor: str = "viewer") -> dict:
+    def _spawn_muse_worker(self, rec_id: str, allow_fallback: bool = False, requested_by: str = "producer") -> dict | None:
+        job = self.render_queue.enqueue(rec_id, allow_fallback=allow_fallback, requested_by=requested_by)
+        pos = int(job.get("position") or 0)
+        q_sum = self.render_queue.get_summary()
+        if job.get("status") == "queued" and (pos > 1 or int(q_sum.get("runningCount") or 0) >= self.render_queue.max_concurrent):
+            state = self.db.load_state_dict()
+            target = next((r for r in state["records"] if r.get("id") == rec_id), None)
+            if target:
+                target["autoJobStatus"] = "queued"
+                target["autoJobMsg"] = f"⏳ Đang xếp hàng chờ quay trên Máy Chủ (Vị trí #{max(1, pos)})..."
+                self.db.save_state_dict(state)
+        return job
+
+    def _build_enriched_state(
+        self,
+        session_token: str = "",
+        session_actor: str = "viewer",
+        session_human_role: str = "viewer",
+    ) -> dict:
         state = self.db.load_state_dict()
         clean_records = [
             r
@@ -462,11 +640,15 @@ class VirtualOfficeApp:
             pg_out["folderRel"] = f"01-pages/{slug}"
             inv = _get_page_inventory(slug, self.pages_read_root)
             pg_out["choDuyetCount"] = inv["choDuyet"]
+            pg_out["sanSangDangCount"] = inv["sanSangDang"]
             pg_out["daDangCount"] = inv["daDang"]
             clean_pages.append(pg_out)
 
         mem_ov = self.memory.get_overview()
         wiki_ov = self.wiki.get_overview()
+        is_ceo_session = session_human_role == "human_ceo" or (
+            session_human_role == "local_console" and session_actor in ("owner", "linh")
+        )
         return {
             "records": clean_records,
             "staff": state["staff"],
@@ -482,7 +664,9 @@ class VirtualOfficeApp:
             "aiEngine": self.agy.get_status(state.get("aiConfig")),
             "scheduler": state.get("schedulerConfig"),
             "cloudSync": self.brain_sync.get_status(self.db.get_kv("cloudSyncConfig", {"enabled": True})),
-            "tunnel": self.tunnel.get_status(include_pin=(session_actor in ("owner", "linh"))),
+            "tunnel": self.tunnel.get_status(include_pin=is_ceo_session),
+            "serverAccess": self.role_auth.get_public_summary(include_pins=is_ceo_session, port=self.port),
+            "renderQueue": self.render_queue.get_summary(),
             "telegram": self.telegram.get_status(),
             "memorySummary": {
                 "totalDocs": mem_ov["totalDocs"],
@@ -496,8 +680,11 @@ class VirtualOfficeApp:
             },
             "sessionToken": session_token,
             "sessionActor": session_actor,
+            "sessionHumanRole": session_human_role,
+            "sessionRoleLabel": ROLE_LABELS.get(session_human_role, "Máy Chủ Tại Chỗ"),
             "wsClients": len(self.ws_clients),
             "engineVersion": "2.2-phase2-relay-tunnel-tg",
+            "centralServerVersion": "2.3-central-3client",
         }
 
     # --- WebSocket Handler ---
@@ -540,11 +727,23 @@ class VirtualOfficeApp:
                 status=400,
             )
         if tok == self.worker_token:
-            return web.json_response({"ok": True, "actor": actor_key})
-        if tok not in self.sessions:
+            return web.json_response({"ok": True, "actor": actor_key, "humanRole": "human_ceo"})
+        sess = self.sessions.get(tok) or self.db.get_session(tok)
+        if not sess:
             return web.json_response({"ok": False, "error": "Phiên làm việc không hợp lệ."}, status=401)
-        self.sessions[tok]["actor"] = actor_key
-        return web.json_response({"ok": True, "actor": actor_key})
+        self.sessions[tok] = sess
+        sess_role = str(sess.get("humanRole") or "viewer")
+        if sess_role != "local_console" and not self.role_auth.can_switch_actor(sess_role, actor_key):
+            return web.json_response(
+                {
+                    "ok": False,
+                    "error": f"Vai trò '{ROLE_LABELS.get(sess_role, sess_role)}' không có quyền chuyển sang nhân sự '{actor_key}'.",
+                },
+                status=403,
+            )
+        sess["actor"] = actor_key
+        self.db.save_session(tok, actor_key, sess_role, sess.get("issuedAt") or utc_now_iso())
+        return web.json_response({"ok": True, "actor": actor_key, "humanRole": sess_role})
 
     # --- Legacy & Upgraded REST Handlers ---
     async def handle_records(self, request: web.Request) -> web.Response:
@@ -553,7 +752,12 @@ class VirtualOfficeApp:
 
     async def handle_state(self, request: web.Request) -> web.Response:
         tok, actor = self._issue_or_get_session(request)
-        return web.json_response(self._build_enriched_state(session_token=tok, session_actor=actor))
+        h_role = self._resolve_request_human_role(request)
+        if tok in self.sessions:
+            h_role = str(self.sessions[tok].get("humanRole") or h_role)
+        return web.json_response(
+            self._build_enriched_state(session_token=tok, session_actor=actor, session_human_role=h_role)
+        )
 
     async def handle_profiles(self, request: web.Request) -> web.Response:
         ai_cfg = self.db.get_kv("aiConfig", {})
@@ -640,7 +844,28 @@ class VirtualOfficeApp:
             self.db.log_audit("room2_relay", "auto_relay_error", str(exc)[:200])
 
     async def handle_ai_staff_run(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer":
+            return web.Response(text="Khách xem không có quyền kích hoạt ca trực AI.", status=403)
         body = await request.json() if request.can_read_body else {}
+        body = dict(body)
+        run_type = str(body.get("mode") or "person").strip().lower()
+        is_ceo = self._is_ceo_admin(request)
+        if not is_ceo:
+            if body.get("autoCeo") or run_type in ("all", "eod"):
+                return web.Response(text="Chỉ Máy Con 1 (Tổng Chỉ Huy) mới được chạy tự trị toàn xưởng hoặc chế độ autoCeo.", status=403)
+            if run_type == "room":
+                rm = _parse_int_field(body.get("room"), "room", -1)
+                if h_role == "human_producer" and rm not in (1, 2):
+                    return web.Response(text="Máy Con 2 (Sản xuất) chỉ được chạy AI Phòng 1 và Phòng 2.", status=403)
+                if h_role == "human_qa" and rm not in (3, 4, 5):
+                    return web.Response(text="Máy Con 3 (Kiểm duyệt) chỉ được chạy AI Phòng 3, 4, 5.", status=403)
+            elif run_type == "person":
+                pk = normalize_actor_key(str(body.get("person") or ""))
+                if not self.role_auth.can_switch_actor(h_role, pk) or pk in ("owner", "viewer"):
+                    return web.Response(text=f"Vai trò hiện tại không có quyền chạy nhân sự '{pk}'.", status=403)
+            if h_role == "human_qa":
+                body["noMuse"] = True
         try:
             res = await self._run_dispatcher_subprocess(body)
             return web.json_response(res)
@@ -655,6 +880,9 @@ class VirtualOfficeApp:
             return web.Response(text=f"Lỗi kiểm tra Radar Muse: {exc}", status=500)
 
     async def handle_radar_scan(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role in ("viewer", "human_qa"):
+            return web.Response(text="Chỉ Máy Con 2 (Sản xuất) hoặc Tổng Chỉ Huy mới được kích hoạt Radar săn xu hướng.", status=403)
         body = await request.json() if request.can_read_body else {}
         action = str(body.get("action") or "setup").strip().lower()
         market = "us" if str(body.get("market") or "vn").strip().lower() == "us" else "vn"
@@ -693,14 +921,14 @@ class VirtualOfficeApp:
                 "--run-staff",
             ]
             creation_flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
-            out_fh = open(log_file, "w", encoding="utf-8")
-            subprocess.Popen(
-                cmd,
-                cwd=ROOT_DIR,
-                stdout=out_fh,
-                stderr=subprocess.STDOUT,
-                creationflags=creation_flags,
-            )
+            with open(log_file, "w", encoding="utf-8") as out_fh:
+                subprocess.Popen(
+                    cmd,
+                    cwd=ROOT_DIR,
+                    stdout=out_fh,
+                    stderr=subprocess.STDOUT,
+                    creationflags=creation_flags,
+                )
             staff_label = "Vân Xu hướng Ngoại" if market == "us" else "Minh Xu hướng Việt"
             mode_label = (
                 "Page Reels đối thủ"
@@ -859,6 +1087,9 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, "id": rec_id, "status": target["autoJobStatus"]})
 
     async def handle_film_trigger(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role in ("viewer", "human_qa"):
+            return web.Response(text="Chỉ Máy Con 2 (Sản xuất) hoặc Tổng Chỉ Huy được kích hoạt Xưởng Phim.", status=403)
         body = await request.json()
         now_iso = utc_now_iso()
         rec_id = str(body.get("id") or "")
@@ -1012,6 +1243,8 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, "id": rec_id, "stage": 3})
 
     async def handle_roles(self, request: web.Request) -> web.Response:
+        if not self._is_ceo_admin(request):
+            return web.Response(text="Chỉ Tổng Chỉ Huy được chỉnh sửa phân công vai trò.", status=403)
         body = await request.json()
         state = self.db.load_state_dict()
         state["roles"]["reviewer"] = str(body.get("reviewer") or "Linh Cute")
@@ -1020,8 +1253,13 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, "roles": state["roles"]})
 
     async def handle_staff(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer":
+            return web.Response(text="Khách xem không được thay đổi sơ đồ nhân sự.", status=403)
         body = await request.json()
         sub = str(body.get("action") or "")
+        if sub in ("add", "remove", "update") and not self._is_ceo_admin(request):
+            return web.Response(text="Chỉ Tổng Chỉ Huy được thêm/xóa/đổi tên ghế nhân sự.", status=403)
         room_idx = _parse_int_field(body.get("room"), "room", 0)
         state = self.db.load_state_dict()
         staff_list = state["staff"]
@@ -1073,11 +1311,12 @@ class VirtualOfficeApp:
         action = str(body.get("action") or "")
         data = body.get("data") if isinstance(body.get("data"), dict) else {}
         session_actor = self._resolve_request_actor(request) or "viewer"
+        sess_role = self._resolve_request_human_role(request)
         state = self.db.load_state_dict()
         recs = state["records"]
 
         if action == "delete" and rec_id:
-            if session_actor not in ("owner", "linh"):
+            if not self._is_ceo_admin(request):
                 return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền xóa hồ sơ.", status=403)
             state["records"] = [r for r in recs if r.get("id") != rec_id]
             self.db.save_state_dict(state)
@@ -1085,6 +1324,10 @@ class VirtualOfficeApp:
             return web.json_response({"ok": True, "deleted": rec_id})
 
         if action == "seed_room":
+            if sess_role in ("human_producer", "human_qa", "viewer"):
+                ok_seed, err_seed = self.role_auth.check_gate_permission(sess_role, 0, "seed_room", "key")
+                if not ok_seed:
+                    return web.Response(text=err_seed, status=403)
             target_room = max(0, min(5, _parse_int_field(data.get("room"), "room", 0)))
             seed_id = f"THU-P{target_room}-{uuid.uuid4().hex[:4].upper()}"
             vn_now = datetime.now(VN_TZ)
@@ -1137,8 +1380,12 @@ class VirtualOfficeApp:
             return web.json_response({"id": seed_id, "ok": True})
 
         if not rec_id:
-            new_id = "HL-" + uuid.uuid4().hex[:8].upper()
             kind = "issue" if body.get("kind") == "issue" else "key"
+            if sess_role in ("human_producer", "human_qa", "viewer"):
+                ok_cr, err_cr = self.role_auth.check_gate_permission(sess_role, 0, "create", kind)
+                if not ok_cr:
+                    return web.Response(text=err_cr, status=403)
+            new_id = "HL-" + uuid.uuid4().hex[:8].upper()
             if kind == "issue":
                 new_rec = {
                     "id": new_id,
@@ -1238,6 +1485,13 @@ class VirtualOfficeApp:
                 )
 
         cur_stage = 0 if target.get("kind") == "issue" else int(target.get("stage") or 0)
+        sess_role = self._resolve_request_human_role(request)
+        if sess_role in ("human_producer", "human_qa", "viewer"):
+            ok_perm, err_perm = self.role_auth.check_gate_permission(
+                sess_role, cur_stage, action, str(target.get("kind") or "key")
+            )
+            if not ok_perm:
+                return web.Response(text=err_perm, status=403)
         if state["strictAuth"] and action in ("forward", "back", "close"):
             if (target.get("kind") == "issue" or cur_stage == 1) and session_actor not in ("owner", "linh"):
                 return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền phê duyệt cổng này.", status=403)
@@ -1288,9 +1542,11 @@ class VirtualOfficeApp:
         hist = list(patched.get("history") or [])
         log_msg = "Cập nhật hồ sơ"
         should_launch_worker = False
+        relay_no_muse = True
         launch_allow_fallback = False
         learned_doc = None
         no_muse = bool(body.get("noMuse"))
+        force_auto_render = bool(body.get("forceAutoRender", False)) and sess_role in ("human_ceo", "local_console")
 
         if action == "substep":
             step_label = str(data.get("stepName") or "Bước tiếp theo")
@@ -1325,9 +1581,10 @@ class VirtualOfficeApp:
                     patched["substep"] = 0
                     patched["autoJobPct"] = 5
                     patched["autoJobStatus"] = "relay_queued"
-                    patched["autoJobMsg"] = "🎬 Đã vào dây chuyền 5 trạm Phòng 2 (Hạnh/Khôi → Vũ → Nhi → Tuân → Chi)..."
+                    patched["autoJobMsg"] = "📝 Đang soạn Kịch bản & Phân cảnh 5 trạm Phòng 2 (chờ Máy Con 2 rà thoại trước khi quay)..."
+                    relay_no_muse = not force_auto_render
                     should_launch_worker = not no_muse and os.environ.get("HALICHI_DISABLE_MUSE") != "1"
-                    log_msg = f"CEO duyệt key → Chuyển vào dây chuyền 5 trạm Phòng 2 cho {patched.get('producer')} (Page: {patched.get('page')})"
+                    log_msg = f"CEO duyệt Cổng 1 → Giao Phòng 2 ({patched.get('producer')}) soạn kịch bản & rà thoại (Page: {patched.get('page')})"
                 elif cur_stage == 2:
                     vers = list(patched.get("versions") or [])
                     vers.append(
@@ -1345,30 +1602,46 @@ class VirtualOfficeApp:
                     patched["versions"] = vers
                     log_msg = f"{patched.get('producer')} lưu phiên bản {len(vers)} và gửi Kiểm duyệt"
                 elif cur_stage == 3:
-                    log_msg = "Kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
+                    st_info = await asyncio.to_thread(self._stage_record_at_gate2, patched, recs, sess_role)
+                    if st_info.get("staged"):
+                        log_msg = f"Người thật ({sess_role}) duyệt Cổng 2 → Đã chép nguyên tử sang san-sang-dang/{st_info['folderName']} (Giờ vàng {patched.get('scheduled')})"
+                    else:
+                        log_msg = "Kiểm duyệt đạt chuẩn → chuyển sang Phòng Page lên lịch đăng"
+                    if self.role_auth._state.get("autoAdvanceStage4To5"):
+                        patched, _ = compute_stage_transition(patched, "forward", feedback="[Tự động] Chuyển thẳng sang Phòng 5 sau khi xuất ngăn đăng.", date_tag=vn_date)
                 elif cur_stage == 4:
                     if not patched.get("actual"):
                         patched["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
-                    if patched.get("pageSlug") and patched.get("itemFolder"):
+                    folder_tok = str(patched.get("outboxStagedFolder") or patched.get("itemFolder") or "").strip()
+                    if patched.get("pageSlug") and folder_tok:
                         for root_cand in (self.pages_write_root, self.pages_read_root):
                             if root_cand != self.pages_write_root and os.environ.get("HALICHI_ALLOW_EXTERNAL_WRITE") != "1":
                                 continue
-                            src_f = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", "cho-duyet", patched["itemFolder"])
-                            dst_p = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", "da-dang")
-                            dst_f = os.path.join(dst_p, patched["itemFolder"])
-                            if os.path.isdir(src_f):
-                                os.makedirs(dst_p, exist_ok=True)
-                                if os.path.isdir(dst_f):
-                                    shutil.rmtree(dst_f)
-                                shutil.move(src_f, dst_f)
-                                patched["folderState"] = "da-dang"
-                                for uf in ("draft", "subs", "thumb"):
-                                    if patched.get(uf):
-                                        patched[uf] = str(patched[uf]).replace("/cho-duyet/", "/da-dang/")
-                                for vi in patched.get("versions") or []:
+                            for from_sub in ("san-sang-dang", "cho-duyet"):
+                                src_f = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", from_sub, folder_tok)
+                                dst_p = os.path.join(root_cand, patched["pageSlug"], "03-noi-dung", "da-dang")
+                                dst_f = os.path.join(dst_p, folder_tok)
+                                if os.path.isdir(src_f):
+                                    os.makedirs(dst_p, exist_ok=True)
+                                    if os.path.isdir(dst_f):
+                                        shutil.rmtree(dst_f)
+                                    shutil.move(src_f, dst_f)
+                                    patched["folderState"] = "da-dang"
                                     for uf in ("draft", "subs", "thumb"):
-                                        if isinstance(vi, dict) and vi.get(uf):
-                                            vi[uf] = str(vi[uf]).replace("/cho-duyet/", "/da-dang/")
+                                        if patched.get(uf):
+                                            patched[uf] = (
+                                                str(patched[uf])
+                                                .replace("/cho-duyet/", "/da-dang/")
+                                                .replace("/san-sang-dang/", "/da-dang/")
+                                            )
+                                    for vi in patched.get("versions") or []:
+                                        for uf in ("draft", "subs", "thumb"):
+                                            if isinstance(vi, dict) and vi.get(uf):
+                                                vi[uf] = (
+                                                    str(vi[uf])
+                                                    .replace("/cho-duyet/", "/da-dang/")
+                                                    .replace("/san-sang-dang/", "/da-dang/")
+                                                )
                     who = "Thủy" if patched.get("market") == "Việt Nam" else "Lan"
                     log_msg = f"{who} xác nhận đã đăng bài trên {patched.get('page')} (đã tự dời thư mục sang ngăn da-dang/)"
                 elif cur_stage == 5:
@@ -1414,7 +1687,7 @@ class VirtualOfficeApp:
         self.db.save_state_dict(state)
 
         if should_launch_worker:
-            asyncio.create_task(self._trigger_room2_relay_bg(no_muse=False))
+            asyncio.create_task(self._trigger_room2_relay_bg(no_muse=relay_no_muse))
 
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
         if patched.get("kind") == "key":
@@ -1458,6 +1731,11 @@ class VirtualOfficeApp:
         rec_id = str(body.get("id") or "")
         data = body.get("data") if isinstance(body.get("data"), dict) else {}
         session_actor = self._resolve_request_actor(request) or "viewer"
+        sess_role = self._resolve_request_human_role(request)
+        if sess_role in ("human_producer", "human_qa", "viewer"):
+            ok_perm, err_perm = self.role_auth.check_gate_permission(sess_role, 6, "decision_72h", "key")
+            if not ok_perm:
+                return web.Response(text=err_perm, status=403)
         state = self.db.load_state_dict()
         if state["strictAuth"] and session_actor not in ("owner", "linh"):
             return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới có quyền chốt vòng lặp 72h.", status=403)
@@ -1596,9 +1874,12 @@ class VirtualOfficeApp:
         state = self.db.load_state_dict()
 
         session_actor = self._resolve_request_actor(request) or "viewer"
+        sess_role = self._resolve_request_human_role(request)
+        if sess_role == "viewer":
+            return web.Response(text="Khách xem không có quyền thực hiện thao tác thay đổi dữ liệu văn phòng.", status=403)
+        if act in ("toggle_strict_auth", "del_page", "del_doc", "ack_eod") and not self._is_ceo_admin(request):
+            return web.Response(text="Chỉ Tổng Chỉ Huy mới có quyền thực hiện thao tác quản trị này.", status=403)
         if act == "toggle_strict_auth":
-            if session_actor not in ("owner", "linh"):
-                return web.Response(text="Chỉ Chủ dự án hoặc CEO Linh mới được đổi chế độ khóa quyền.", status=403)
             state["strictAuth"] = bool(body.get("strictAuth"))
             self.db.save_state_dict(state)
             await self.broadcast("state_updated", {"event": "strict_auth"})
@@ -1887,6 +2168,12 @@ class VirtualOfficeApp:
         tier = str(body.get("tier") or "")
         target = str(body.get("target") or "")
         mode = str(body.get("mode") or "append")
+        sess_role = self._resolve_request_human_role(request)
+        if tier.strip().lower() == "chung" and sess_role in ("human_producer", "human_qa", "viewer"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Máy Con 1 (Tổng Chỉ Huy) mới được ghi vào Bộ nhớ Tầng Chung."},
+                status=403,
+            )
 
         if not can_write_memory(actor, tier, target):
             return web.json_response(
@@ -1919,6 +2206,12 @@ class VirtualOfficeApp:
             )
         tier = str(body.get("tier") or "rieng")
         target = str(body.get("target") or "hanh")
+        sess_role = self._resolve_request_human_role(request)
+        if tier.strip().lower() == "chung" and sess_role in ("human_producer", "human_qa", "viewer"):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Máy Con 1 (Tổng Chỉ Huy) mới được gộp Bộ nhớ Tầng Chung."},
+                status=403,
+            )
         raw_max = body.get("maxItems")
         max_items = int(raw_max) if raw_max is not None and str(raw_max).strip() else None
         try:
@@ -2101,6 +2394,8 @@ class VirtualOfficeApp:
         return web.json_response(self.agy.get_status(ai_cfg))
 
     async def handle_ai_engine_config(self, request: web.Request) -> web.Response:
+        if not self._is_ceo_admin(request):
+            return web.json_response({"ok": False, "error": "Chỉ Tổng Chỉ Huy được cấu hình mô hình AI hệ thống."}, status=403)
         body = await request.json()
         ai_cfg = self.db.get_kv("aiConfig", {"mode": "agy_cli", "staffModels": {}})
         if body.get("mode") in ("agy_cli", "offline"):
@@ -2151,8 +2446,7 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, "scheduler": cfg})
 
     async def handle_scheduler_post(self, request: web.Request) -> web.Response:
-        session_actor = self._resolve_request_actor(request) or "viewer"
-        if session_actor not in ("owner", "linh"):
+        if not self._is_ceo_admin(request):
             return web.json_response(
                 {"ok": False, "error": "Chỉ Chủ dự án hoặc CEO Linh mới có quyền bật/chỉnh lịch trực tự động."},
                 status=403,
@@ -2267,7 +2561,7 @@ class VirtualOfficeApp:
             return web.Response(text="Đường dẫn media không hợp lệ", status=400)
         p_slug, p_state, p_folder = parts[0], parts[1], parts[2]
         p_file = os.path.join(*parts[3:])
-        if is_excluded_news_page(p_slug) or p_state not in ("cho-duyet", "da-dang"):
+        if is_excluded_news_page(p_slug) or p_state not in ("cho-duyet", "san-sang-dang", "da-dang"):
             return web.Response(text="Page hoặc thư mục nằm ngoài phạm vi tool phim", status=403)
 
         for root_cand in (self.pages_write_root, self.pages_read_root):
@@ -2387,6 +2681,8 @@ class VirtualOfficeApp:
         return web.json_response({"ok": True, **st})
 
     async def handle_muse_connect(self, request: web.Request) -> web.Response:
+        if self._resolve_request_human_role(request) == "viewer":
+            return web.json_response({"ok": False, "error": "Khách xem không có quyền kết nối Xưởng Phim."}, status=403)
         st = await asyncio.to_thread(self._check_muse_connection_sync, True)
         await self.broadcast("muse_status", st)
         return web.json_response({"ok": bool(st.get("connected")), **st})
@@ -2524,8 +2820,8 @@ class VirtualOfficeApp:
                 },
             )
             if os.environ.get("HALICHI_DISABLE_MUSE") != "1":
-                asyncio.create_task(self._trigger_room2_relay_bg(no_muse=False))
-            return True, f"Đã duyệt {rec_id} chuyển sang Phòng 2 ({prod})."
+                asyncio.create_task(self._trigger_room2_relay_bg(no_muse=True))
+            return True, f"Đã duyệt {rec_id} chuyển sang Phòng 2 ({prod} · chờ Sản xuất rà thoại)."
 
         if act_code == "back1":
             if cur_stg != 1:
@@ -2540,12 +2836,17 @@ class VirtualOfficeApp:
         if act_code == "approve3":
             if cur_stg != 3:
                 return False, f"Hồ sơ {rec_id} đã ở Stage {cur_stg}."
-            updated, _ = compute_stage_transition(target, "forward", feedback="[Telegram 1-Chạm] Duyệt lên lịch Giờ vàng.", date_tag=vn_date)
-            updated.setdefault("history", []).append({"t": now_iso, "msg": "Duyệt Kiểm duyệt 1 chạm qua Telegram → chuyển Phòng Page"})
+            updated, _ = compute_stage_transition(target, "forward", feedback="[Telegram 1-Chạm] Duyệt xuất bản tự động.", date_tag=vn_date)
+            await asyncio.to_thread(self._stage_record_at_gate2, updated, recs, "human_ceo_telegram")
+            if self.role_auth._state.get("autoAdvanceStage4To5"):
+                updated, _ = compute_stage_transition(
+                    updated, "forward", feedback="[Tự động] Chuyển thẳng sang Phòng 5 sau khi xuất ngăn đăng.", date_tag=vn_date
+                )
+            updated.setdefault("history", []).append({"t": now_iso, "msg": "Duyệt Cổng 2 qua Telegram → xuất sang ngăn san-sang-dang/"})
             recs[idx] = updated
             self.db.save_state_dict(state)
-            await self.broadcast("state_updated", {"id": rec_id, "stage": 4, "event": "telegram_approve3"})
-            return True, f"Đã duyệt {rec_id} sang Phòng 4 lên lịch Giờ vàng."
+            await self.broadcast("state_updated", {"id": rec_id, "stage": updated.get("stage", 4), "event": "telegram_approve3"})
+            return True, f"Đã duyệt {rec_id} xuất sang ngăn san-sang-dang/."
 
         if act_code == "back3":
             if cur_stg != 3:
@@ -2606,18 +2907,20 @@ class VirtualOfficeApp:
         return False, f"Lệnh callback không hợp lệ: {act_code}"
 
     async def handle_tunnel_get(self, request: web.Request) -> web.Response:
-        actor = self._resolve_request_actor(request) or "viewer"
-        return web.json_response(self.tunnel.get_status(include_pin=(actor in ("owner", "linh"))))
+        return web.json_response(self.tunnel.get_status(include_pin=self._is_ceo_admin(request)))
 
     async def handle_tunnel_post(self, request: web.Request) -> web.Response:
-        actor = self._resolve_request_actor(request) or "viewer"
-        if actor not in ("owner", "linh"):
+        if not self._is_ceo_admin(request):
             return web.json_response(
                 {"ok": False, "error": "Chỉ Chủ dự án hoặc Linh CEO được bật/tắt Đường truyền Team."},
                 status=403,
             )
         body = await request.json()
         act = str(body.get("action") or "save")
+        if "accessPin" in body:
+            cand_acc_pin = str(body["accessPin"] or "").strip()
+            if cand_acc_pin and self.role_auth.verify_role_pin(cand_acc_pin) is not None:
+                raise ValueError("Mã PIN Tunnel khách xem không được trùng với 3 Mã PIN Máy Con.")
         if any(k in body for k in ("requirePin", "accessPin", "namedTunnelToken", "customDomain")):
             self.tunnel.update_settings(
                 require_pin=body.get("requirePin") if "requirePin" in body else None,
@@ -2640,6 +2943,132 @@ class VirtualOfficeApp:
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=500)
 
+    async def _reconcile_outbox_once(self) -> list[dict]:
+        state = self.db.load_state_dict()
+        events = await asyncio.to_thread(reconcile_published_folders, state, self.pages_write_root)
+        if events:
+            self.db.save_state_dict(state)
+            for ev in events:
+                await self.broadcast("state_updated", {"id": ev["recordId"], "stage": 5, "event": "outbox_published"})
+        return events
+
+    async def _outbox_watcher_loop(self) -> None:
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await self._reconcile_outbox_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.db.log_audit("outbox_watcher", "reconcile_error", str(exc)[:200])
+
+    async def handle_publish_webhook(self, request: web.Request) -> web.Response:
+        secret_hdr = (request.headers.get("X-Halichi-Webhook-Secret") or "").strip()
+        h_role = self._resolve_request_human_role(request)
+        if not self.role_auth.verify_webhook_secret(secret_hdr) and h_role not in ("human_ceo", "human_qa", "local_console"):
+            return web.json_response({"ok": False, "error": "Thiếu hoặc sai mã X-Halichi-Webhook-Secret."}, status=401)
+        body = await request.json()
+        rec_id = str(body.get("id") or body.get("recordId") or "").strip()
+        pub_url = str(body.get("link") or body.get("publishedUrl") or "").strip()
+        state = self.db.load_state_dict()
+        recs = state["records"]
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if idx < 0:
+            return web.json_response({"ok": False, "error": f"Không tìm thấy hồ sơ {rec_id}"}, status=404)
+        rec = recs[idx]
+        if int(rec.get("stage", -1)) == 4:
+            if pub_url:
+                rec["link"] = pub_url
+            rec["actual"] = datetime.now(VN_TZ).strftime("%Y-%m-%dT%H:%M")
+            slug = str(rec.get("pageSlug") or "")
+            out_f = str(rec.get("outboxStagedFolder") or rec.get("itemFolder") or "")
+            if slug and out_f:
+                san_f = os.path.join(self.pages_write_root, slug, "03-noi-dung", "san-sang-dang", out_f)
+                da_f = os.path.join(self.pages_write_root, slug, "03-noi-dung", "da-dang", out_f)
+                if os.path.isdir(san_f):
+                    os.makedirs(os.path.dirname(da_f), exist_ok=True)
+                    if os.path.isdir(da_f):
+                        shutil.rmtree(da_f, ignore_errors=True)
+                    shutil.move(san_f, da_f)
+                rec["folderState"] = "da-dang"
+                for uf in ("draft", "subs", "thumb"):
+                    if rec.get(uf):
+                        rec[uf] = str(rec[uf]).replace("/san-sang-dang/", "/da-dang/").replace("/cho-duyet/", "/da-dang/")
+            updated, _ = compute_stage_transition(
+                rec, "forward", feedback="[Webhook] Xác nhận đã xuất bản tự động.", date_tag=datetime.now(VN_TZ).strftime("%Y-%m-%d")
+            )
+            updated.setdefault("history", []).append({"t": utc_now_iso(), "msg": f"Webhook xác nhận đã đăng: {pub_url or 'OK'}"})
+            recs[idx] = updated
+            self.db.save_state_dict(state)
+            await self.broadcast("state_updated", {"id": rec_id, "stage": 5, "event": "publish_webhook"})
+        return web.json_response({"ok": True, "id": rec_id, "stage": recs[idx].get("stage")})
+
+    async def handle_render_queue_get(self, request: web.Request) -> web.Response:
+        return web.json_response(self.render_queue.get_summary())
+
+    async def handle_render_queue_post(self, request: web.Request) -> web.Response:
+        actor = self._resolve_request_actor(request) or "viewer"
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer" or actor == "viewer":
+            return web.json_response({"ok": False, "error": "Khách xem không được thao tác Hàng đợi Quay."}, status=403)
+        if h_role == "human_qa":
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Máy Con 2 (Sản xuất) hoặc Tổng Chỉ Huy được điều khiển Hàng đợi Quay."},
+                status=403,
+            )
+        body = await request.json()
+        act = str(body.get("action") or "enqueue").strip().lower()
+        target_id = str(body.get("id") or body.get("jobId") or "").strip()
+        if act == "cancel":
+            cancelled = self.render_queue.cancel(target_id)
+            await self.broadcast("render_queue_updated", self.render_queue.get_summary())
+            return web.json_response({"ok": True, "cancelled": cancelled, **self.render_queue.get_summary()})
+        state = self.db.load_state_dict()
+        rec = next((r for r in state["records"] if r.get("id") == target_id), None)
+        if not rec:
+            return web.json_response({"ok": False, "error": f"Không tìm thấy hồ sơ {target_id}."}, status=404)
+        if is_excluded_news_page(str(rec.get("page") or "")) or is_excluded_news_page(str(rec.get("pageSlug") or "")):
+            return web.json_response({"ok": False, "error": "Kênh tin tức không được phép vào Hàng đợi Quay."}, status=400)
+        if int(rec.get("stage", 0)) < 2 and not self._is_ceo_admin(request):
+            return web.json_response(
+                {"ok": False, "error": "Hồ sơ chưa được duyệt qua Cổng 1 (Stage 2), không thể đưa vào Hàng đợi Quay."},
+                status=400,
+            )
+        allow_fb = bool(body.get("allowFallback", False))
+        job = self._spawn_muse_worker(target_id, allow_fallback=allow_fb, requested_by=actor)
+        await self.broadcast("render_queue_updated", self.render_queue.get_summary())
+        return web.json_response({"ok": True, "job": job, **self.render_queue.get_summary()})
+
+    async def handle_server_access_get(self, request: web.Request) -> web.Response:
+        return web.json_response(self.role_auth.get_public_summary(include_pins=self._is_ceo_admin(request), port=self.port))
+
+    async def handle_server_access_post(self, request: web.Request) -> web.Response:
+        if not self._is_ceo_admin(request):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Tổng Chỉ Huy (Máy Con 1 / Chủ dự án) được thay đổi Mã PIN 3 Máy Con."},
+                status=403,
+            )
+        body = await request.json()
+        pin_changed = any(k in body for k in ("ceoPin", "producerPin", "qaPin"))
+        self.role_auth.update_role_pins(
+            ceo_pin=str(body["ceoPin"]) if "ceoPin" in body else None,
+            producer_pin=str(body["producerPin"]) if "producerPin" in body else None,
+            qa_pin=str(body["qaPin"]) if "qaPin" in body else None,
+            auto_publish_outbox_dir=str(body["autoPublishOutboxDir"]) if "autoPublishOutboxDir" in body else None,
+            auto_advance_stage4_to_5=body.get("autoAdvanceStage4To5") if "autoAdvanceStage4To5" in body else None,
+        )
+        if pin_changed:
+            cur_tok = (request.headers.get("X-Halichi-Token") or "").strip()
+            self.db.clear_remote_sessions()
+            for tk in list(self.sessions.keys()):
+                if tk != cur_tok and self.sessions[tk].get("humanRole") != "local_console":
+                    self.sessions.pop(tk, None)
+            if cur_tok in self.sessions:
+                s = self.sessions[cur_tok]
+                self.db.save_session(cur_tok, s["actor"], s["humanRole"], s.get("issuedAt") or utc_now_iso())
+        await self.broadcast("server_access_updated", self.role_auth.get_public_summary(include_pins=False, port=self.port))
+        return web.json_response(self.role_auth.get_public_summary(include_pins=True, port=self.port))
+
     async def handle_tunnel_auth(self, request: web.Request) -> web.Response:
         ctype = (request.headers.get("Content-Type") or "").lower()
         pin_val = ""
@@ -2650,9 +3079,10 @@ class VirtualOfficeApp:
             post_data = await request.post()
             pin_val = str(post_data.get("pin") or "").strip()
 
-        if not self.tunnel.verify_pin(pin_val):
+        matched_role = self.role_auth.verify_role_pin(pin_val)
+        if matched_role is None and not self.tunnel.verify_pin(pin_val):
             if ctype.startswith("application/json"):
-                return web.json_response({"ok": False, "error": "Mã PIN Văn phòng không chính xác."}, status=401)
+                return web.json_response({"ok": False, "error": "Mã PIN Máy Con / Văn phòng không chính xác."}, status=401)
             return web.Response(
                 text=self._render_pin_gate_html("Mã PIN không chính xác, vui lòng kiểm tra lại."),
                 content_type="text/html",
@@ -2660,11 +3090,18 @@ class VirtualOfficeApp:
                 status=401,
             )
 
+        resolved_role = matched_role or "viewer"
         if ctype.startswith("application/json"):
-            resp = web.json_response({"ok": True})
+            resp = web.json_response(
+                {
+                    "ok": True,
+                    "humanRole": resolved_role,
+                    "roleLabel": ROLE_LABELS.get(resolved_role, "Khách Xem"),
+                }
+            )
         else:
             resp = web.HTTPFound("/")
-        resp.set_cookie("halichi_pin", pin_val, httponly=True, samesite="Lax", max_age=86400 * 7)
+        resp.set_cookie("halichi_pin", pin_val, httponly=True, samesite="Lax", max_age=86400 * 30)
         return resp
 
     def _render_pin_gate_html(self, err_msg: str = "") -> str:
@@ -2724,7 +3161,7 @@ class VirtualOfficeApp:
                 origin = (request.headers.get("Origin") or "").strip()
                 hdrs = {
                     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                    "Access-Control-Allow-Headers": "Content-Type, X-Halichi-Token, X-Halichi-Pin",
+                    "Access-Control-Allow-Headers": "Content-Type, X-Halichi-Token, X-Halichi-Pin, X-Halichi-Role-Pin, X-Halichi-Webhook-Secret",
                 }
                 if origin:
                     hdrs["Access-Control-Allow-Origin"] = origin
@@ -2738,17 +3175,16 @@ class VirtualOfficeApp:
                     )
                 return web.Response(text="Host header không hợp lệ.", status=403)
 
-            # Remote Cloudflare Tunnel PIN Guard (loopback 127.0.0.1/localhost always bypasses zero-friction)
+            # Remote Client PIN Guard (Tailscale / LAN / Cloudflare Tunnel; loopback 127.0.0.1 bypasses zero-friction)
             set_pin_cookie: str = ""
-            if self._is_remote_visitor(request) and request.path != "/api/tunnel/auth":
+            if self._is_remote_visitor(request) and request.path not in ("/api/tunnel/auth", "/api/publish-webhook"):
                 q_pin = (request.query.get("pin") or "").strip()
                 c_pin = (request.cookies.get("halichi_pin") or "").strip()
-                h_pin = (request.headers.get("X-Halichi-Pin") or "").strip()
-                cand_pin = q_pin or h_pin or c_pin
-                if not self.tunnel.verify_pin(cand_pin):
+                cand_pin = self._extract_request_pin(request)
+                if not self._verify_any_remote_pin(cand_pin):
                     if request.path.startswith("/api/") or request.path == "/ws":
                         return web.json_response(
-                            {"ok": False, "error": "Cần xác thực Mã PIN Văn phòng để truy cập từ xa."},
+                            {"ok": False, "error": "Cần xác thực Mã PIN Máy Con / Văn phòng để truy cập từ xa."},
                             status=401,
                         )
                     return web.Response(
@@ -2843,6 +3279,11 @@ class VirtualOfficeApp:
         app.router.add_get("/api/tunnel", self.handle_tunnel_get)
         app.router.add_post("/api/tunnel", self.handle_tunnel_post)
         app.router.add_post("/api/tunnel/auth", self.handle_tunnel_auth)
+        app.router.add_get("/api/server-access", self.handle_server_access_get)
+        app.router.add_post("/api/server-access", self.handle_server_access_post)
+        app.router.add_get("/api/render-queue", self.handle_render_queue_get)
+        app.router.add_post("/api/render-queue", self.handle_render_queue_post)
+        app.router.add_post("/api/publish-webhook", self.handle_publish_webhook)
         app.router.add_get("/api/telegram", self.handle_telegram_get)
         app.router.add_post("/api/telegram", self.handle_telegram_post)
         app.router.add_get("/api/muse/status", self.handle_muse_status)
@@ -2852,16 +3293,26 @@ class VirtualOfficeApp:
         app.router.add_get("/{tail:.*}", self.handle_static)
 
         async def on_startup(_app: web.Application):
+            await asyncio.to_thread(cleanup_all_staging_dirs, self.pages_write_root)
+            self.render_queue.start_worker()
             self._model_warmup_task = asyncio.create_task(self.agy.discover_models_async(force_refresh=True))
             self._scheduler_task = asyncio.create_task(self._scheduler_loop())
             self._brain_sync_task = asyncio.create_task(self.brain_sync.background_loop(lambda: self.db.get_kv("cloudSyncConfig", {"enabled": True})))
             self._muse_autoconnect_task = asyncio.create_task(self._muse_autoconnect_loop())
+            self._outbox_watcher_task = asyncio.create_task(self._outbox_watcher_loop())
             self.telegram.start_background()
 
         async def on_cleanup(_app: web.Application):
+            await self.render_queue.stop_worker()
             await self.telegram.stop_background()
             await self.tunnel.stop()
-            for t in (self._model_warmup_task, self._scheduler_task, self._brain_sync_task, self._muse_autoconnect_task):
+            for t in (
+                self._model_warmup_task,
+                self._scheduler_task,
+                self._brain_sync_task,
+                self._muse_autoconnect_task,
+                self._outbox_watcher_task,
+            ):
                 if t:
                     t.cancel()
                     try:

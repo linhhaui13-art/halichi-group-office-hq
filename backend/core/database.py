@@ -139,6 +139,16 @@ class OfficeDatabase:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token TEXT PRIMARY KEY,
+                    actor TEXT NOT NULL,
+                    human_role TEXT NOT NULL DEFAULT 'viewer',
+                    issued_at TEXT NOT NULL
+                )
+                """
+            )
             conn.commit()
 
     def _import_seed_payload(self, conn: sqlite3.Connection, seed_data: dict, legacy_mtime: float, event_label: str) -> None:
@@ -427,3 +437,42 @@ class OfficeDatabase:
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
             return [dict(r) for r in rows]
+
+    def save_session(self, token: str, actor: str, human_role: str, issued_at: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (token, actor, human_role, issued_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(token) DO UPDATE SET
+                    actor=excluded.actor,
+                    human_role=excluded.human_role,
+                    issued_at=excluded.issued_at
+                """,
+                (token, actor, human_role, issued_at),
+            )
+            conn.commit()
+
+    def get_session(self, token: str) -> dict | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT token, actor, human_role, issued_at FROM sessions WHERE token = ?", (token,)).fetchone()
+            if not row:
+                return None
+            return {"actor": row["actor"], "humanRole": row["human_role"], "issuedAt": row["issued_at"]}
+
+    def load_recent_sessions(self, limit: int = 512) -> dict[str, dict]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT token, actor, human_role, issued_at FROM sessions ORDER BY issued_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            out: dict[str, dict] = {}
+            for r in reversed(rows):
+                out[r["token"]] = {"actor": r["actor"], "humanRole": r["human_role"], "issuedAt": r["issued_at"]}
+            return out
+
+    def clear_remote_sessions(self) -> int:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM sessions WHERE human_role != 'local_console'")
+            conn.commit()
+            return cur.rowcount

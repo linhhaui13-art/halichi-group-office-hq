@@ -1559,7 +1559,9 @@ def run_qa_an(state: dict) -> list[dict]:
     return actions_done
 
 
-def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
+def run_qa_linhcute(state: dict, auto_forward_pass: bool = False) -> list[dict]:
+    # Hard-locked Human Gate 2 (v2.3): AI never auto-forwards Stage 3 -> 4; always waits at substep 3 for Client 3 / CEO approval
+    auto_forward_pass = False
     records = state.get("records") or []
     actions_done = []
     # Never bypass Gate 1 (An): if any Stage 3 card is still at substep 0, run An first
@@ -1568,7 +1570,7 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = True) -> list[dict]:
         state = api_get("/api/state")
         records = state.get("records") or []
 
-    qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3 and int(r.get("substep") or 0) >= 1]
+    qa_cards = [r for r in records if r.get("kind") == "key" and int(r.get("stage", -1)) == 3 and int(r.get("substep") or 0) in (1, 2)]
     if not qa_cards:
         return actions_done
 

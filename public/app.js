@@ -311,6 +311,18 @@ function playKnockSound() {
 }
 
 function checkPermission(actionNeed) {
+  const hRole = window.halichiHumanRole || 'local_console';
+  if (hRole === 'human_ceo') return true;
+  if (hRole === 'viewer') return false;
+  if (hRole === 'human_producer') {
+    if (actionNeed === 'ceo' || actionNeed === 'reviewer') return false;
+    return true;
+  }
+  if (hRole === 'human_qa') {
+    if (actionNeed === 'ceo') return false;
+    if (actionNeed === 'reviewer') return true;
+    return true;
+  }
   if (!strictAuth) return true;
   if (actionNeed === 'ceo') return currentProfile.roleType === 'ceo' || sameName(currentProfile.name, 'Linh');
   if (actionNeed === 'reviewer')
@@ -2517,6 +2529,7 @@ async function sync() {
     if (st && st.sessionToken) {
       window.halichiSessionToken = st.sessionToken;
       window.halichiSessionActor = st.sessionActor || window.halichiSessionActor;
+      if (st.sessionHumanRole) window.halichiHumanRole = st.sessionHumanRole;
     }
     if (st && Array.isArray(st.records)) {
       items = st.records;
@@ -2534,7 +2547,22 @@ async function sync() {
       if (Array.isArray(st.docs)) docs = st.docs;
       if (st.roomChats) roomChats = st.roomChats;
       if (Array.isArray(st.notifications)) notifications = st.notifications;
-      if (!staticHostMode && window.halichiSessionToken && st.sessionActor === 'viewer') {
+      const hRole = st.sessionHumanRole || 'local_console';
+      if (['human_ceo', 'human_producer', 'human_qa'].includes(hRole) && st.sessionActor) {
+        const matchedAcc = accounts.find((a) => a.username === st.sessionActor);
+        if (matchedAcc && currentProfile.username !== matchedAcc.username) {
+          const parts = matchedAcc.name.trim().split(/\s+/);
+          const ini = parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : matchedAcc.name.slice(0, 2).toUpperCase();
+          currentProfile = {
+            username: matchedAcc.username,
+            name: matchedAcc.name,
+            role: matchedAcc.role,
+            initials: ini,
+            roleType: matchedAcc.roleType || 'member',
+            homeRoom: matchedAcc.homeRoom || 0,
+          };
+        }
+      } else if (!staticHostMode && window.halichiSessionToken && st.sessionActor === 'viewer' && hRole === 'local_console') {
         const curAcc = accounts.find((a) => sameName(a.name, currentProfile.name));
         const initActor = curAcc ? curAcc.username : 'linh';
         const sRes = await api('session', { actor: initActor }).catch(() => null);
@@ -2802,6 +2830,14 @@ document.addEventListener('click', async (e) => {
   } else if (d.loginAcc) {
     const acc = accounts.find((a) => a.username === d.loginAcc);
     if (acc) {
+      if (!staticHostMode && window.halichiSessionToken) {
+        const sRes = await api('session', { actor: acc.username }).catch((err) => ({ ok: false, error: err?.message }));
+        if (!sRes || !sRes.ok) {
+          toast(sRes?.error || 'Vai trò Máy Con hiện tại không được chuyển sang tài khoản này.', { sticky: true });
+          return;
+        }
+        window.halichiSessionActor = sRes.actor;
+      }
       const parts = acc.name.trim().split(/\s+/);
       const ini =
         parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : acc.name.slice(0, 2).toUpperCase();
@@ -2813,10 +2849,6 @@ document.addEventListener('click', async (e) => {
         roleType: acc.roleType || 'member',
         homeRoom: acc.homeRoom || 0,
       };
-      if (!staticHostMode && window.halichiSessionToken) {
-        const sRes = await api('session', { actor: acc.username }).catch(() => null);
-        if (sRes && sRes.actor) window.halichiSessionActor = sRes.actor;
-      }
       draw();
       openAccountModal();
       toast(`Đã chuyển sang tài khoản: ${acc.name} (${acc.role})`);

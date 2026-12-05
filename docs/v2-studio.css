@@ -1529,3 +1529,36 @@ textarea:focus-visible {
   font-size: 13px;
   word-break: break-all;
 }
+
+.v2-role-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(229, 197, 142, 0.18);
+  border: 1px solid rgba(229, 197, 142, 0.55);
+  color: #fde68a;
+}
+
+.v2-pin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.v2-rq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-rq-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 13px;
+}
