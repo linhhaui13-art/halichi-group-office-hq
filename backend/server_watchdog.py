@@ -62,6 +62,56 @@ def _terminate_child(proc: subprocess.Popen) -> int:
         return int(proc.wait(timeout=3.0))
 
 
+def _evict_stale_watchdog_and_port(port: int, log_path: str) -> list[int]:
+    """Terminate any previous server_watchdog.py or stale process holding `port` before binding."""
+    my_pid = os.getpid()
+    pid_file = os.path.join(HQ_ROOT, "data", f"watchdog_{port}.pid")
+    os.makedirs(os.path.dirname(pid_file), exist_ok=True)
+    killed: list[int] = []
+
+    if os.name == "nt":
+        ps_script = (
+            f"$myPid = {my_pid}; "
+            "$k = @(); "
+            "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" -ErrorAction SilentlyContinue | ForEach-Object { "
+            "  $cl = [string]$_.CommandLine; "
+            f"  if ($_.ProcessId -ne $myPid -and ($cl -match 'server_watchdog\\.py' -or ($cl -match 'backend[\\\\/]app\\.py' -and $cl -match '{port}'))) {{ "
+            "    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $k += $_.ProcessId "
+            "  } "
+            "}; "
+            f"$conns = Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue; "
+            "foreach ($c in $conns) { "
+            "  if ($c.OwningProcess -and $c.OwningProcess -ne $myPid) { "
+            "    Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue; $k += $c.OwningProcess "
+            "  } "
+            "}; "
+            "($k | Select-Object -Unique) -join ','"
+        )
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            out = (res.stdout or "").strip()
+            if out:
+                killed = [int(x) for x in out.split(",") if x.strip().isdigit()]
+        except Exception:
+            pass
+
+    try:
+        with open(pid_file, "w", encoding="utf-8") as pf:
+            pf.write(str(my_pid))
+    except OSError:
+        pass
+
+    if killed:
+        _append_log(log_path, f"Evicted stale watchdog/server PIDs on port {port}: {killed}")
+        time.sleep(1.0)
+    return killed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="HALICHI Central Master Server 24/7 Watchdog")
     parser.add_argument("--host", default="0.0.0.0")
@@ -98,6 +148,7 @@ def main() -> int:
     child_env = os.environ.copy()
     if not args.child_cmd:
         child_env.setdefault("HALICHI_ALLOW_EXTERNAL_WRITE", "1")
+        _evict_stale_watchdog_and_port(int(args.port), args.log_file)
 
     enable_autoreload = not args.once and not args.no_autoreload
     restarts = 0
