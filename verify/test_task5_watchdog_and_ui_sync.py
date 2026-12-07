@@ -58,6 +58,36 @@ async def run_task5_tests() -> None:
         await asyncio.wait_for(proc2.communicate(), timeout=15.0)
         log_txt2 = log_fp.read_text(encoding="utf-8")
         assert "restarting" in log_txt2.lower(), log_txt2
+
+        # Test automatic hot-reload when backend/*.py changes after git pull
+        watch_sub = tmp_dir / "watch_py"
+        watch_sub.mkdir(parents=True, exist_ok=True)
+        dummy_py = watch_sub / "sample_mod.py"
+        dummy_py.write_text("V = 1\n", encoding="utf-8")
+        log_fp3 = tmp_dir / "watchdog_hotreload.log"
+        proc3 = await asyncio.create_subprocess_exec(
+            sys.executable,
+            str(watchdog_py),
+            "--watch-dir",
+            str(watch_sub),
+            "--log-file",
+            str(log_fp3),
+            "--child-cmd",
+            f"{sys.executable} -c \"import time; time.sleep(30)\"",
+            cwd=str(HQ_ROOT),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.sleep(0.9)
+        dummy_py.write_text("V = 2  # git pull update\n", encoding="utf-8")
+        await asyncio.sleep(1.8)
+        proc3.terminate()
+        try:
+            await asyncio.wait_for(proc3.communicate(), timeout=6.0)
+        except asyncio.TimeoutError:
+            proc3.kill()
+        log_txt3 = log_fp3.read_text(encoding="utf-8")
+        assert "hot-reloading master server" in log_txt3, f"Expected hot-reload on .py change, got: {log_txt3}"
     finally:
         import shutil
         shutil.rmtree(tmp_dir, ignore_errors=True)
