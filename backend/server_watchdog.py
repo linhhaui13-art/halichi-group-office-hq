@@ -26,6 +26,23 @@ def _ts() -> str:
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S+07:00")
 
 
+def _disable_windows_quickedit() -> None:
+    """Prevent accidental mouse clicks inside Windows CMD from freezing the server process."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        h_stdin = kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(h_stdin, ctypes.byref(mode)):
+            # Clear ENABLE_QUICK_EDIT_MODE (0x0040), set ENABLE_EXTENDED_FLAGS (0x0080)
+            new_mode = (mode.value & ~0x0040) | 0x0080
+            kernel32.SetConsoleMode(h_stdin, new_mode)
+    except Exception:
+        pass
+
+
 def _append_log(log_path: str, msg: str) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
     line = f"[{_ts()}] {msg}"
@@ -119,11 +136,13 @@ def main() -> int:
     parser.add_argument("--restart-delay", type=float, default=5.0)
     parser.add_argument("--max-restarts", type=int, default=0, help="0 = chạy bất tử không giới hạn")
     parser.add_argument("--once", action="store_true", help="Chạy đúng 1 lượt rồi thoát (dùng kiểm thử)")
+    parser.add_argument("--detached", action="store_true", help="Chạy ẩn 24/7 ghi log ra file, không phụ thuộc cửa sổ CMD")
     parser.add_argument("--no-autoreload", action="store_true", help="Tắt tự nạp lại khi code backend/*.py cập nhật")
     parser.add_argument("--watch-dir", default=BACKEND_DIR, help="Thư mục theo dõi thay đổi .py để tự hot-reload")
     parser.add_argument("--log-file", default=DEFAULT_LOG)
     parser.add_argument("--child-cmd", default="", help="Ghi đè lệnh tiến trình con (dùng cho unit test)")
     args = parser.parse_args()
+    _disable_windows_quickedit()
 
     stop_requested = False
     child_proc: subprocess.Popen | None = None
@@ -151,11 +170,26 @@ def main() -> int:
         _evict_stale_watchdog_and_port(int(args.port), args.log_file)
 
     enable_autoreload = not args.once and not args.no_autoreload
+    server_out_path = os.path.join(HQ_ROOT, "data", "master_server.log")
     restarts = 0
     while not stop_requested:
         base_snap = _snapshot_py_tree(args.watch_dir) if enable_autoreload else {}
         _append_log(args.log_file, f"Starting master server: {' '.join(cmd)}")
-        child_proc = subprocess.Popen(cmd, cwd=HQ_ROOT, env=child_env)
+        if args.detached:
+            os.makedirs(os.path.dirname(server_out_path), exist_ok=True)
+            out_fh = open(server_out_path, "a", encoding="utf-8")
+            creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            child_proc = subprocess.Popen(
+                cmd,
+                cwd=HQ_ROOT,
+                env=child_env,
+                stdout=out_fh,
+                stderr=out_fh,
+                creationflags=creation_flags,
+            )
+        else:
+            out_fh = None
+            child_proc = subprocess.Popen(cmd, cwd=HQ_ROOT, env=child_env)
         hot_reloaded = False
 
         if enable_autoreload:
@@ -174,6 +208,11 @@ def main() -> int:
                     break
 
         rc = int(child_proc.wait())
+        if out_fh is not None:
+            try:
+                out_fh.close()
+            except Exception:
+                pass
         _append_log(args.log_file, f"Master server exited with exit_code={rc}")
 
         if args.once or stop_requested:
