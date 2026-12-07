@@ -10,16 +10,19 @@ import socket
 
 from .rules import STAFF_KEYS
 
-HUMAN_ROLES: tuple[str, ...] = ("human_ceo", "human_producer", "human_qa", "viewer")
+HUMAN_ROLES: tuple[str, ...] = ("human_cto", "human_ceo", "human_producer", "human_qa", "viewer")
 
 ROLE_LABELS: dict[str, str] = {
-    "human_ceo": "Máy Con 1 · Tổng Chỉ Huy (CEO)",
-    "human_producer": "Máy Con 2 · Điều Phối Sản Xuất",
-    "human_qa": "Máy Con 3 · Kiểm Duyệt & Số Liệu",
+    "local_console": "Ghế 1 · Chủ Tịch (Máy Chủ Trung Tâm)",
+    "human_ceo": "Ghế 2 · Linh CEO (Tổng Giám Đốc)",
+    "human_cto": "Ghế 3 · Vũ CTO (Giám Đốc Công Nghệ & Kiến Trúc)",
+    "human_producer": "Ghế 4 · Anh Tuân (Giám Đốc Sản Xuất)",
+    "human_qa": "Kiểm Duyệt & Số Liệu",
     "viewer": "Khách Xem (Chỉ đọc)",
 }
 
 ROLE_DEFAULT_ACTOR: dict[str, str] = {
+    "human_cto": "owner",
     "human_ceo": "owner",
     "human_producer": "hanh",
     "human_qa": "linhcute",
@@ -27,6 +30,7 @@ ROLE_DEFAULT_ACTOR: dict[str, str] = {
 }
 
 ROLE_ALLOWED_ACTORS: dict[str, frozenset[str]] = {
+    "human_cto": frozenset(set(STAFF_KEYS) | {"owner", "viewer"}),
     "human_ceo": frozenset(set(STAFF_KEYS) | {"owner", "viewer"}),
     "human_producer": frozenset({"minh", "van", "hanh", "khoi", "vu", "nhi", "tuan", "chi", "viewer"}),
     "human_qa": frozenset({"an", "linhcute", "thuy", "lan", "thao", "viewer"}),
@@ -151,12 +155,20 @@ class RoleAuthManager:
         else:
             used.add(qa_pin)
 
+        cto_pin = str(sec.get("ctoPin") or "").strip()
+        if len(cto_pin) < 4 or cto_pin in used:
+            cto_pin = _random_6digit(used)
+            changed = True
+        else:
+            used.add(cto_pin)
+
         webhook_secret = str(sec.get("webhookSecret") or "").strip()
         if not webhook_secret:
             webhook_secret = secrets.token_urlsafe(18)
             changed = True
 
         cfg = {
+            "ctoPin": cto_pin,
             "ceoPin": ceo_pin,
             "producerPin": prod_pin,
             "qaPin": qa_pin,
@@ -173,6 +185,7 @@ class RoleAuthManager:
         if not cand:
             return None
         mapping = (
+            ("human_cto", self._state.get("ctoPin", "")),
             ("human_ceo", self._state["ceoPin"]),
             ("human_producer", self._state["producerPin"]),
             ("human_qa", self._state["qaPin"]),
@@ -194,25 +207,35 @@ class RoleAuthManager:
         ceo_pin: str | None = None,
         producer_pin: str | None = None,
         qa_pin: str | None = None,
+        cto_pin: str | None = None,
         auto_publish_outbox_dir: str | None = None,
         auto_advance_stage4_to_5: bool | None = None,
     ) -> dict:
+        next_cto = str(cto_pin).strip() if cto_pin is not None else str(self._state.get("ctoPin") or "")
         next_ceo = str(ceo_pin).strip() if ceo_pin is not None else self._state["ceoPin"]
         next_prod = str(producer_pin).strip() if producer_pin is not None else self._state["producerPin"]
         next_qa = str(qa_pin).strip() if qa_pin is not None else self._state["qaPin"]
+        if not next_cto:
+            next_cto = _random_6digit({next_ceo, next_prod, next_qa})
 
-        for label, val in (("Máy Con 1 (CEO)", next_ceo), ("Máy Con 2 (Sản xuất)", next_prod), ("Máy Con 3 (QA)", next_qa)):
+        for label, val in (
+            ("Ghế 3 (Vũ CTO)", next_cto),
+            ("Ghế 2 (Linh CEO)", next_ceo),
+            ("Ghế 4 (GĐSX Tuân)", next_prod),
+            ("Kiểm duyệt QA", next_qa),
+        ):
             if len(val) < 4:
                 raise ValueError(f"Mã PIN của {label} phải có ít nhất 4 ký tự.")
 
-        if len({next_ceo, next_prod, next_qa}) < 3:
-            raise ValueError("Ba Mã PIN của 3 Máy Con không được phép trùng nhau.")
+        if len({next_cto, next_ceo, next_prod, next_qa}) < 4:
+            raise ValueError("Các Mã PIN Vai trò không được phép trùng nhau.")
 
         full = self._read_full_json()
         tun_pin = str((full.get("tunnel") or {}).get("accessPin") or "").strip()
-        if tun_pin and tun_pin in {next_ceo, next_prod, next_qa}:
+        if tun_pin and tun_pin in {next_cto, next_ceo, next_prod, next_qa}:
             raise ValueError("Mã PIN Vai trò không được trùng với Mã PIN Tunnel khách xem.")
 
+        self._state["ctoPin"] = next_cto
         self._state["ceoPin"] = next_ceo
         self._state["producerPin"] = next_prod
         self._state["qaPin"] = next_qa
@@ -231,7 +254,7 @@ class RoleAuthManager:
     @staticmethod
     def check_gate_permission(human_role: str, stage: int, action: str, kind: str = "key") -> tuple[bool, str]:
         act = (action or "").strip().lower()
-        if human_role == "human_ceo":
+        if human_role in ("human_ceo", "human_cto"):
             return True, ""
         if human_role == "viewer":
             return False, "Tài khoản Khách xem chỉ có quyền theo dõi, không được chỉnh sửa hoặc duyệt cổng."
@@ -278,13 +301,14 @@ class RoleAuthManager:
 
         return True, ""
 
-    def get_public_summary(self, include_pins: bool = False, port: int = 8787) -> dict:
+    def get_public_summary(self, include_pins: bool = False, include_cto_pin: bool = False, port: int = 8787) -> dict:
         nets = detect_local_network_urls(port=port)
         return {
             "ok": True,
             "roleLabels": ROLE_LABELS,
             "tailscaleUrls": nets["tailscaleUrls"],
             "lanUrls": nets["lanUrls"],
+            "ctoPin": self._state.get("ctoPin", "***") if include_cto_pin else "***",
             "ceoPin": self._state["ceoPin"] if include_pins else "***",
             "producerPin": self._state["producerPin"] if include_pins else "***",
             "qaPin": self._state["qaPin"] if include_pins else "***",

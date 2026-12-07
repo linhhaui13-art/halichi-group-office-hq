@@ -135,7 +135,7 @@ class RemoteHQClient:
         st = self.request_json("GET", "/api/state", None, timeout=15.0)
         h_role = str(st.get("sessionHumanRole") or "viewer")
         if h_role == "viewer":
-            raise PermissionError("Mã PIN không khớp với bất kỳ thẻ Máy Con (CEO / Sản xuất / Kiểm duyệt) nào.")
+            raise PermissionError("Mã PIN không khớp với bất kỳ thẻ Chỉ Huy (CTO / CEO / Sản xuất / Kiểm duyệt) nào.")
         self.cfg["sessionToken"] = str(st.get("sessionToken") or "")
         self.cfg["humanRole"] = h_role
         self.cfg["roleLabel"] = str(st.get("sessionRoleLabel") or h_role)
@@ -215,6 +215,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--id", required=True)
     p_dec.add_argument("--choice", required=True, choices=["Làm tiếp", "Đổi góc", "Dừng"])
     p_dec.add_argument("--direction", default="")
+
+    p_zalo = sub.add_parser("zalo", parents=[common], help="Nhắn điều hành trực tuyến qua Không gian Chat Zalo + Javis Tool Hub")
+    p_zalo.add_argument("--channel", default="hq", help="Kênh chat: hq, 1..5, hoặc dm:<ten_ai>")
+    p_zalo.add_argument("--msg", required=True, help="Nội dung tin nhắn / lệnh giao việc / duyệt bài / dạy quy tắc")
+
+    p_cto = sub.add_parser("cto-ops", parents=[common], help="Quản trị Hệ thống từ xa dành riêng cho CTO Vũ (status / git_pull / sync_docs)")
+    p_cto.add_argument("--action", default="status", choices=["status", "git_pull", "sync_docs", "teach_memory"])
+    p_cto.add_argument("--tier", default="chung")
+    p_cto.add_argument("--target", default="chi-dao-chu-du-an")
+    p_cto.add_argument("--rule", default="")
 
     return parser
 
@@ -328,6 +338,23 @@ def main() -> int:
                 "POST",
                 "/api/decision",
                 {"id": args.id, "data": {"decision": args.choice, "direction": args.direction}},
+            )
+        elif args.cmd == "zalo":
+            out = client.request_json(
+                "POST",
+                "/api/chat/send",
+                {"channel": args.channel, "text": args.msg},
+            )
+        elif args.cmd == "cto-ops":
+            out = client.request_json(
+                "POST",
+                "/api/cto-ops",
+                {
+                    "action": args.action,
+                    "tier": args.tier,
+                    "target": args.target,
+                    "rule": args.rule,
+                },
             )
         else:
             raise ValueError(f"Lệnh không hỗ trợ: {args.cmd}")

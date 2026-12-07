@@ -54,6 +54,7 @@ from core.room_bus import (
 )
 from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
 from core.telegram_bridge import TelegramOfficeBridge
+from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.rules import (
     EXCLUDED_SLUGS,
     STAFF_KEYS,
@@ -266,6 +267,7 @@ def _get_page_inventory(slug: str, pages_read_root: str) -> dict[str, int]:
 class VirtualOfficeApp:
     def __init__(self, port: int = 8787, hq_config_dir: str | None = None):
         self.port = port
+        self.hq_root = ROOT_DIR
         self.cfg_root = os.path.abspath(hq_config_dir) if hq_config_dir else ROOT_DIR
         self.public_dir = os.path.join(ROOT_DIR, "public")
         self.nhan_su_dir = os.path.join(ROOT_DIR, "nhan-su")
@@ -325,6 +327,7 @@ class VirtualOfficeApp:
         # Per-process worker token + SQLite-backed session table
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
         self.sessions: dict[str, dict] = self.db.load_recent_sessions(512)
+        self.javis_chat = JavisChatHub(self)
 
     def _extract_host_name(self, raw_host: str) -> str:
         if not raw_host:
@@ -480,9 +483,16 @@ class VirtualOfficeApp:
             return pin_role
         return "local_console"
 
+    def _is_root_architect(self, request: web.Request) -> bool:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "human_cto":
+            return True
+        actor = self._resolve_request_actor(request) or "viewer"
+        return h_role == "local_console" and actor in ("owner", "linh")
+
     def _is_ceo_admin(self, request: web.Request) -> bool:
         h_role = self._resolve_request_human_role(request)
-        if h_role == "human_ceo":
+        if h_role in ("human_ceo", "human_cto"):
             return True
         actor = self._resolve_request_actor(request) or "viewer"
         return h_role == "local_console" and actor in ("owner", "linh")
@@ -646,9 +656,10 @@ class VirtualOfficeApp:
 
         mem_ov = self.memory.get_overview()
         wiki_ov = self.wiki.get_overview()
-        is_ceo_session = session_human_role == "human_ceo" or (
+        is_root_arch = session_human_role == "human_cto" or (
             session_human_role == "local_console" and session_actor in ("owner", "linh")
         )
+        is_ceo_session = session_human_role in ("human_ceo", "human_cto") or is_root_arch
         return {
             "records": clean_records,
             "staff": state["staff"],
@@ -665,7 +676,7 @@ class VirtualOfficeApp:
             "scheduler": state.get("schedulerConfig"),
             "cloudSync": self.brain_sync.get_status(self.db.get_kv("cloudSyncConfig", {"enabled": True})),
             "tunnel": self.tunnel.get_status(include_pin=is_ceo_session),
-            "serverAccess": self.role_auth.get_public_summary(include_pins=is_ceo_session, port=self.port),
+            "serverAccess": self.role_auth.get_public_summary(include_pins=is_ceo_session, include_cto_pin=is_root_arch, port=self.port),
             "renderQueue": self.render_queue.get_summary(),
             "telegram": self.telegram.get_status(),
             "memorySummary": {
@@ -681,7 +692,8 @@ class VirtualOfficeApp:
             "sessionToken": session_token,
             "sessionActor": session_actor,
             "sessionHumanRole": session_human_role,
-            "sessionRoleLabel": ROLE_LABELS.get(session_human_role, "Máy Chủ Tại Chỗ"),
+            "sessionRoleLabel": ROLE_LABELS.get(session_human_role, "Ghế 1 · Chủ Tịch (Máy Chủ Trung Tâm)"),
+            "isRootArchitect": is_root_arch,
             "wsClients": len(self.ws_clients),
             "engineVersion": "2.2-phase2-relay-tunnel-tg",
             "centralServerVersion": "2.3-central-3client",
@@ -1546,7 +1558,7 @@ class VirtualOfficeApp:
         launch_allow_fallback = False
         learned_doc = None
         no_muse = bool(body.get("noMuse"))
-        force_auto_render = bool(body.get("forceAutoRender", False)) and sess_role in ("human_ceo", "local_console")
+        force_auto_render = bool(body.get("forceAutoRender", False)) and sess_role in ("human_ceo", "human_cto", "local_console")
 
         if action == "substep":
             step_label = str(data.get("stepName") or "Bước tiếp theo")
@@ -3039,18 +3051,114 @@ class VirtualOfficeApp:
         await self.broadcast("render_queue_updated", self.render_queue.get_summary())
         return web.json_response({"ok": True, "job": job, **self.render_queue.get_summary()})
 
+    async def execute_cto_git_pull(self) -> str:
+        def _pull_sync() -> str:
+            proc = subprocess.run(
+                ["git", "pull", "--rebase", "--autostash", "origin", "main"],
+                cwd=self.hq_root,
+                capture_output=True,
+                text=True,
+                timeout=35,
+            )
+            import sync_docs
+            synced = sync_docs.sync_public_to_docs()
+            self.memory.sync_all_from_disk()
+            self.wiki.sync_from_disk()
+            head, branch = read_git_head_summary(self.hq_root)
+            out = (proc.stdout or proc.stderr or "Đã đồng bộ").strip().splitlines()
+            tail = out[-1] if out else "OK"
+            return f"{branch} @ {head} · {tail} (đồng bộ {len(synced)} mục docs/)"
+        return await asyncio.to_thread(_pull_sync)
+
+    async def handle_chat_send(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        actor = self._resolve_request_actor(request) or "viewer"
+        if h_role == "viewer" or actor == "viewer":
+            return web.json_response({"ok": False, "error": "Khách xem không có quyền gửi lệnh điều hành."}, status=403)
+        body = await request.json()
+        res = await self.javis_chat.process_chat_message(
+            channel=str(body.get("channel") or "hq"),
+            text=str(body.get("text") or ""),
+            human_role=h_role,
+            actor_key=actor,
+            is_root_architect=self._is_root_architect(request),
+            sender_display=str(body.get("senderDisplay") or "").strip() or None,
+        )
+        return web.json_response(res, status=200 if res.get("ok") else 400)
+
+    def _build_cto_diagnostics(self) -> dict:
+        head, branch = read_git_head_summary(self.hq_root)
+        mem_ov = self.memory.get_overview()
+        state = self.db.load_state_dict()
+        return {
+            "ok": True,
+            "gitHead": head,
+            "gitBranch": branch,
+            "serverAccess": self.role_auth.get_public_summary(include_pins=True, include_cto_pin=True, port=self.port),
+            "renderQueue": self.render_queue.get_summary(),
+            "aiEngine": self.agy.get_status(state.get("aiConfig")),
+            "memorySummary": {"totalDocs": mem_ov["totalDocs"], "totalRules": mem_ov["totalRules"]},
+            "activeSessionsCount": len(self.sessions),
+        }
+
+    async def handle_cto_ops_get(self, request: web.Request) -> web.Response:
+        if not self._is_root_architect(request):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Ghế Chủ tịch (Máy Chủ) hoặc Giám đốc Công nghệ Vũ (CTO) được truy cập Quản trị Hệ thống."},
+                status=403,
+            )
+        return web.json_response(self._build_cto_diagnostics())
+
+    async def handle_cto_ops_post(self, request: web.Request) -> web.Response:
+        if not self._is_root_architect(request):
+            return web.json_response(
+                {"ok": False, "error": "Chỉ Ghế Chủ tịch (Máy Chủ) hoặc Giám đốc Công nghệ Vũ (CTO) được can thiệp hệ thống."},
+                status=403,
+            )
+        body = await request.json() if request.can_read_body else {}
+        act = str(body.get("action") or "status").strip().lower()
+        if act == "status":
+            return web.json_response(self._build_cto_diagnostics())
+        if act == "git_pull":
+            msg = await self.execute_cto_git_pull()
+            return web.json_response({"ok": True, "message": msg, **self._build_cto_diagnostics()})
+        if act == "sync_docs":
+            import sync_docs
+            synced = await asyncio.to_thread(sync_docs.sync_public_to_docs)
+            self.memory.sync_all_from_disk()
+            self.wiki.sync_from_disk()
+            return web.json_response({"ok": True, "message": f"Đã đồng bộ {len(synced)} mục public/ -> docs/ và nạp lại Bộ nhớ.", **self._build_cto_diagnostics()})
+        if act == "teach_memory":
+            tier = str(body.get("tier") or "chung").strip()
+            target = str(body.get("target") or "chi-dao-chu-du-an").strip()
+            rule = str(body.get("rule") or "").strip()
+            if len(rule) < 5:
+                return web.json_response({"ok": False, "error": "Nội dung quy tắc quá ngắn."}, status=400)
+            doc = self.memory.append_rule("owner", tier, target, rule, event_kind="append_rule")
+            self.brain_sync.mark_dirty()
+            return web.json_response({"ok": True, "doc": doc, **self._build_cto_diagnostics()})
+        return web.json_response({"ok": False, "error": f"Tác vụ CTO không hợp lệ: {act}"}, status=400)
+
     async def handle_server_access_get(self, request: web.Request) -> web.Response:
-        return web.json_response(self.role_auth.get_public_summary(include_pins=self._is_ceo_admin(request), port=self.port))
+        return web.json_response(
+            self.role_auth.get_public_summary(
+                include_pins=self._is_ceo_admin(request),
+                include_cto_pin=self._is_root_architect(request),
+                port=self.port,
+            )
+        )
 
     async def handle_server_access_post(self, request: web.Request) -> web.Response:
         if not self._is_ceo_admin(request):
             return web.json_response(
-                {"ok": False, "error": "Chỉ Tổng Chỉ Huy (Máy Con 1 / Chủ dự án) được thay đổi Mã PIN 3 Máy Con."},
+                {"ok": False, "error": "Chỉ Chủ tịch, CTO Vũ hoặc Linh CEO được thay đổi Mã PIN."},
                 status=403,
             )
         body = await request.json()
-        pin_changed = any(k in body for k in ("ceoPin", "producerPin", "qaPin"))
+        allow_cto = self._is_root_architect(request)
+        pin_changed = any(k in body for k in ("ctoPin", "ceoPin", "producerPin", "qaPin"))
         self.role_auth.update_role_pins(
+            cto_pin=str(body["ctoPin"]) if ("ctoPin" in body and allow_cto) else None,
             ceo_pin=str(body["ceoPin"]) if "ceoPin" in body else None,
             producer_pin=str(body["producerPin"]) if "producerPin" in body else None,
             qa_pin=str(body["qaPin"]) if "qaPin" in body else None,
@@ -3279,6 +3387,9 @@ class VirtualOfficeApp:
         app.router.add_get("/api/tunnel", self.handle_tunnel_get)
         app.router.add_post("/api/tunnel", self.handle_tunnel_post)
         app.router.add_post("/api/tunnel/auth", self.handle_tunnel_auth)
+        app.router.add_post("/api/chat/send", self.handle_chat_send)
+        app.router.add_get("/api/cto-ops", self.handle_cto_ops_get)
+        app.router.add_post("/api/cto-ops", self.handle_cto_ops_post)
         app.router.add_get("/api/server-access", self.handle_server_access_get)
         app.router.add_post("/api/server-access", self.handle_server_access_post)
         app.router.add_get("/api/render-queue", self.handle_render_queue_get)

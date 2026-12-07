@@ -45,7 +45,35 @@ STAFF_LABELS: dict[str, str] = {
     "thao": "Thảo Số liệu",
 }
 
+AI_PERSONA_LABELS: dict[str, str] = {
+    "linh": "Trợ lý Điều phối AI",
+    "minh": "Minh Xu hướng Việt",
+    "van": "Vân Xu hướng Ngoại",
+    "hanh": "Hạnh Biên kịch Việt",
+    "khoi": "Khôi Biên kịch Mỹ",
+    "vu": "Đức Đạo diễn 180°",
+    "nhi": "Nhi Mỹ thuật DNA",
+    "tuan": "Kiên Quay AI",
+    "chi": "Chi Hậu kỳ Mix",
+    "an": "An Kiểm duyệt Kỹ thuật",
+    "linhcute": "Linh Cute Kiểm duyệt BKT",
+    "thuy": "Thủy Page Việt",
+    "lan": "Lan Page Ngoại",
+    "thao": "Thảo Số liệu 72h",
+}
+
 PRODUCER_TO_KEY: dict[str, str] = {
+    "trợ lý": "linh",
+    "tro ly": "linh",
+    "trợ lý điều phối": "linh",
+    "trợ lý điều phối ai": "linh",
+    "đức": "vu",
+    "duc": "vu",
+    "đức đạo diễn": "vu",
+    "đức đạo diễn 180°": "vu",
+    "kiên": "tuan",
+    "kien": "tuan",
+    "kiên quay ai": "tuan",
     "hạnh": "hanh",
     "hạnh biên kịch": "hanh",
     "hạnh biên kịch việt": "hanh",

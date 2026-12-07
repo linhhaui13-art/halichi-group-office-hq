@@ -3,80 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0d1317">
-  <title>HALICHI GROUP · Văn phòng ảo v2.0</title>
+  <meta name="theme-color" content="#0b1114">
+  <title>HALICHI STUDIO · Không Gian Điều Hành Người &amp; Nhân Sự AI</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./v2-studio.css">
 </head>
 <body>
-  <aside>
-    <div class="brand">
-      <i>H</i>
-      <span>HALICHI<small>G R O U P</small></span>
+  <header id="topbar" class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <i>H</i>
+        <div>
+          <strong>HALICHI STUDIO</strong>
+          <small id="seatRoleSub">4 Ghế Chỉ Huy &amp; Đội AI</small>
+        </div>
+      </div>
+
+      <div id="viewSwitchSeg" class="filter-seg" role="group" aria-label="Chế độ không gian làm việc">
+        <button type="button" data-main-view="zalo" class="active">Chat Điều Hành (Zalo)</button>
+        <button type="button" data-main-view="board">Bảng Dây Chuyền 6 Trạm</button>
+      </div>
     </div>
 
-    <div class="navlabel">KHÔNG GIAN LÀM VIỆC</div>
-    <nav id="nav"></nav>
+    <div class="topbar-right">
+      <button type="button" id="ctoConsoleBtn" class="cto-btn" hidden title="Bảng can thiệp & cập nhật hệ thống dành riêng cho Chủ tịch & CTO Vũ">Quản Trị Hệ Thống</button>
+      <button type="button" id="pagesDrawerBtn" class="ghost-btn" title="Danh sách Fanpage nhận phim">Kênh Page</button>
+      <button type="button" id="runShiftBtn" class="ghost-btn" title="Gọi các nhân sự AI rà việc đang chờ trên dây chuyền">Chạy Ca AI</button>
+      <button type="button" id="newFilmBtn" class="primary">＋ Giao Phim Mới</button>
+      <button type="button" id="actorBtn" class="actor-btn" title="Ghế đăng nhập & phân vai thao tác">
+        <b id="actorInitials">CT</b>
+        <span id="actorLabel">Chủ tịch</span>
+      </button>
+    </div>
+  </header>
 
-    <div class="navlabel">PHÒNG BAN</div>
-    <nav id="rooms"></nav>
+  <section id="zaloWorkspace" class="zalo-workspace" aria-label="Không gian chat điều hành chung kiểu Zalo">
+    <aside id="zaloSidebar" class="zalo-sidebar" aria-label="Danh sách nhóm chat và nhân sự AI"></aside>
+    <section id="zaloChatPane" class="zalo-chat-pane" aria-label="Luồng hội thoại và giao việc trực tiếp"></section>
+    <aside id="zaloPinPane" class="zalo-pin-pane" aria-label="Bảng ghim tập phim đang chạy và chờ duyệt"></aside>
+  </section>
 
-    <button class="profile" id="profileBtn" type="button" title="Đổi tài khoản đăng nhập nhân sự & phân quyền">
-      <b id="profileInitials">LL</b>
-      <span>
-        <strong id="profileName">Linh</strong>
-        <small id="profileRole">CEO · Điều phối</small>
-      </span>
-    </button>
-  </aside>
-
-  <main>
-    <header>
-      <span>HALICHI GROUP <em>/</em> <strong id="crumb">Văn phòng ảo</strong></span>
-      <div class="header-right">
-        <span id="date"></span>
-        <button type="button" class="hdr-btn" id="notifBtn" title="Trung tâm thông báo & chuông gõ cửa">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span id="notifBadge" class="notif-badge" hidden>0</span>
-        </button>
-        <button type="button" class="hdr-btn" id="accountBtn" title="Đổi tài khoản nhân sự & cài đặt phân quyền">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span id="hdrUser">Linh (CEO)</span>
-        </button>
+  <main id="boardWrap" class="board-wrap" hidden>
+    <div class="board-subbar">
+      <div id="pipeFilterTabs" class="filter-seg" role="group" aria-label="Lọc trạng thái tập phim"></div>
+      <div id="boardFilterControls" class="topbar-filters">
+        <select id="marketFilter" aria-label="Lọc thị trường">
+          <option value="">Mọi thị trường</option>
+          <option value="Việt Nam">Việt Nam (VN)</option>
+          <option value="Nước ngoài">Mỹ / Ngoại (US)</option>
+        </select>
+        <select id="pageFilter" aria-label="Lọc theo Fanpage">
+          <option value="">Tất cả Page</option>
+        </select>
+        <input id="searchInput" class="search-input" type="search" placeholder="Tìm tên phim, mã HL-…" aria-label="Tìm tập phim">
       </div>
-    </header>
-
-    <section>
-      <div class="titleline">
-        <div>
-          <div class="kicker"><u></u> TRUNG TÂM ĐIỀU HÀNH</div>
-          <h1 id="title">Văn phòng ảo</h1>
-        </div>
-        <div class="top-actions">
-          <button type="button" id="eodQuickBtn">
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6 M8 13h8 M8 17h5"/></svg>
-            Báo cáo cuối ngày
-          </button>
-          <button type="button" id="staffMgrBtn">
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            Nhân sự phòng
-          </button>
-          <button type="button" class="primary" id="create">＋ Tạo hồ sơ</button>
-        </div>
-      </div>
-
-      <div id="stats"></div>
-      <div id="workspace"></div>
-      <div id="recent"></div>
-    </section>
+    </div>
+    <div class="board-scroll">
+      <div id="pipelineBoard" class="pipeline-board" aria-label="Dây chuyền 6 trạm sản xuất phim 9:16"></div>
+    </div>
   </main>
 
-  <dialog id="modal">
-    <form method="dialog" class="xform">
-      <button aria-label="Đóng">×</button>
-    </form>
-    <article></article>
-  </dialog>
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+
+  <aside id="drawer" class="workspace-drawer" aria-label="Ngăn làm việc chi tiết" hidden>
+    <div class="drawer-head">
+      <div id="drawerHead" class="drawer-head-meta"></div>
+      <button type="button" id="drawerCloseBtn" class="drawer-close" aria-label="Đóng ngăn làm việc">×</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
