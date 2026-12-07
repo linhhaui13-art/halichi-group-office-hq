@@ -3441,7 +3441,7 @@ class VirtualOfficeApp:
 def main() -> None:
     parser = argparse.ArgumentParser(description="HALICHI GROUP Virtual Office HQ v2.0 Server")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
-    parser.add_argument("--host", type=str, default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--host", type=str, default=os.environ.get("HOST", "0.0.0.0"))
     parser.add_argument(
         "--reimport-legacy",
         action="store_true",

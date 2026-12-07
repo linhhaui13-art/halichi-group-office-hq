@@ -1,7 +1,8 @@
 @echo off
 pushd "%~dp0"
 chcp 65001 >nul
-title HALICHI GROUP - Van Phong Ao HQ v2.0
+title HALICHI GROUP - Van Phong Ao HQ v4.0 (0.0.0.0:8787)
+set "HALICHI_ALLOW_EXTERNAL_WRITE=1"
 
 set "PYEXE="
 if exist "config.local.json" (
@@ -20,18 +21,18 @@ if /I "%~1"=="--legacy-ps1" (
 "%PYEXE%" -c "import aiohttp" >nul 2>nul
 if errorlevel 1 (
     echo [Canh bao] Chua cai thu vien aiohttp. Dang tu dong chay Cai-Dat-Moi-Truong.bat ...
-    call ".\Cai-Dat-Moi-Truong.bat"
+    call ".\Cai-Dat-Moi-Truong.bat" --auto
 )
 
-echo Dang khoi dong HALICHI GROUP - Van Phong Ao v2.0 (SQLite WAL + FTS5 + AGY CLI) tai http://localhost:8787 ...
+echo Dang khoi dong HALICHI GROUP - May Chu Trung Tam 24/7 (0.0.0.0:8787) ...
 if /I "%~1"=="--auto" (
-    start "HALICHI GROUP - Van Phong Ao HQ v2.0" "%PYEXE%" ".\backend\app.py" --port 8787
-    powershell -NoProfile -Command "Start-Sleep -Milliseconds 900"
+    start "HALICHI Master Server 24x7" /min "%PYEXE%" ".\backend\server_watchdog.py" --host 0.0.0.0 --port 8787
+    powershell -NoProfile -Command "Start-Sleep -Milliseconds 1400"
     start "" "http://localhost:8787"
     popd
     exit /b 0
 )
-start "" powershell -NoProfile -Command "Start-Sleep -Milliseconds 900; Start-Process 'http://localhost:8787'"
-"%PYEXE%" ".\backend\app.py" --port 8787
+start "" powershell -NoProfile -Command "Start-Sleep -Milliseconds 1400; Start-Process 'http://localhost:8787'"
+"%PYEXE%" ".\backend\server_watchdog.py" --host 0.0.0.0 --port 8787
 popd
 pause
