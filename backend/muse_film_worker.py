@@ -642,19 +642,28 @@ def build_keyframe_prompt(scene: dict, char_by_key: dict, location_en: str) -> s
     spk = char_by_key[scene["speaker"]]
     lst = char_by_key.get(scene.get("listener") or scene["speaker"], spk)
     extra = scene.get("keyframe_prompt_en") or ""
-    if spk["key"] == lst["key"]:
-        staging = f"Center-framed 3/4 portrait from waist up of {spk['visual_en']} (matching Reference Image #1), expressive eyes looking slightly off-camera at 3/4 angle."
-    else:
+    is_close = scene.get("shot_type") == "closeup_85mm"
+    if spk["key"] == lst["key"] or is_close:
+        lens_desc = "85mm f/1.8 Single Close-Up Shot"
         staging = (
-            f"Two-person 3/4 diagonal conversation framing from waist up (characters fill 75% of vertical height, 0% floor visible): "
-            f"on the LEFT stands {spk['visual_en']} (matching Reference Image #1) turned 45 degrees facing right; "
-            f"on the RIGHT at identical eye level stands {lst['visual_en']} (matching Reference Image #2) turned 45 degrees facing left. {extra}"
+            f"Single-person 3/4 frontal emotional portrait from chest up of {spk['visual_en']} (matching Reference Image #1), "
+            f"filling 72% of vertical frame height, both eyes clearly visible locking horizontal gaze 30 degrees off-camera, "
+            f"ONLY ONE person visible in frame (0% secondary faces or mouths). {extra}"
+        )
+    else:
+        lens_desc = "60mm f/2.0 Waist-Up 3/4 Over-The-Shoulder (OTS) Medium Shot"
+        staging = (
+            f"3/4 Over-The-Shoulder conversation framing from waist up (0% floor visible, NEVER 90-degree side profile): "
+            f"in sharp midground focus filling 72% of vertical height stands primary speaker {spk['visual_en']} (matching Reference Image #1) "
+            f"in a 3/4 frontal angle showing both eyes clearly and locking direct horizontal eye contact toward foreground listener; "
+            f"at the opposite lower foreground edge (14% frame width, soft f/2.0 bokeh) is ONLY the back-of-shoulder and back-of-head edge of "
+            f"{lst['visual_en']} (matching Reference Image #2) with listener's face and mouth 100% hidden from camera. {extra}"
         )
     return (
-        "Photorealistic 9:16 vertical High-Key Commercial Short-Drama Waist-Up Medium Shot (60mm f/2.0 portrait lens, ReelShort / Douyin commercial drama style). "
-        f"SETTING & LIGHTING: {location_en} (matching Reference background anchor). "
+        f"Photorealistic 9:16 vertical High-Key Commercial Short-Drama {lens_desc} (ReelShort / Douyin commercial drama visual style, luminous porcelain-peach skin lighting, zero dark shadows). "
+        f"SETTING & LIGHTING: {location_en} (matching Reference background anchor, dry indoor atmosphere). "
         f"STAGING: {staging} "
-        "All mouths naturally closed at 0.0s ready to speak. STRICT ZERO-TEXT RULE: 0% text, 0% subtitles, 0% letters, 0% logos, 0% lapel pins or watermarks."
+        "Speaker mouth naturally closed at 0.0s ready to speak. STRICT ZERO-TEXT RULE: 0% text, 0% subtitles, 0% letters, 0% logos, 0% lapel pins or red badges."
     )
 
 
@@ -1054,7 +1063,7 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
         f_cap.write(caption_text + "\n")
 
     script_summary = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in scenes)
-    media_base = f"{OFFICE_API}/media/pages/{page_slug}/cho-duyet/{item_folder_name}"
+    media_base = f"/media/pages/{page_slug}/cho-duyet/{item_folder_name}"
 
     post_office_json(
         "/api/film-complete",
