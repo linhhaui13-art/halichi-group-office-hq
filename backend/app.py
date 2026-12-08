@@ -928,11 +928,19 @@ class VirtualOfficeApp:
             if latest_file:
                 with open(latest_file, "r", encoding="utf-8", errors="replace") as fh:
                     latest_text = fh.read()[-8000:]
+            md_files = [p for p in files if p.endswith(".md")]
+            latest_md = md_files[0] if md_files else ""
+            latest_md_text = ""
+            if latest_md:
+                with open(latest_md, "r", encoding="utf-8", errors="replace") as fh:
+                    latest_md_text = fh.read()[-8000:]
             return web.json_response({
                 "ok": True,
                 "latestFile": os.path.basename(latest_file) if latest_file else "",
                 "latestMtime": datetime.fromtimestamp(os.path.getmtime(latest_file)).strftime("%Y-%m-%d %H:%M:%S") if latest_file else "",
                 "latestText": latest_text,
+                "latestReplyFile": os.path.basename(latest_md) if latest_md else "",
+                "latestReplyText": latest_md_text,
                 "files": [os.path.basename(p) for p in files[:10]],
             })
         except Exception as exc:

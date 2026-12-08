@@ -2417,6 +2417,7 @@ async function loadRadarLogs() {
           <button type="button" data-radar-refresh-logs="1" style="padding:3px 8px;font-size:11px">Làm mới</button>
         </div>
         <pre style="margin:0;max-height:180px;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:#94a3b8">${esc(res.latestText || '(Trống)')}</pre>
+        ${res.latestReplyText ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2)"><div style="font-size:12px;color:#cbd5e1;margin-bottom:4px"><strong>Phản hồi gốc của Muse (${esc(res.latestReplyFile || '')}):</strong></div><pre style="margin:0;max-height:160px;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:#fde68a">${esc(res.latestReplyText)}</pre></div>` : ''}
       </div>
     `;
   } catch {}
