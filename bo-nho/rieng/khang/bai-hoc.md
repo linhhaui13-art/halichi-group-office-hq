@@ -1,0 +1,5 @@
+# Sổ tay Bài học Riêng — Khang Kỹ Thuật (Bác sĩ Hệ thống AI)
+
+- [2026-12-08] **Kỷ luật `systematic-debugging` (obra/superpowers):** Luôn đọc nhật ký thực tế (`output/radar_scans/`, hàng đợi quay phim, trạng thái Chrome riêng) trước khi kết luận nguyên nhân gốc; tuyệt đối không đoán mò.
+- [2026-12-08] **Lỗi Chrome Trạm Muse tự đóng sớm sau 49 giây:** Nguyên nhân do Muse nhắn câu mở đầu *"Đang quét song song..."* rồi nghỉ vài giây gọi công cụ, bộ chờ cũ tưởng đã xong nên đóng trình duyệt trước khi có khối `HALICHI_RADAR_JSON_V1`. Giải pháp: giữ phiên chờ cho đến khi đủ khối kết quả hoặc hết thời gian chờ tối đa; nếu Muse báo *"Facebook chưa kết nối"* thì trình ngay Thẻ Đỏ kèm nút mở Chrome để Sếp nối Facebook Connector.
+- [2026-12-08] **Giới hạn an toàn tự cứu:** Chỉ tự chữa tối đa `2 vòng` đối với thao tác an toàn (dọn khóa `SingletonLock`, thử chạy lại tạm thời). Mọi thao tác cần tài khoản người thật hoặc thay đổi phần mềm lõi bắt buộc trình Thẻ Quyết Định 1 chạm chờ Chủ tịch / CTO Vũ xác nhận.
