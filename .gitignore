@@ -23,6 +23,7 @@ data/worker_*.err.log
 bo-nho/rieng/*/nhap-dang-lam.json
 data/muse_chrome/
 data/muse_skills/*.zip
+data/watchlist_radar.local.json
 
 # Local-only Antigravity plugins (Superpowers)
 .agents/plugins/superpowers/

@@ -356,6 +356,18 @@ class VirtualOfficeApp:
         self.javis_chat = JavisChatHub(self)
         self.healer = IncidentHealer(self)
         self._incident_tg_task: asyncio.Task | None = None
+        self._radar_live_status: dict = {
+            "running": False,
+            "market": "",
+            "mode": "",
+            "staff": "",
+            "pct": 0,
+            "step": "",
+            "startedAt": "",
+            "finishedAt": "",
+            "ok": None,
+            "lines": [],
+        }
 
     def _extract_host_name(self, raw_host: str) -> str:
         if not raw_host:
@@ -974,11 +986,15 @@ class VirtualOfficeApp:
             "--run-staff",
         ]
         creation_flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         out_fh = open(log_file, "w", encoding="utf-8")
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=ROOT_DIR,
-            stdout=out_fh,
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             creationflags=creation_flags,
         )
@@ -992,6 +1008,40 @@ class VirtualOfficeApp:
                 linked_incident_id=linked_incident_id,
             )
         )
+        staff_key = "van" if market == "us" else "minh"
+        staff_name = "Vân Xu hướng Ngoại" if market == "us" else "Minh Xu hướng Việt"
+        self._radar_live_status = {
+            "running": True,
+            "market": market,
+            "mode": mode,
+            "staff": staff_name,
+            "staffKey": staff_key,
+            "pct": 5,
+            "step": f"{staff_name} đang khởi động Chrome Trạm Muse trên Máy Chủ...",
+            "startedAt": utc_now_iso(),
+            "finishedAt": "",
+            "ok": None,
+            "lines": [f"[Bắt đầu] Kích hoạt quét Radar ({market.upper()} · {mode}) cho {staff_name}..."],
+        }
+        await self.broadcast("radar_progress", dict(self._radar_live_status))
+        try:
+            st_chat = self.db.load_state_dict()
+            msg_start = {
+                "id": "m-" + uuid.uuid4().hex[:8],
+                "channel": "1",
+                "by": staff_name,
+                "staffKey": staff_key,
+                "text": f"📡 Em đã nhận lệnh quét Radar ({market.upper()}). Đang mở Chrome Trạm Muse trên Máy Chủ và cập nhật tiến độ trực tiếp cho Sếp...",
+                "t": utc_now_iso(),
+                "aiGenerated": True,
+            }
+            bucket = list((st_chat.get("roomChats") or {}).get("1") or [])
+            bucket.append(msg_start)
+            st_chat.setdefault("roomChats", {})["1"] = bucket[-80:]
+            self.db.save_state_dict(st_chat)
+            await self.broadcast("room_chat", {"room": "1", **msg_start})
+        except Exception:
+            pass
         return log_file
 
     async def _watch_radar_scan_process(
@@ -1005,6 +1055,33 @@ class VirtualOfficeApp:
         linked_incident_id: str = "",
     ) -> None:
         try:
+            import re as _re
+            last_push = 0.0
+            if proc.stdout is not None:
+                while True:
+                    raw_line = await proc.stdout.readline()
+                    if not raw_line:
+                        break
+                    line_txt = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                    try:
+                        out_fh.write(line_txt + "\n")
+                        out_fh.flush()
+                    except Exception:
+                        pass
+                    clean_l = line_txt.strip()
+                    if clean_l:
+                        lines_buf = list(self._radar_live_status.get("lines") or [])
+                        lines_buf.append(clean_l[:260])
+                        self._radar_live_status["lines"] = lines_buf[-25:]
+                        m_pct = _re.search(r"\((\d{1,3})%\)", clean_l)
+                        if m_pct:
+                            self._radar_live_status["pct"] = min(98, max(5, int(m_pct.group(1))))
+                        if not clean_l.startswith(("Traceback", "File ", "  ")):
+                            self._radar_live_status["step"] = clean_l[:180]
+                        now_m = asyncio.get_running_loop().time()
+                        if now_m - last_push >= 1.0 or m_pct:
+                            last_push = now_m
+                            await self.broadcast("radar_progress", dict(self._radar_live_status))
             rc = await proc.wait()
         finally:
             try:
@@ -1012,6 +1089,15 @@ class VirtualOfficeApp:
             except Exception:
                 pass
         staff_key = "van" if market == "us" else "minh"
+        self._radar_live_status["running"] = False
+        self._radar_live_status["finishedAt"] = utc_now_iso()
+        self._radar_live_status["ok"] = rc == 0
+        if rc == 0:
+            self._radar_live_status["pct"] = 100
+            self._radar_live_status["step"] = "Hoàn tất quét Radar và đẩy dữ liệu về Phòng 1!"
+        else:
+            self._radar_live_status["step"] = f"Lượt quét dừng lỗi (mã {rc}) — đã chuyển Khang Kỹ Thuật xử lý."
+        await self.broadcast("radar_progress", dict(self._radar_live_status))
         log_excerpt = ""
         try:
             if os.path.isfile(log_file):
@@ -1101,7 +1187,9 @@ class VirtualOfficeApp:
     async def handle_radar_status(self, request: web.Request) -> web.Response:
         try:
             import muse_meta_scout_bridge as radar_br
-            return web.json_response(radar_br.inspect_radar_status())
+            st = radar_br.inspect_radar_status()
+            st["liveScan"] = dict(self._radar_live_status)
+            return web.json_response(st)
         except Exception as exc:
             return web.Response(text=f"Lỗi kiểm tra Radar Muse: {exc}", status=500)
 
@@ -1144,6 +1232,7 @@ class VirtualOfficeApp:
                 "latestText": latest_text,
                 "latestReplyFile": os.path.basename(latest_md) if latest_md else "",
                 "latestReplyText": latest_md_text,
+                "liveScan": dict(self._radar_live_status),
                 "files": [os.path.basename(p) for p in files[:10]],
             })
         except Exception as exc:

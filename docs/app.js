@@ -225,6 +225,7 @@ let items = [];
 let pages = [];
 let roomChats = {};
 let incidents = [];
+let radarLiveScan = null;
 let alertMode = localStorage.getItem('halichi_alert_mode') || 'awaiting_only'; // 'awaiting_only' | 'all' | 'silent'
 let _lastChimeAt = 0;
 let aiProfiles = {};
@@ -843,6 +844,42 @@ function showIncidentPopup(inc) {
   }
 }
 
+window.halichiOnRadarProgress = (data) => {
+  if (!data) return;
+  radarLiveScan = data;
+  const out = $('#radarOutputBox');
+  if (out) {
+    const pct = Number(data.pct || 0);
+    const isRun = Boolean(data.running);
+    const cls = isRun ? 'border-color:#38bdf8;background:rgba(56,189,248,0.12);color:#e0f2fe' : data.ok ? 'border-color:#10b981;background:rgba(16,185,129,0.14);color:#d1fae5' : 'border-color:#ef4444;background:rgba(239,68,68,0.14);color:#fecaca';
+    out.innerHTML = `
+      <div class="note-box" style="${cls}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+          <strong>${isRun ? '📡 Đang quét Radar trực tiếp trên Máy Chủ…' : data.ok ? '✅ Quét Radar hoàn tất!' : '⚠️ Lượt quét gặp sự cố — Khang đang xử lý'}</strong>
+          <span style="font-weight:800">${pct}%</span>
+        </div>
+        <div style="height:6px;border-radius:99px;background:rgba(15,23,42,0.7);overflow:hidden;margin-bottom:6px">
+          <div style="height:100%;width:${pct}%;background:${isRun ? '#38bdf8' : data.ok ? '#10b981' : '#ef4444'};transition:width 0.3s ease"></div>
+        </div>
+        <div style="font-size:12px">${esc(data.step || '')}</div>
+      </div>
+    `;
+  }
+  const logBox = $('#radarLogBox');
+  if (logBox && Array.isArray(data.lines) && data.lines.length) {
+    logBox.innerHTML = `
+      <div style="border:1px solid rgba(56,189,248,0.3);border-radius:10px;padding:10px;background:rgba(15,23,42,0.65)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+          <div style="font-size:12px;color:#7dd3fc"><strong>📡 Tiến độ trực tiếp từ Máy Chủ (${Number(data.pct || 0)}%)</strong></div>
+          <button type="button" data-radar-refresh-logs="1" style="padding:3px 8px;font-size:11px">Làm mới</button>
+        </div>
+        <pre style="margin:0;max-height:180px;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:#cbd5e1">${esc(data.lines.join('\n'))}</pre>
+      </div>
+    `;
+  }
+  renderZaloWorkspace({ preserveComposer: true });
+};
+
 window.halichiOnIncidentUpdate = (data) => {
   if (!data || !data.incident) return;
   const inc = data.incident;
@@ -1197,7 +1234,20 @@ function renderZaloWorkspace(opts = {}) {
     ${dmBtns}
   `;
 
-  // 2. Right Column: Pinned Active Incidents + Waiting Approvals + Active Studio Runs
+  // 2. Right Column: Pinned Live Radar + Active Incidents + Waiting Approvals + Active Studio Runs
+  const radarPinHtml =
+    radarLiveScan && radarLiveScan.running
+      ? `<div class="pin-group" style="border-color:rgba(56,189,248,0.6);background:rgba(14,165,233,0.08)">
+          <div class="pin-group-head">
+            <span>📡 Đang Quét Radar (${Number(radarLiveScan.pct || 0)}%)</span>
+            <button type="button" class="link-btn" style="font-size:11px" data-open-radar="${esc(radarLiveScan.market || 'vn')}">Xem trực tiếp →</button>
+          </div>
+          <div style="height:5px;border-radius:99px;background:rgba(15,23,42,0.7);overflow:hidden;margin:4px 0 6px">
+            <div style="height:100%;width:${Number(radarLiveScan.pct || 0)}%;background:#38bdf8;transition:width 0.3s ease"></div>
+          </div>
+          <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4">${esc(radarLiveScan.step || 'Đang xử lý trên Máy Chủ...')}</div>
+        </div>`
+      : '';
   const activeIncidents = incidents.filter((x) => x.status === 'awaiting_human' || x.status === 'auto_healing');
   const incPinHtml = activeIncidents.length
     ? `<div class="pin-group urgent" style="border-color:rgba(239,68,68,0.55)">
@@ -1221,6 +1271,7 @@ function renderZaloWorkspace(opts = {}) {
     : '';
 
   pinPaneEl.innerHTML = `
+    ${radarPinHtml}
     ${incPinHtml}
     <div class="pin-group ${urgentFilms.length ? 'urgent' : ''}">
       <div class="pin-group-head">
@@ -2606,6 +2657,9 @@ async function loadRadarStatus() {
     const box = $('#radarStatusBox');
     if (box) {
       box.innerHTML = `Bộ máy Trạm Muse: <strong style="color:${stR.engine_found ? '#4ade80' : '#f87171'}">${stR.engine_found ? 'Sẵn sàng' : 'Chưa gắn trên Máy Chủ'}</strong> · Profile Chrome: <strong>${stR.profile_initialized ? 'Sẵn sàng' : 'Chưa đăng nhập'}</strong> · Tiện ích Muse: <strong style="color:${stR.extension_installed ? '#4ade80' : '#fbbf24'}">${stR.extension_installed ? 'Đã cài' : 'Chưa cài'}</strong><br>Nguồn đang bật — VN: <strong>${stR.vn_watchlist_pages || 0}</strong> Page, <strong>${stR.vn_watchlist_groups || 0}</strong> Nhóm · US: <strong>${stR.us_watchlist_pages || 0}</strong> Page, <strong>${stR.us_watchlist_groups || 0}</strong> Nhóm<br>Hàng đợi nháp: Minh (<strong>${stR.minh_queue_count || 0}</strong>) · Vân (<strong>${stR.van_queue_count || 0}</strong>)`;
+    }
+    if (stR.liveScan && stR.liveScan.running) {
+      window.halichiOnRadarProgress(stR.liveScan);
     }
     loadRadarWatchlist();
     loadRadarLogs();

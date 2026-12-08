@@ -28,6 +28,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 HQ_DIR = BACKEND_DIR.parent
 DATA_DIR = HQ_DIR / "data"
 WATCHLIST_PATH = DATA_DIR / "watchlist_radar.json"
+WATCHLIST_LOCAL_PATH = DATA_DIR / "watchlist_radar.local.json"
 SKILL_SRC_DIR = DATA_DIR / "muse_skills" / "fb_dual_trend_scout"
 SKILL_ZIP_PATH = DATA_DIR / "muse_skills" / "fb_dual_trend_scout.zip"
 OUTPUT_SCAN_DIR = HQ_DIR / "output" / "radar_scans"
@@ -101,15 +102,55 @@ def get_staff_meta(market: str) -> dict[str, str]:
     }
 
 
+def _count_enabled_links(cfg: dict[str, Any]) -> int:
+    mkts = cfg.get("markets") or {}
+    total = 0
+    for mk in ("vn", "us"):
+        m = mkts.get(mk) or {}
+        for lk in ("watchlist_pages", "watchlist_groups"):
+            total += sum(1 for x in (m.get(lk) or []) if isinstance(x, dict) and x.get("enabled") and (x.get("url") or "").strip())
+    return total
+
+
+def _try_recover_watchlist_from_git_stash() -> dict[str, Any] | None:
+    """Safely inspects git stash (read-only) to recover user watchlist links if an earlier git pull autostashed them."""
+    for ref in ("stash@{0}", "stash@{1}", "stash@{2}"):
+        try:
+            proc = subprocess.run(
+                ["git", "show", f"{ref}:data/watchlist_radar.json"],
+                cwd=str(HQ_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                cand = json.loads(proc.stdout)
+                if isinstance(cand, dict) and _count_enabled_links(cand) > 0:
+                    return cand
+        except Exception:
+            continue
+    return None
+
+
 def load_watchlist() -> dict[str, Any]:
+    if WATCHLIST_LOCAL_PATH.is_file():
+        return json.loads(WATCHLIST_LOCAL_PATH.read_text(encoding="utf-8"))
     if not WATCHLIST_PATH.is_file():
         raise FileNotFoundError(f"Không tìm thấy cấu hình watchlist: {WATCHLIST_PATH}")
-    return json.loads(WATCHLIST_PATH.read_text(encoding="utf-8"))
+    base_cfg = json.loads(WATCHLIST_PATH.read_text(encoding="utf-8"))
+    if _count_enabled_links(base_cfg) == 0:
+        recovered = _try_recover_watchlist_from_git_stash()
+        if recovered:
+            save_watchlist(recovered)
+            return recovered
+    return base_cfg
 
 
 def save_watchlist(cfg: dict[str, Any]) -> None:
-    WATCHLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
-    WATCHLIST_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    WATCHLIST_LOCAL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    WATCHLIST_LOCAL_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def mutate_watchlist(
@@ -901,7 +942,7 @@ def inspect_radar_status(account_id: str = DEFAULT_ROOM1_ACCOUNT_ID) -> dict[str
     ext_installed = ext_dir.is_dir() and any(ext_dir.iterdir())
     has_profile_data = (prof / "Default" / "Preferences").is_file() or (prof / "Local State").is_file()
 
-    cfg = load_watchlist() if WATCHLIST_PATH.is_file() else {}
+    cfg = load_watchlist() if (WATCHLIST_LOCAL_PATH.is_file() or WATCHLIST_PATH.is_file()) else {}
     mkts = cfg.get("markets") or {}
     vn_cfg = mkts.get("vn") or {}
     us_cfg = mkts.get("us") or {}
