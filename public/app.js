@@ -51,13 +51,14 @@ const STAFF_DIRECTORY = {
   thuy: { key: 'thuy', short: 'Thủy VN', name: 'Thủy Page Việt', role: 'Đóng gói & Giờ vàng Page VN', room: 4 },
   lan: { key: 'lan', short: 'Lan US', name: 'Lan Page Ngoại', role: 'Đóng gói & Giờ vàng Page US', room: 4 },
   thao: { key: 'thao', short: 'Thảo 72h', name: 'Thảo Số liệu 72h', role: 'Đo Retention 24h / 72h', room: 5 },
+  khang: { key: 'khang', short: 'Khang KT', name: 'Khang Kỹ Thuật', role: 'Bác sĩ Hệ thống AI · Superpowers', room: 6 },
 };
 
 const ROLE_ALLOWED_ACTORS = {
   local_console: ['owner', ...Object.keys(STAFF_DIRECTORY)],
   human_cto: ['owner', ...Object.keys(STAFF_DIRECTORY)],
   human_ceo: ['owner', ...Object.keys(STAFF_DIRECTORY)],
-  human_producer: ['minh', 'van', 'hanh', 'khoi', 'vu', 'nhi', 'tuan', 'chi'],
+  human_producer: ['minh', 'van', 'hanh', 'khoi', 'vu', 'nhi', 'tuan', 'chi', 'khang'],
   human_qa: ['an', 'linhcute', 'thuy', 'lan', 'thao'],
   viewer: ['viewer'],
 };
@@ -87,6 +88,7 @@ const ZALO_GROUP_CHANNELS = [
   { key: '3', code: 'QA', title: 'Tổ Kiểm Duyệt QA & BKT', sub: 'An QA · Linh Cute BKT', room: 3 },
   { key: '4', code: 'PG', title: 'Tổ Đăng Page Giờ Vàng', sub: 'Thủy VN · Lan US', room: 4 },
   { key: '5', code: '72', title: 'Tổ Số Liệu 24h / 72h', sub: 'Thảo Số liệu 72h', room: 5 },
+  { key: '6', code: 'KT', title: 'Phòng Kỹ Thuật · Khang AI', sub: 'Bác sĩ Hệ thống · Tự cứu & Sổ Vắc-xin', room: 6, isTech: true },
 ];
 
 // 6 Sequential Production Stations (Left -> Right)
@@ -222,6 +224,9 @@ const DEFAULT_FALLBACK_RECORDS = [
 let items = [];
 let pages = [];
 let roomChats = {};
+let incidents = [];
+let alertMode = localStorage.getItem('halichi_alert_mode') || 'awaiting_only'; // 'awaiting_only' | 'all' | 'silent'
+let _lastChimeAt = 0;
 let aiProfiles = {};
 let aiProfilesLoaded = false;
 let strictAuth = false;
@@ -697,6 +702,7 @@ async function sync(opts = {}) {
       if (typeof st.strictAuth === 'boolean') strictAuth = st.strictAuth;
       if (Array.isArray(st.pages)) pages = st.pages;
       if (st.roomChats) roomChats = st.roomChats;
+      if (Array.isArray(st.incidents)) incidents = st.incidents;
       if (Array.isArray(st.accounts) && st.accounts.length) {
         accounts = st.accounts.some((a) => a.username === 'owner')
           ? st.accounts
@@ -778,6 +784,85 @@ async function sync(opts = {}) {
 
 window.halichiRefreshFromWs = () => {
   sync({ background: true }).catch(() => {});
+};
+
+function playZaloChime(kind = 'awaiting') {
+  if (alertMode === 'silent') return;
+  if (alertMode === 'awaiting_only' && kind !== 'awaiting') return;
+  const now = Date.now();
+  if (now - _lastChimeAt < 1200) return;
+  _lastChimeAt = now;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = kind === 'awaiting' ? [880, 1174.66] : [659.25];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.13);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.13 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.13 + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.13);
+      osc.stop(ctx.currentTime + i * 0.13 + 0.34);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 900);
+  } catch {}
+}
+
+function showIncidentPopup(inc) {
+  const el = $('#zaloIncidentPopup');
+  if (!el || !inc) return;
+  if (alertMode === 'silent') return;
+  if (alertMode === 'awaiting_only' && inc.status !== 'awaiting_human') return;
+  const isWait = inc.status === 'awaiting_human';
+  const chTarget = String(inc.sourceRoom || '6');
+  el.className = `zalo-inc-popup ${isWait ? '' : 'is-healing'}`;
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span class="inc-status-pill ${isWait ? 'is-awaiting' : 'is-healing'}">${isWait ? '🔔 Cần Sếp xác nhận' : '⚙️ AI đang tự sơ cứu'}</span>
+      <button type="button" data-dismiss-inc-popup="1" style="padding:2px 7px;font-size:12px">×</button>
+    </div>
+    <div style="font-size:13px;font-weight:700;color:#f8fafc">${esc(inc.assignedName || 'Khang Kỹ Thuật')} · ${esc(inc.sourceName || '')}</div>
+    <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${esc(inc.problem || '')}</div>
+    <div style="font-size:11.5px;color:#94a3b8;line-height:1.4"><strong>Nguyên nhân:</strong> ${esc(inc.rootCause || '')}</div>
+    <div class="action-row" style="margin-top:2px">
+      <button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-jump-inc-chan="${esc(chTarget)}">Mở ô chat xử lý ngay →</button>
+    </div>
+  `;
+  el.hidden = false;
+  clearTimeout(showIncidentPopup._t);
+  if (!isWait) {
+    showIncidentPopup._t = setTimeout(() => {
+      el.hidden = true;
+    }, 9000);
+  }
+}
+
+window.halichiOnIncidentUpdate = (data) => {
+  if (!data || !data.incident) return;
+  const inc = data.incident;
+  const idx = incidents.findIndex((x) => x.id === inc.id);
+  if (idx >= 0) incidents[idx] = inc;
+  else incidents.unshift(inc);
+  incidents = incidents.slice(0, 60);
+
+  if (inc.status === 'awaiting_human' && data.notifySound) {
+    playZaloChime('awaiting');
+    showIncidentPopup(inc);
+  } else if (inc.status === 'auto_healing' && alertMode === 'all') {
+    playZaloChime('healing');
+    showIncidentPopup(inc);
+  } else if (inc.status === 'resolved' || inc.status === 'dismissed') {
+    const pop = $('#zaloIncidentPopup');
+    if (pop && !pop.hidden) pop.hidden = true;
+  }
+  renderTopbar();
+  renderZaloWorkspace({ preserveComposer: true });
 };
 
 window.halichiAppendLiveChat = (data) => {
@@ -896,6 +981,19 @@ function renderTopbar() {
   if (newBtn) newBtn.disabled = !canCreateFilm();
   const shiftBtn = $('#runShiftBtn');
   if (shiftBtn) shiftBtn.disabled = sessionHumanRole === 'viewer';
+
+  const alertBtn = $('#alertModeBtn');
+  if (alertBtn) {
+    const waitCnt = incidents.filter((x) => x.status === 'awaiting_human').length;
+    const modeLabels = {
+      awaiting_only: '🔔 Chỉ báo duyệt',
+      all: '🔊 Báo mọi lỗi',
+      silent: '🔕 Im lặng',
+    };
+    const baseLbl = modeLabels[alertMode] || modeLabels.awaiting_only;
+    alertBtn.innerHTML = waitCnt > 0 ? `${baseLbl} <span class="inc-badge-red">${waitCnt}</span>` : baseLbl;
+    alertBtn.classList.toggle('has-alert', waitCnt > 0);
+  }
 }
 
 let _lastZaloStreamSig = '';
@@ -920,7 +1018,63 @@ function resolveChannelMeta(chKey) {
 }
 
 function renderInlineZaloActionCard(card) {
-  if (!card || !card.recordId) return '';
+  if (!card) return '';
+  if (card.kind === 'incident_card' && card.incidentId) {
+    const live = incidents.find((x) => x.id === card.incidentId) || card;
+    const st = live.status || 'awaiting_human';
+    const cls =
+      st === 'awaiting_human'
+        ? 'is-awaiting'
+        : st === 'auto_healing'
+          ? 'is-healing'
+          : st === 'resolved'
+            ? 'is-resolved'
+            : 'is-dismissed';
+    const stLabel =
+      st === 'awaiting_human'
+        ? '🔔 Chờ Sếp xác nhận'
+        : st === 'auto_healing'
+          ? '⚙️ AI đang tự sơ cứu nội bộ…'
+          : st === 'resolved'
+            ? '✅ Đã khắc phục & Lưu Vắc-xin'
+            : '⏹ Đã tạm dừng';
+    const isViewer = (window.halichiHumanRole || 'local_console') === 'viewer';
+    const tried = Array.isArray(live.aiActionsTried) ? live.aiActionsTried : [];
+    const logs = Array.isArray(live.dialogueLog) ? live.dialogueLog.slice(-4) : [];
+    const acts = st === 'awaiting_human' && Array.isArray(live.actions) ? live.actions : [];
+
+    return `<div class="zalo-inc-card ${cls}">
+      <div class="inc-card-head">
+        <div style="font-size:12px;font-weight:700;color:#f8fafc">[${esc(live.id || card.incidentId)}] ${esc(live.sourceName || live.sourceStaff || 'Nhân sự AI')} → ${esc(live.assignedName || 'Khang Kỹ Thuật')}</div>
+        <span class="inc-status-pill ${cls}">${stLabel}</span>
+      </div>
+      <div class="inc-block"><strong>1. Xác định vấn đề</strong>${esc(live.problem || card.problem || '')}</div>
+      <div class="inc-block"><strong>2. Nguyên nhân đã kiểm chứng</strong>${esc(live.rootCause || card.rootCause || '')}</div>
+      ${
+        tried.length || logs.length
+          ? `<div class="inc-timeline">
+              <div style="font-size:10.5px;text-transform:uppercase;color:#94a3b8;font-weight:700;margin-bottom:2px">3. Diễn biến AI tự xử lý (${Number(live.autoAttempts || 0)}/${Number(live.maxAutoAttempts || 2)} vòng)</div>
+              ${logs.map((row) => `<div class="inc-timeline-row"><b>${esc(row.by || 'AI')}:</b> ${esc(row.text || '')}</div>`).join('')}
+            </div>`
+          : ''
+      }
+      <div class="inc-block"><strong>4. Giải pháp đề xuất</strong>${esc(live.proposedSolution || card.proposedSolution || '')}</div>
+      ${
+        acts.length
+          ? `<div class="action-row" style="margin-top:2px;flex-wrap:wrap">
+              ${acts
+                .map((a) => {
+                  const btnCls = a.style === 'primary' ? 'primary' : a.style === 'danger' ? 'danger' : '';
+                  return `<button type="button" class="${btnCls}" style="padding:5px 10px;font-size:12px" data-inc-id="${esc(live.id || card.incidentId)}" data-inc-act="${esc(a.id)}" ${isViewer ? 'disabled' : ''}>${esc(a.label)}</button>`;
+                })
+                .join('')}
+            </div>`
+          : ''
+      }
+      ${st === 'awaiting_human' ? `<div style="font-size:11px;color:#94a3b8">Hoặc gõ trả lời trực tiếp ở ô chat bên dưới (VD: <em>"đã nối xong, chạy lại đi"</em>) để trao đổi ngay với ${esc(live.assignedName || 'Khang Kỹ Thuật')}.</div>` : ''}
+    </div>`;
+  }
+  if (!card.recordId) return '';
   const liveRec = cleanFilmRecords().find((r) => r.id === card.recordId);
   const stg = liveRec ? Number(liveRec.stage || 0) : Number(card.stage || 0);
   const sub = liveRec ? effectiveSubstep(liveRec) : Number(card.substep || 0);
@@ -968,18 +1122,53 @@ function renderZaloWorkspace(opts = {}) {
   const urgentFilms = allFilms.filter(needsHumanApproval);
   const runningFilms = allFilms.filter((r) => !isCompletedFilm(r) && !needsHumanApproval(r));
 
-  // 1. Left Column: Zalo Contact & Group Directory
-  const groupBtns = ZALO_GROUP_CHANNELS.map((g) => {
+  // 1. Left Column: Zalo Contact & Group Directory (bubble urgent incident rooms to top)
+  const incForChan = (chKey) => {
+    const match = (x) =>
+      String(x.sourceRoom || '') === chKey ||
+      (chKey === '6' && x.assignedStaff === 'khang') ||
+      (chKey === 'hq' && x.status === 'awaiting_human') ||
+      chKey === `dm:${x.sourceStaff}` ||
+      chKey === `dm:${x.assignedStaff}`;
+    const list = incidents.filter(match);
+    return {
+      awaiting: list.filter((x) => x.status === 'awaiting_human').length,
+      healing: list.filter((x) => x.status === 'auto_healing').length,
+      resolved: list.filter((x) => x.status === 'resolved').length,
+    };
+  };
+
+  const sortedGroups = [...ZALO_GROUP_CHANNELS].sort((a, b) => {
+    if (a.isHq) return -1;
+    if (b.isHq) return 1;
+    const ia = incForChan(a.key);
+    const ib = incForChan(b.key);
+    return (ib.awaiting * 10 + ib.healing) - (ia.awaiting * 10 + ia.healing);
+  });
+
+  const groupBtns = sortedGroups.map((g) => {
     const msgs = roomChats[g.key] || [];
     const last = msgs[msgs.length - 1];
     const preview = last ? `${last.by}: ${last.text}` : g.sub;
-    return `<button type="button" class="zalo-chan-btn ${activeZaloChannel === g.key ? 'active' : ''}" data-zalo-chan="${esc(g.key)}">
-      <span class="zalo-avatar ${g.isHq ? 'hq' : ''}">${esc(g.code)}</span>
+    const incSt = incForChan(g.key);
+    const statusCls = incSt.awaiting > 0 ? 'has-inc-awaiting' : incSt.healing > 0 ? 'has-inc-healing' : '';
+    const incBadge =
+      incSt.awaiting > 0
+        ? `<span class="inc-badge-red" title="Có ${incSt.awaiting} sự cố chờ Sếp xác nhận">${incSt.awaiting}</span>`
+        : incSt.healing > 0
+          ? `<span class="inc-dot-amber" title="AI đang tự hội ý & sơ cứu nội bộ"></span>`
+          : incSt.resolved > 0
+            ? `<span class="inc-badge-green" title="Đã tự khắc phục sự cố">✓</span>`
+            : g.isHq && urgentFilms.length
+              ? `<span class="seg-badge urgent">${urgentFilms.length}</span>`
+              : '';
+    return `<button type="button" class="zalo-chan-btn ${activeZaloChannel === g.key ? 'active' : ''} ${statusCls}" data-zalo-chan="${esc(g.key)}">
+      <span class="zalo-avatar ${g.isHq ? 'hq' : g.isTech ? 'tech' : ''}">${esc(g.code)}</span>
       <span class="zalo-chan-meta">
         <strong>${esc(g.title)}</strong>
         <small>${esc(preview)}</small>
       </span>
-      ${g.isHq && urgentFilms.length ? `<span class="seg-badge urgent">${urgentFilms.length}</span>` : ''}
+      ${incBadge}
     </button>`;
   }).join('');
 
@@ -1007,8 +1196,31 @@ function renderZaloWorkspace(opts = {}) {
     ${dmBtns}
   `;
 
-  // 2. Right Column: Pinned Waiting Approvals & Active Studio Runs
+  // 2. Right Column: Pinned Active Incidents + Waiting Approvals + Active Studio Runs
+  const activeIncidents = incidents.filter((x) => x.status === 'awaiting_human' || x.status === 'auto_healing');
+  const incPinHtml = activeIncidents.length
+    ? `<div class="pin-group urgent" style="border-color:rgba(239,68,68,0.55)">
+        <div class="pin-group-head">
+          <span>🚨 Sự Cố Tự Cứu / Chờ Chốt (${activeIncidents.length})</span>
+        </div>
+        ${activeIncidents
+          .slice(0, 6)
+          .map((inc) => {
+            const isWait = inc.status === 'awaiting_human';
+            return `<button type="button" class="mini-list-row" style="width:100%;text-align:left;flex-direction:column;align-items:flex-start;gap:4px" data-jump-inc-chan="${esc(String(inc.sourceRoom || '6'))}">
+              <div style="width:100%;display:flex;justify-content:space-between;align-items:center;font-size:11px">
+                <strong>${esc(inc.id)} · ${esc(inc.assignedName || 'Khang KT')}</strong>
+                <span class="inc-status-pill ${isWait ? 'is-awaiting' : 'is-healing'}">${isWait ? 'Chờ chốt' : 'Đang tự cứu'}</span>
+              </div>
+              <small style="color:#cbd5e1;font-size:11.5px;line-height:1.35">${esc(inc.problem || '')}</small>
+            </button>`;
+          })
+          .join('')}
+      </div>`
+    : '';
+
   pinPaneEl.innerHTML = `
+    ${incPinHtml}
     <div class="pin-group ${urgentFilms.length ? 'urgent' : ''}">
       <div class="pin-group-head">
         <span>Cần Sếp Duyệt (${urgentFilms.length})</span>
@@ -1098,7 +1310,7 @@ function renderZaloWorkspace(opts = {}) {
 
   const msgs = roomChats[activeZaloChannel] || [];
   const lastMsg = msgs[msgs.length - 1];
-  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
+  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${incidents.map((x) => x.id + x.status + (x.dialogueLog?.length || 0)).join(',')}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
   const inlineVid = streamEl.querySelector('video');
   const videoActive = inlineVid && (!inlineVid.paused || inlineVid.seeking || inlineVid.currentTime > 0);
 
@@ -1148,6 +1360,7 @@ function renderZaloWorkspace(opts = {}) {
         <button type="button" data-zalo-fill="@Đức ">@Đức 180°</button>
         <button type="button" data-zalo-fill="@Kiên ">@Kiên Quay AI</button>
         <button type="button" data-zalo-fill="@An ">@An QA</button>
+        <button type="button" data-zalo-fill="@Khang ">@Khang Kỹ thuật</button>
         <button type="button" data-zalo-fill="@Hạnh ghi nhớ ">Dạy quy tắc AI</button>
         ${ctoChips}
       </div>
@@ -2544,6 +2757,23 @@ const guideDrawerBtnEl = $('#guideDrawerBtn');
 if (guideDrawerBtnEl) {
   guideDrawerBtnEl.onclick = () => openDrawer({ mode: 'guide' });
 }
+const alertModeBtnEl = $('#alertModeBtn');
+if (alertModeBtnEl) {
+  alertModeBtnEl.onclick = () => {
+    const order = ['awaiting_only', 'all', 'silent'];
+    const nextIdx = (order.indexOf(alertMode) + 1) % order.length;
+    alertMode = order[nextIdx];
+    localStorage.setItem('halichi_alert_mode', alertMode);
+    renderTopbar();
+    const names = {
+      awaiting_only: 'Chế độ thông báo: Chỉ báo chuông khi cần Sếp xác nhận',
+      all: 'Chế độ thông báo: Báo chuông mọi sự cố (kể cả AI tự sơ cứu)',
+      silent: 'Chế độ thông báo: Im lặng (chỉ hiện chấm đỏ)',
+    };
+    toast(names[alertMode]);
+    if (alertMode !== 'silent') playZaloChime(alertMode === 'all' ? 'healing' : 'awaiting');
+  };
+}
 const guideLightboxEl = $('#guideLightbox');
 if (guideLightboxEl) {
   guideLightboxEl.onclick = () => {
@@ -2958,6 +3188,42 @@ document.addEventListener('click', async (e) => {
     } catch (err) {
       const out = $('#radarOutputBox');
       if (out) out.innerHTML = `<div class="note-box" style="border-color:#ef4444;background:rgba(239,68,68,0.14);color:#fecaca"><strong>Chưa thể chạy Quét Tự Động:</strong> ${esc(err.message)}</div>`;
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.dismissIncPopup) {
+    const pop = $('#zaloIncidentPopup');
+    if (pop) pop.hidden = true;
+    return;
+  }
+  if (d.jumpIncChan) {
+    const pop = $('#zaloIncidentPopup');
+    if (pop) pop.hidden = true;
+    activeMainView = 'zalo';
+    activeZaloChannel = String(d.jumpIncChan);
+    renderTopbar();
+    renderZaloWorkspace();
+    return;
+  }
+  if (d.incAct && d.incId) {
+    b.disabled = true;
+    try {
+      const res = await api('incidents/action', {
+        incidentId: d.incId,
+        actionId: d.incAct,
+      });
+      if (res.incident) {
+        const idx = incidents.findIndex((x) => x.id === res.incident.id);
+        if (idx >= 0) incidents[idx] = res.incident;
+        else incidents.unshift(res.incident);
+      }
+      toast(res.message || 'Đã gửi xác nhận xử lý sự cố.');
+      renderTopbar();
+      renderZaloWorkspace({ preserveComposer: true });
+    } catch (err) {
       toast(err.message, { sticky: true });
     } finally {
       b.disabled = false;

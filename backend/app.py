@@ -54,6 +54,7 @@ from core.room_bus import (
 )
 from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
 from core.telegram_bridge import TelegramOfficeBridge
+from core.incident_healer import IncidentHealer
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
@@ -169,6 +170,29 @@ ROSTER_META = [
         "summary": "Phân tích Retention 24h/72h (3s Hook Rate, 15s Drop-off, Completion Rate) & tham mưu nhân bản Series",
         "skills": ["phan-tich-retention-72h-nhan-ban-series"],
     },
+    {
+        "key": "khang",
+        "name": "Khang Kỹ Thuật",
+        "file": "khang-ky-thuat-he-thong.md",
+        "summary": "Bác sĩ Hệ thống AI · Tự sơ cứu 3 tầng, Sổ Vắc-xin & Bộ kỹ năng obra/superpowers (15 skills)",
+        "skills": [
+            "superpowers/systematic-debugging",
+            "superpowers/verification-before-completion",
+            "superpowers/brainstorming",
+            "superpowers/writing-plans",
+            "superpowers/executing-plans",
+            "superpowers/test-driven-development",
+            "superpowers/dispatching-parallel-agents",
+            "superpowers/subagent-driven-development",
+            "superpowers/requesting-code-review",
+            "superpowers/receiving-code-review",
+            "superpowers/using-git-worktrees",
+            "superpowers/finishing-a-development-branch",
+            "superpowers/diagnosing-superpowers",
+            "superpowers/using-superpowers",
+            "superpowers/writing-skills",
+        ],
+    },
 ]
 
 ROOM_NAMES = [
@@ -178,6 +202,7 @@ ROOM_NAMES = [
     "Kiểm duyệt",
     "Page & Hội nhóm",
     "Dữ liệu & Báo cáo",
+    "Kỹ thuật & Tự cứu (Khang AI)",
 ]
 
 VALID_SESSION_ACTORS = frozenset(set(STAFF_KEYS) | {"owner", "viewer"})
@@ -329,6 +354,8 @@ class VirtualOfficeApp:
         self.worker_token: str = os.environ.get("HALICHI_WORKER_TOKEN") or secrets.token_urlsafe(24)
         self.sessions: dict[str, dict] = self.db.load_recent_sessions(512)
         self.javis_chat = JavisChatHub(self)
+        self.healer = IncidentHealer(self)
+        self._incident_tg_task: asyncio.Task | None = None
 
     def _extract_host_name(self, raw_host: str) -> str:
         if not raw_host:
@@ -606,7 +633,23 @@ class VirtualOfficeApp:
                 stderr=log_err,
                 creationflags=flags,
             )
-            return await proc.wait()
+            rc = await proc.wait()
+        if rc != 0:
+            err_tail = ""
+            try:
+                if os.path.isfile(err_path):
+                    err_tail = open(err_path, "r", encoding="utf-8", errors="replace").read()[-1200:]
+            except Exception:
+                pass
+            asyncio.create_task(
+                self.healer.report_incident(
+                    source_staff="tuan",
+                    summary=f"Quay/dựng video tập {rec_id} bị dừng lỗi (mã {rc}).",
+                    raw_error=err_tail or f"exit_code={rc}",
+                    context={"kind": "render", "recordId": rec_id, "room": "2"},
+                )
+            )
+        return rc
 
     def _spawn_muse_worker(self, rec_id: str, allow_fallback: bool = False, requested_by: str = "producer") -> dict | None:
         job = self.render_queue.enqueue(rec_id, allow_fallback=allow_fallback, requested_by=requested_by)
@@ -893,7 +936,167 @@ class VirtualOfficeApp:
             res = await self._run_dispatcher_subprocess(body)
             return web.json_response(res)
         except Exception as exc:
+            asyncio.create_task(
+                self.healer.report_incident(
+                    source_staff=str(body.get("person") or "linh"),
+                    summary=f"Ca trực nhân sự AI gặp lỗi khi thực thi ({run_type}).",
+                    raw_error=str(exc),
+                    context={"kind": "dispatcher", "room": str(body.get("room") or "0")},
+                )
+            )
             return web.Response(text=str(exc), status=500)
+
+    async def _incident_escalation_loop(self) -> None:
+        while True:
+            try:
+                await asyncio.sleep(60.0)
+                await self.healer.check_telegram_escalations()
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                await asyncio.sleep(30.0)
+
+    async def launch_radar_scan_background(self, *, market: str, mode: str, linked_incident_id: str = "") -> str:
+        log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
+        os.makedirs(log_dir, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        log_file = os.path.join(log_dir, f"live_{market}_{ts}.log")
+        bridge_py = os.path.join(BACKEND_DIR, "muse_meta_scout_bridge.py")
+        cmd = [
+            sys.executable,
+            bridge_py,
+            "run-muse",
+            "--market",
+            market,
+            "--mode",
+            mode,
+            "--auto-push",
+            "--run-staff",
+        ]
+        creation_flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
+        out_fh = open(log_file, "w", encoding="utf-8")
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            cwd=ROOT_DIR,
+            stdout=out_fh,
+            stderr=asyncio.subprocess.STDOUT,
+            creationflags=creation_flags,
+        )
+        asyncio.create_task(
+            self._watch_radar_scan_process(
+                proc=proc,
+                out_fh=out_fh,
+                log_file=log_file,
+                market=market,
+                mode=mode,
+                linked_incident_id=linked_incident_id,
+            )
+        )
+        return log_file
+
+    async def _watch_radar_scan_process(
+        self,
+        *,
+        proc: asyncio.subprocess.Process,
+        out_fh,
+        log_file: str,
+        market: str,
+        mode: str,
+        linked_incident_id: str = "",
+    ) -> None:
+        try:
+            rc = await proc.wait()
+        finally:
+            try:
+                out_fh.close()
+            except Exception:
+                pass
+        staff_key = "van" if market == "us" else "minh"
+        log_excerpt = ""
+        try:
+            if os.path.isfile(log_file):
+                log_excerpt = open(log_file, "r", encoding="utf-8", errors="replace").read()[-2500:]
+        except Exception:
+            pass
+
+        if rc == 0:
+            if linked_incident_id:
+                await self.healer.mark_resolved(
+                    linked_incident_id,
+                    resolved_by="Khang Kỹ Thuật",
+                    note=f"Lượt quét Radar ({market.upper()}) đã chạy thành công và bàn giao dữ liệu về Phòng 1.",
+                )
+            await self.broadcast("state_updated", {"event": "radar_completed", "market": market})
+            return
+
+        # Scan failed -> Trigger 3-Tier Self-Healing Ladder (Minh/Vân calls Khang Kỹ Thuật!)
+        reply_excerpt = ""
+        try:
+            log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
+            mds = sorted(
+                [os.path.join(log_dir, fn) for fn in os.listdir(log_dir) if fn.startswith("muse_") and fn.endswith(".md")],
+                key=lambda p: os.path.getmtime(p),
+                reverse=True,
+            )
+            if mds:
+                reply_excerpt = open(mds[0], "r", encoding="utf-8", errors="replace").read()[-2000:]
+        except Exception:
+            pass
+        await self.healer.report_incident(
+            source_staff=staff_key,
+            summary=f"Lượt quét Radar ({market.upper()} · {mode}) bị dừng lỗi giữa chừng (mã {rc}).",
+            raw_error=log_excerpt[-800:] or f"exit_code={rc}",
+            context={
+                "kind": "radar",
+                "market": market,
+                "mode": mode,
+                "room": "1",
+                "logFile": os.path.basename(log_file),
+                "logExcerpt": log_excerpt,
+                "replyExcerpt": reply_excerpt,
+            },
+            existing_incident_id=linked_incident_id,
+        )
+
+    async def handle_incidents_get(self, request: web.Request) -> web.Response:
+        return web.json_response({"ok": True, "incidents": self.healer.list_incidents()})
+
+    async def handle_incidents_report(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer":
+            return web.Response(text="Khách xem không có quyền báo sự cố.", status=403)
+        body = await request.json() if request.can_read_body else {}
+        inc = await self.healer.report_incident(
+            source_staff=str(body.get("sourceStaff") or "minh"),
+            summary=str(body.get("summary") or "Phát sinh sự cố cần kiểm tra"),
+            raw_error=str(body.get("rawError") or ""),
+            context=body.get("context") if isinstance(body.get("context"), dict) else {},
+        )
+        return web.json_response({"ok": True, "incident": inc})
+
+    async def handle_incidents_action(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer":
+            return web.Response(text="Khách xem không có quyền xác nhận sự cố.", status=403)
+        body = await request.json() if request.can_read_body else {}
+        inc_id = str(body.get("incidentId") or "").strip()
+        act_id = str(body.get("actionId") or "").strip()
+        note = str(body.get("note") or "").strip()
+        seat_names = {
+            "local_console": "Chủ tịch (Máy Chủ)",
+            "human_ceo": "Linh CEO",
+            "human_cto": "Vũ CTO",
+            "human_producer": "GĐSX Tuân",
+            "human_qa": "Kiểm duyệt QA",
+        }
+        ok, msg, inc = await self.healer.handle_human_action(
+            incident_id=inc_id,
+            action_id=act_id,
+            human_role=h_role,
+            human_label=seat_names.get(h_role, "Điều hành viên"),
+            note=note,
+        )
+        return web.json_response({"ok": ok, "message": msg, "incident": inc}, status=200 if ok else 400)
 
     async def handle_radar_status(self, request: web.Request) -> web.Response:
         try:
@@ -1039,32 +1242,8 @@ class VirtualOfficeApp:
                     "error": f"Danh sách theo dõi thị trường {mkt_label} đang trống (0 Page, 0 Nhóm). Hãy thêm ít nhất 1 link bên dưới trước khi quét.",
                 }, status=400)
 
-            # Background live scan on Muse Meta -> auto push stage 0 -> run Minh/Van
-            log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
-            os.makedirs(log_dir, exist_ok=True)
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            log_file = os.path.join(log_dir, f"live_{market}_{ts}.log")
-            bridge_py = os.path.join(BACKEND_DIR, "muse_meta_scout_bridge.py")
-            cmd = [
-                sys.executable,
-                bridge_py,
-                "run-muse",
-                "--market",
-                market,
-                "--mode",
-                mode,
-                "--auto-push",
-                "--run-staff",
-            ]
-            creation_flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
-            with open(log_file, "w", encoding="utf-8") as out_fh:
-                subprocess.Popen(
-                    cmd,
-                    cwd=ROOT_DIR,
-                    stdout=out_fh,
-                    stderr=subprocess.STDOUT,
-                    creationflags=creation_flags,
-                )
+            # Background live scan on Muse Meta -> watched by IncidentHealer + Khang Kỹ Thuật
+            log_file = await self.launch_radar_scan_background(market=market, mode=mode)
             staff_label = "Vân Xu hướng Ngoại" if market == "us" else "Minh Xu hướng Việt"
             mode_label = (
                 "Page Reels đối thủ"
@@ -1847,6 +2026,14 @@ class VirtualOfficeApp:
                     asyncio.create_task(self._trigger_gate2_qa_bg())
             elif action == "back" and cur_stage == 3:
                 asyncio.create_task(self.telegram.notify_record_gate(patched, "qa_returned"))
+                asyncio.create_task(
+                    self.healer.report_incident(
+                        source_staff="an",
+                        summary=f"Kiểm duyệt trả sửa tập [{patched.get('id')}] {patched.get('title', '')}",
+                        raw_error=str(patched.get("feedback") or "Cần chỉnh sửa lại theo ghi chú QA"),
+                        context={"kind": "qa_return", "recordId": str(patched.get("id") or ""), "room": "2"},
+                    )
+                )
         learned_payload = None
         if learned_doc:
             fb_raw = str(patched.get("feedback") or "")
@@ -2928,6 +3115,15 @@ class VirtualOfficeApp:
         )
 
     async def _handle_telegram_callback(self, act_code: str, rec_id: str, actor: str) -> tuple[bool, str]:
+        if act_code.startswith("inc_"):
+            action_id = act_code[4:]
+            ok, msg, _ = await self.healer.handle_human_action(
+                incident_id=rec_id,
+                action_id=action_id,
+                human_role="local_console",
+                human_label="Chủ tịch (Telegram)",
+            )
+            return ok, msg
         now_iso = utc_now_iso()
         vn_date = datetime.now(VN_TZ).strftime("%Y-%m-%d")
         state = self.db.load_state_dict()
@@ -3503,6 +3699,9 @@ class VirtualOfficeApp:
         app.router.add_get("/api/state", self.handle_state)
         app.router.add_get("/api/ai-staff/profiles", self.handle_profiles)
         app.router.add_post("/api/ai-staff/run", self.handle_ai_staff_run)
+        app.router.add_get("/api/incidents", self.handle_incidents_get)
+        app.router.add_post("/api/incidents/report", self.handle_incidents_report)
+        app.router.add_post("/api/incidents/action", self.handle_incidents_action)
         app.router.add_get("/api/radar-status", self.handle_radar_status)
         app.router.add_get("/api/radar-watchlist", self.handle_radar_watchlist_get)
         app.router.add_get("/api/radar-logs", self.handle_radar_logs_get)
@@ -3575,6 +3774,7 @@ class VirtualOfficeApp:
             self._brain_sync_task = asyncio.create_task(self.brain_sync.background_loop(lambda: self.db.get_kv("cloudSyncConfig", {"enabled": True})))
             self._muse_autoconnect_task = asyncio.create_task(self._muse_autoconnect_loop())
             self._outbox_watcher_task = asyncio.create_task(self._outbox_watcher_loop())
+            self._incident_tg_task = asyncio.create_task(self._incident_escalation_loop())
             self.telegram.start_background()
 
         async def on_cleanup(_app: web.Application):
@@ -3587,6 +3787,7 @@ class VirtualOfficeApp:
                 self._brain_sync_task,
                 self._muse_autoconnect_task,
                 self._outbox_watcher_task,
+                self._incident_tg_task,
             ):
                 if t:
                     t.cancel()

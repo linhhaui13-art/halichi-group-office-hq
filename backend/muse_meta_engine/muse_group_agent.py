@@ -1987,6 +1987,7 @@ class MuseGroupAgentBridge:
         continue_thread_url: str = "",
         visible: bool = False,
         timeout_sec: float = 360.0,
+        require_marker: str = "",
         job_id: str = "",
         on_progress: Callable[[int, str, str], Any] | None = None,
     ) -> dict[str, Any]:
@@ -2047,6 +2048,7 @@ class MuseGroupAgentBridge:
                 page,
                 baseline_count=len(baseline_texts),
                 timeout_sec=timeout_sec,
+                require_marker=require_marker,
                 on_progress=lambda pct, msg: on_progress(pct, msg, page.url if _is_muse_host(page.url) else thread_url) if on_progress else None,
             )
 
@@ -2136,6 +2138,7 @@ class MuseGroupAgentBridge:
         *,
         baseline_count: int,
         timeout_sec: float = 300.0,
+        require_marker: str = "",
         on_progress: Callable[[int, str], Any] | None = None,
     ) -> str:
         t0 = time.monotonic()
@@ -2148,13 +2151,13 @@ class MuseGroupAgentBridge:
             is_busy = bool(await _first_visible(page, "stop", timeout=0.15))
 
             if len(texts) > baseline_count:
-                cur_txt = texts[-1]
+                cur_txt = "\n\n".join(texts[baseline_count:])
                 if cur_txt != last_txt:
                     last_txt = cur_txt
                     stable_since = time.monotonic()
                 elif is_busy:
                     stable_since = time.monotonic()
-                elif last_txt and (time.monotonic() - stable_since >= 3.2):
+                elif last_txt and ((require_marker and require_marker in last_txt and (time.monotonic() - stable_since) >= 4.0) or (require_marker and (time.monotonic() - stable_since) >= 90.0) or (not require_marker and (time.monotonic() - stable_since) >= 3.2)):
                     return last_txt
 
             elapsed = time.monotonic() - t0

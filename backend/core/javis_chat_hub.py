@@ -89,7 +89,7 @@ def extract_all_mentioned_ai(text: str, channel: str) -> list[str]:
             second = match.group(2) or ""
             slug1 = normalize_vi_slug(first).replace("-", "")
             if slug1 in ALL_BROADCAST_TOKENS:
-                if channel in ("1", "2", "3", "4", "5"):
+                if channel in ("1", "2", "3", "4", "5", "6"):
                     for rk in ROOM_STAFF_MAP.get(int(channel), ()):
                         if rk not in found:
                             found.append(rk)
@@ -112,7 +112,7 @@ def extract_all_mentioned_ai(text: str, channel: str) -> list[str]:
                     break
 
     if not found:
-        if channel in ("0", "1", "2", "3", "4", "5"):
+        if channel in ("0", "1", "2", "3", "4", "5", "6"):
             rm_list = ROOM_STAFF_MAP.get(int(channel), ("linh",))
             found.append(rm_list[0])
         else:
@@ -223,6 +223,67 @@ class JavisChatHub:
         mentioned_ai = extract_all_mentioned_ai(clean_text, clean_channel)
         records = [r for r in (state.get("records") or []) if r.get("kind") == "key"]
         matched_rec = _extract_record_id(clean_text, records)
+
+        # ------------------------------------------------------------------
+        # TOOL 0: Active Incident Dialogue & Natural Human Confirmation (Khang Kỹ Thuật + Peer)
+        # ------------------------------------------------------------------
+        incidents_list = [x for x in (state.get("incidents") or []) if isinstance(x, dict)]
+        inc_id_match = re.search(r"\b(INC-[A-Za-z0-9]{4,12})\b", clean_text, flags=re.I)
+        active_inc = None
+        if inc_id_match:
+            tid = inc_id_match.group(1).upper()
+            active_inc = next((x for x in incidents_list if str(x.get("id") or "").upper() == tid), None)
+        if not active_inc:
+            active_inc = next(
+                (
+                    x
+                    for x in incidents_list
+                    if x.get("status") == "awaiting_human"
+                    and (
+                        str(x.get("sourceRoom") or "") == clean_channel
+                        or (clean_channel in ("6", "hq", "dm:khang") and x.get("assignedStaff") == "khang")
+                        or (clean_channel == f"dm:{x.get('sourceStaff')}")
+                    )
+                ),
+                None,
+            )
+
+        if active_inc and active_inc.get("status") == "awaiting_human" and hasattr(self.office, "healer"):
+            chosen_act = ""
+            if re.search(r"(mở\s*chrome|bật\s*chrome|open\s*chrome)", lower_txt):
+                chosen_act = "open_muse_chrome"
+            elif re.search(r"(đã\s*(nối|xử\s*lý|xong|cài|đăng\s*nhập)|chạy\s*lại|quét\s*lại|thử\s*lại|làm\s*tiếp)", lower_txt):
+                acts_avail = [str(a.get("id") or "") for a in (active_inc.get("actions") or [])]
+                for pref in ("retry_radar", "retry_render", "run_peer_staff", "approve_tech_fix", "mark_resolved"):
+                    if pref in acts_avail:
+                        chosen_act = pref
+                        break
+            elif re.search(r"(duyệt\s*(sửa|kỹ\s*thuật|xử\s*lý|cho\s*khang))", lower_txt):
+                chosen_act = "approve_tech_fix"
+            elif re.search(r"(tạm\s*dừng|bỏ\s*qua|hủy\s*sự\s*cố|thôi\s*bỏ)", lower_txt):
+                chosen_act = "dismiss"
+
+            if chosen_act:
+                ok_act, msg_act, upd_inc = await self.office.healer.handle_human_action(
+                    incident_id=str(active_inc["id"]),
+                    action_id=chosen_act,
+                    human_role=human_role,
+                    human_label=by_name,
+                    note=clean_text,
+                )
+                rep = await self._emit_reply(
+                    self.office.db.load_state_dict(),
+                    clean_channel,
+                    str((upd_inc or active_inc).get("assignedStaff") or "khang"),
+                    msg_act,
+                    action_card=None,
+                )
+                return {
+                    "ok": True,
+                    "humanMessage": human_msg,
+                    "replies": [rep],
+                    "toolResult": {"tool": "incident_action", "executed": ok_act, "incidentId": active_inc["id"], "action": chosen_act},
+                }
 
         # ------------------------------------------------------------------
         # TOOL 1: CTO / Chairman Root Slash Commands (/status, /pull, /sync-brain)
@@ -516,6 +577,10 @@ class JavisChatHub:
         # ------------------------------------------------------------------
         # DEFAULT: Conversational Exchange With 1-2 AI Personas (agy_engine + fallback)
         # ------------------------------------------------------------------
+        # If an active incident exists in this channel and human asks/discusses it, bring assignedStaff (Khang/Peer) in!
+        if active_inc and active_inc.get("assignedStaff") and active_inc["assignedStaff"] not in mentioned_ai:
+            mentioned_ai = [active_inc["assignedStaff"], *mentioned_ai][:2]
+
         replies_out: list[dict] = []
         for sk in mentioned_ai[:2]:
             persona = AI_PERSONA_LABELS.get(sk, "Trợ lý Điều phối AI")
@@ -529,6 +594,12 @@ class JavisChatHub:
                 topic_query=clean_text,
                 top_private=3,
             )
+            inc_ctx = (
+                f"\nSự cố đang chờ xử lý [{active_inc['id']}]: Vấn đề='{active_inc.get('problem')}'; "
+                f"Nguyên nhân='{active_inc.get('rootCause')}'; Giải pháp='{active_inc.get('proposedSolution')}'."
+                if active_inc
+                else ""
+            )
             rec_ctx = (
                 f"Đang trao đổi về hồ sơ [{matched_rec['id']}] {matched_rec.get('title')} ({STAGE_SHORT_LABELS.get(int(matched_rec.get('stage', 0)), '')})."
                 if matched_rec
@@ -536,8 +607,8 @@ class JavisChatHub:
             )
             prompt = (
                 f"{by_name} vừa nhắn trên nhóm Zalo Điều Hành: \"{clean_text}\"\n"
-                f"{rec_ctx}\n"
-                f"Hãy trả lời với tư cách {persona} ({role_hint}) trong 2 câu ngắn gọn, thực chất, đi thẳng vào hành động."
+                f"{rec_ctx}{inc_ctx}\n"
+                f"Hãy trả lời với tư cách {persona} ({role_hint}) trong 2-3 câu ngắn gọn, thực chất, đi thẳng vào hành động."
             )
             ai_ans = await self.office.agy.ask_staff(
                 staff_key=sk,
@@ -549,6 +620,20 @@ class JavisChatHub:
             )
             if ai_ans.get("ok") and ai_ans.get("text") and ai_ans.get("engine") == "agy_cli":
                 reply_txt = " ".join(str(ai_ans["text"]).strip().split())[:360]
+            elif sk == "khang" and hasattr(self.office, "healer"):
+                vacs = self.office.healer.lookup_vaccines(clean_text, limit=1)
+                vac_str = f" Sổ Vắc-xin ghi nhận: {vacs[0][:140]}." if vacs else ""
+                if active_inc:
+                    reply_txt = (
+                        f"Dạ {by_name}, em (Khang Kỹ Thuật) đang theo dõi sự cố [{active_inc['id']}]: "
+                        f"{active_inc.get('rootCause')} → {active_inc.get('proposedSolution')}{vac_str}"
+                    )
+                else:
+                    open_cnt = sum(1 for x in incidents_list if x.get("status") in ("auto_healing", "awaiting_human"))
+                    reply_txt = (
+                        f"Dạ {by_name}, Khang Kỹ Thuật đã ghi nhận yêu cầu \"{clean_text[:72]}\". "
+                        f"Hiện hệ thống đang có {open_cnt} sự cố mở; em sẵn sàng soi nhật ký & tự sơ cứu theo bộ kỹ năng Superpowers.{vac_str}"
+                    )
             else:
                 card_prefix = f"Về tập [{matched_rec['id']}], " if matched_rec else ""
                 reply_txt = (

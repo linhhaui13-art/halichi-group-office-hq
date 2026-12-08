@@ -39,6 +39,7 @@ STAFF_DISPLAY_NAMES: dict[str, str] = {
     "thuy": "Thủy Page Việt",
     "lan": "Lan Page Ngoại",
     "thao": "Thảo Số liệu",
+    "khang": "Khang Kỹ Thuật",
 }
 
 DEFAULT_CHUNG_DOCS: dict[str, tuple[str, list[str]]] = {

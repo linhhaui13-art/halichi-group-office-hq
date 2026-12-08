@@ -1074,6 +1074,8 @@ async def run_live_muse_scan(
         prompt=prompt,
         continue_thread_url="",
         visible=True,
+        timeout_sec=420.0,
+        require_marker="HALICHI_RADAR_JSON_V1",
         job_id=f"dual-radar-{mkt}-{int(datetime.now().timestamp())}",
         on_progress=_log_progress,
     )

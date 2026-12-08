@@ -32,7 +32,7 @@ ROLE_DEFAULT_ACTOR: dict[str, str] = {
 ROLE_ALLOWED_ACTORS: dict[str, frozenset[str]] = {
     "human_cto": frozenset(set(STAFF_KEYS) | {"owner", "viewer"}),
     "human_ceo": frozenset(set(STAFF_KEYS) | {"owner", "viewer"}),
-    "human_producer": frozenset({"minh", "van", "hanh", "khoi", "vu", "nhi", "tuan", "chi", "viewer"}),
+    "human_producer": frozenset({"minh", "van", "hanh", "khoi", "vu", "nhi", "tuan", "chi", "khang", "viewer"}),
     "human_qa": frozenset({"an", "linhcute", "thuy", "lan", "thao", "viewer"}),
     "viewer": frozenset({"viewer"}),
 }

@@ -244,6 +244,49 @@ class TelegramOfficeBridge:
         except Exception as exc:
             self.last_error = f"Lỗi gửi Telegram: {str(exc)[:140]}"
 
+    async def notify_incident_alert(self, incident: dict) -> bool:
+        """Escalates an unconfirmed awaiting_human incident to Telegram with 1-tap action buttons."""
+        if not self.is_active():
+            return False
+        inc_id = str(incident.get("id") or "")
+        e_id = html.escape(inc_id)
+        e_src = html.escape(str(incident.get("sourceName") or incident.get("sourceStaff") or "Nhân sự AI"))
+        e_asg = html.escape(str(incident.get("assignedName") or "Khang Kỹ Thuật"))
+        e_prob = html.escape(str(incident.get("problem") or "")[:200])
+        e_cause = html.escape(str(incident.get("rootCause") or "")[:240])
+        e_sol = html.escape(str(incident.get("proposedSolution") or "")[:240])
+        text = (
+            f"🚨 <b>[SỰ CỐ CHỜ SẾP XÁC NHẬN]</b> <code>{e_id}</code>\n"
+            f"• <b>Nhân sự báo / Khám:</b> {e_src} → {e_asg}\n"
+            f"• <b>Vấn đề:</b> {e_prob}\n"
+            f"• <b>Nguyên nhân:</b> {e_cause}\n"
+            f"• <b>Giải pháp:</b> {e_sol}"
+        )
+        buttons: list[list[dict]] = []
+        row: list[dict] = []
+        for act in (incident.get("actions") or [])[:3]:
+            aid = str(act.get("id") or "")
+            lbl = str(act.get("label") or aid)[:28]
+            if aid in ("open_muse_chrome", "retry_radar", "retry_render", "run_peer_staff", "approve_tech_fix", "dismiss"):
+                row.append({"text": lbl, "callback_data": f"inc_{aid}:{inc_id}"})
+        if row:
+            buttons.append(row[:2])
+            if len(row) > 2:
+                buttons.append(row[2:])
+        payload: dict = {"chat_id": self._cfg["chatId"], "text": text, "parse_mode": "HTML"}
+        if buttons:
+            payload["reply_markup"] = {"inline_keyboard": buttons}
+        try:
+            await self.tg_call("sendMessage", payload, timeout_sec=12)
+            from datetime import datetime, timezone
+
+            self.last_sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.last_error = ""
+            return True
+        except Exception as exc:
+            self.last_error = f"Lỗi gửi Telegram sự cố: {str(exc)[:140]}"
+            return False
+
     def start_background(self) -> None:
         if self._poll_task is None or self._poll_task.done():
             self._poll_task = asyncio.create_task(self._poll_loop())

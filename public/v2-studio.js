@@ -175,6 +175,10 @@
             if (typeof window.halichiAppendLiveChat === 'function') {
               window.halichiAppendLiveChat(msg.data);
             }
+          } else if (msg.type === 'incident_updated' && msg.data) {
+            if (typeof window.halichiOnIncidentUpdate === 'function') {
+              window.halichiOnIncidentUpdate(msg.data);
+            }
           } else if (msg.type === 'staff_handoff' && msg.data) {
             handleHandoffPulse(msg.data);
           } else if (

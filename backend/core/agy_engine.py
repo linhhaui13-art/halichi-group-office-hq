@@ -37,6 +37,7 @@ ROLE_PREFERRED_MODELS: dict[str, list[str]] = {
     "thuy": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],
     "lan": ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"],
     "thao": ["gemini-4-hydrogen-medium", "gemini-4-carbon-high"],
+    "khang": ["gemini-4-carbon-high", "gemini-4-neon-high", "gemini-4-hydrogen-high"],
 }
 
 STAFF_SKILL_MAP: dict[str, list[str]] = {
@@ -54,6 +55,23 @@ STAFF_SKILL_MAP: dict[str, list[str]] = {
     "thuy": ["van-hanh-phat-hanh-page-gio-vang"],
     "lan": ["van-hanh-phat-hanh-page-gio-vang", "bien-kich-ban-dia-hoa-phim-my-us"],
     "thao": ["phan-tich-retention-72h-nhan-ban-series"],
+    "khang": [
+        "superpowers/systematic-debugging",
+        "superpowers/verification-before-completion",
+        "superpowers/brainstorming",
+        "superpowers/writing-plans",
+        "superpowers/executing-plans",
+        "superpowers/test-driven-development",
+        "superpowers/dispatching-parallel-agents",
+        "superpowers/subagent-driven-development",
+        "superpowers/requesting-code-review",
+        "superpowers/receiving-code-review",
+        "superpowers/using-git-worktrees",
+        "superpowers/finishing-a-development-branch",
+        "superpowers/diagnosing-superpowers",
+        "superpowers/using-superpowers",
+        "superpowers/writing-skills",
+    ],
 }
 
 HQ_SKILLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".agents", "skills")
@@ -65,8 +83,9 @@ def load_staff_skills_block(staff_key: str, max_chars_per_skill: int = 1800) -> 
     skill_names = STAFF_SKILL_MAP.get(sk, [])
     loaded: list[str] = []
     sections: list[str] = []
+    per_cap = max(450, min(max_chars_per_skill, 6500 // max(1, len(skill_names))))
     for s_name in skill_names:
-        md_fp = os.path.join(HQ_SKILLS_DIR, s_name, "SKILL.md")
+        md_fp = os.path.join(HQ_SKILLS_DIR, *s_name.split("/"), "SKILL.md")
         if not os.path.isfile(md_fp):
             continue
         raw = open(md_fp, "r", encoding="utf-8").read().strip()
@@ -77,7 +96,7 @@ def load_staff_skills_block(staff_key: str, max_chars_per_skill: int = 1800) -> 
                 body = body[end_fm + 5 :].strip()
         if body:
             loaded.append(s_name)
-            sections.append(f"### Skill `{s_name}`\n{body[:max_chars_per_skill]}")
+            sections.append(f"### Skill `{s_name}`\n{body[:per_cap]}")
     if not sections:
         return [], ""
     return loaded, "=== [KỸ NĂNG THỰC THI CHUYÊN NGÀNH (.agents/skills)] ===\n" + "\n\n".join(sections)

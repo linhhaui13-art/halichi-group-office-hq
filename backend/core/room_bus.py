@@ -17,6 +17,7 @@ ROOM_STAFF_MAP: dict[int, tuple[str, ...]] = {
     3: ("an", "linhcute"),
     4: ("thuy", "lan"),
     5: ("thao",),
+    6: ("khang",),
 }
 
 STAFF_HOME_ROOM: dict[str, int] = {
@@ -38,6 +39,7 @@ STAFF_SEAT_ID: dict[str, str] = {
     "thuy": "s-vh-thuy",
     "lan": "s-vh-lan",
     "thao": "s-dl-thao",
+    "khang": "s-kt-khang",
 }
 
 STAFF_PROFILE_FILES: dict[str, str] = {
@@ -55,6 +57,7 @@ STAFF_PROFILE_FILES: dict[str, str] = {
     "thuy": "thuy-page-viet.md",
     "lan": "lan-page-ngoai.md",
     "thao": "thao-so-lieu.md",
+    "khang": "khang-ky-thuat-he-thong.md",
 }
 
 STAFF_ROLE_HINTS: dict[str, str] = {
@@ -72,6 +75,7 @@ STAFF_ROLE_HINTS: dict[str, str] = {
     "thuy": "tối ưu Caption kéo bình luận và xếp lịch Giờ vàng chuỗi Page Việt",
     "lan": "tối ưu Caption tiếng Anh và xếp lịch Giờ vàng EST/PST chuỗi Page Ngoại",
     "thao": "đo kiểm 3s Hook Rate, 15s Drop-off, Completion Rate mốc 24h/72h",
+    "khang": "chẩn đoán sự cố hệ thống bằng bộ kỹ năng obra/superpowers, tự sơ cứu an toàn 2 vòng, ghi Sổ Vắc-xin và trình Thẻ Quyết Định 1 chạm",
 }
 
 ALL_GROUP_TOKENS = frozenset({"all", "caphong", "ca-phong", "hop", "hopphong", "team", "moinguoi"})

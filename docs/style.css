@@ -1685,3 +1685,200 @@ button.cto-btn:hover:not(:disabled) {
   font-size: 13px;
   color: #cfe4ec;
 }
+
+
+/* ============================================================================
+   SELF-HEALING INCIDENT CARDS, ZALO BADGES & FLOATING ALERT POPUP (v4.1)
+   ============================================================================ */
+@keyframes incPulseRed {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+}
+
+@keyframes incSpinAmber {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.inc-badge-red {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  animation: incPulseRed 1.8s infinite;
+  flex-shrink: 0;
+}
+
+.inc-dot-amber {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #f59e0b;
+  border-top-color: transparent;
+  animation: incSpinAmber 1.1s linear infinite;
+  flex-shrink: 0;
+}
+
+.inc-badge-green {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.zalo-avatar.tech {
+  background: linear-gradient(135deg, #0369a1, #0ea5e9);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #f0f9ff;
+}
+
+.zalo-chan-btn.has-inc-awaiting {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.zalo-chan-btn.has-inc-healing {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.alert-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.alert-mode-btn.has-alert {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.zalo-inc-card {
+  margin-top: 9px;
+  border-radius: 12px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #0c151b;
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+}
+
+.zalo-inc-card.is-awaiting {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.14), #0c151b 55%);
+}
+
+.zalo-inc-card.is-healing {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.12), #0c151b 55%);
+}
+
+.zalo-inc-card.is-resolved {
+  border-color: rgba(16, 185, 129, 0.65);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), #0c151b 55%);
+}
+
+.zalo-inc-card.is-dismissed {
+  border-color: rgba(148, 163, 184, 0.25);
+  opacity: 0.78;
+}
+
+.inc-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inc-status-pill.is-awaiting { background: rgba(239, 68, 68, 0.22); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.5); }
+.inc-status-pill.is-healing { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
+.inc-status-pill.is-resolved { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.45); }
+.inc-status-pill.is-dismissed { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+
+.inc-block {
+  font-size: 12.5px;
+  line-height: 1.48;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.inc-block strong {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.inc-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.45);
+  border-left: 2px solid rgba(56, 189, 248, 0.55);
+}
+
+.inc-timeline-row b {
+  color: #7dd3fc;
+}
+
+.zalo-inc-popup {
+  position: fixed;
+  right: 18px;
+  bottom: 22px;
+  z-index: 950;
+  width: min(370px, calc(100vw - 28px));
+  background: #0f1b24;
+  border: 1.5px solid rgba(239, 68, 68, 0.8);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zalo-inc-popup[hidden] {
+  display: none !important;
+}
+
+.zalo-inc-popup.is-healing {
+  border-color: rgba(245, 158, 11, 0.75);
+}

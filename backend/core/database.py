@@ -35,6 +35,7 @@ V21_DEFAULT_STAFF = [
         {"id": "s-vh-lan", "name": "Lan Page Ngoại", "role": "Phát hành Giờ vàng US", "gender": "f", "color": "#93c5fd", "mode": "auto"},
     ],
     [{"id": "s-dl-thao", "name": "Thảo Số liệu", "role": "Retention 24h / 72h", "gender": "f", "color": "#fcd34d", "mode": "auto"}],
+    [{"id": "s-kt-khang", "name": "Khang Kỹ Thuật", "role": "Bác sĩ Hệ thống AI · Superpowers", "gender": "m", "color": "#38bdf8", "mode": "auto"}],
 ]
 
 V21_DEFAULT_ACCOUNTS = [
@@ -53,6 +54,7 @@ V21_DEFAULT_ACCOUNTS = [
     {"username": "thuy", "name": "Thủy Page Việt", "role": "Phát hành Giờ vàng VN", "roleType": "member", "homeRoom": 4},
     {"username": "lan", "name": "Lan Page Ngoại", "role": "Phát hành Giờ vàng US", "roleType": "member", "homeRoom": 4},
     {"username": "thao", "name": "Thảo Số liệu", "role": "Retention 24h / 72h", "roleType": "member", "homeRoom": 5},
+    {"username": "khang", "name": "Khang Kỹ Thuật", "role": "Bác sĩ Hệ thống AI · Superpowers", "roleType": "tech", "homeRoom": 6},
 ]
 
 KV_KEYS = (
@@ -66,6 +68,7 @@ KV_KEYS = (
     "docs",
     "roomChats",
     "notifications",
+    "incidents",
     "aiConfig",
     "schedulerConfig",
 )
@@ -212,6 +215,7 @@ class OfficeDatabase:
             "docs": seed_data.get("docs") or [],
             "roomChats": seed_data.get("roomChats") or {},
             "notifications": seed_data.get("notifications") or [],
+            "incidents": seed_data.get("incidents") or [],
             "aiConfig": existing_ai,
             "schedulerConfig": existing_sched,
             "_legacyJsonMtime": legacy_mtime,
@@ -262,7 +266,7 @@ class OfficeDatabase:
                 isinstance(rm, list) and any(isinstance(p, dict) and p.get("id") in ("s-nc-linh", "s-sx-hanh-bk") or p.get("name") == "Hành Biên kịch Mỹ" for p in rm)
                 for rm in (cur_staff or [])
             )
-            if total_seats != 14 or has_old_linh_dup:
+            if total_seats != 15 or has_old_linh_dup:
                 now = utc_now_iso()
                 conn.execute(
                     "INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)",
@@ -317,6 +321,7 @@ class OfficeDatabase:
             "docs": kv.get("docs", []),
             "roomChats": kv.get("roomChats", {}),
             "notifications": kv.get("notifications", []),
+            "incidents": kv.get("incidents", []),
             "aiConfig": kv.get("aiConfig", {"mode": "agy_cli", "staffModels": {}}),
             "schedulerConfig": kv.get(
                 "schedulerConfig",
@@ -398,6 +403,7 @@ class OfficeDatabase:
                         "docs",
                         "roomChats",
                         "notifications",
+    "incidents",
                     )
                     if k in db
                 }

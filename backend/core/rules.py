@@ -9,7 +9,7 @@ import unicodedata
 EXCLUDED_SLUGS: frozenset[str] = frozenset({"tin-nay-nghia-la-gi"})
 EXCLUDED_COMPACT_TOKENS: frozenset[str] = frozenset({"tinnaynghialagi"})
 
-CHUNG_WRITERS: frozenset[str] = frozenset({"owner", "linh", "linhcute", "an"})
+CHUNG_WRITERS: frozenset[str] = frozenset({"owner", "linh", "linhcute", "an", "khang"})
 PAGES_WRITERS: frozenset[str] = frozenset({"owner", "linh", "thuy", "lan", "thao"})
 STAFF_KEYS: tuple[str, ...] = (
     "linh",
@@ -26,6 +26,7 @@ STAFF_KEYS: tuple[str, ...] = (
     "thuy",
     "lan",
     "thao",
+    "khang",
 )
 
 STAFF_LABELS: dict[str, str] = {
@@ -43,6 +44,7 @@ STAFF_LABELS: dict[str, str] = {
     "thuy": "Thủy Page Việt",
     "lan": "Lan Page Ngoại",
     "thao": "Thảo Số liệu",
+    "khang": "Khang Kỹ Thuật",
 }
 
 AI_PERSONA_LABELS: dict[str, str] = {
@@ -60,6 +62,7 @@ AI_PERSONA_LABELS: dict[str, str] = {
     "thuy": "Thủy Page Việt",
     "lan": "Lan Page Ngoại",
     "thao": "Thảo Số liệu 72h",
+    "khang": "Khang Kỹ Thuật",
 }
 
 PRODUCER_TO_KEY: dict[str, str] = {
@@ -118,6 +121,14 @@ PRODUCER_TO_KEY: dict[str, str] = {
     "thảo": "thao",
     "thảo số liệu": "thao",
     "thao": "thao",
+    "khang": "khang",
+    "khang kỹ thuật": "khang",
+    "khang ky thuat": "khang",
+    "kỹ thuật": "khang",
+    "ky thuat": "khang",
+    "bác sĩ hệ thống": "khang",
+    "bac si he thong": "khang",
+    "it": "khang",
 }
 
 EDITABLE_NUM_FIELDS: frozenset[str] = frozenset({"v24", "e24", "v72", "e72", "amount", "substep"})
