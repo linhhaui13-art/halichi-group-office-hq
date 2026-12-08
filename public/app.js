@@ -829,8 +829,8 @@ function showIncidentPopup(inc) {
       <button type="button" data-dismiss-inc-popup="1" style="padding:2px 7px;font-size:12px">×</button>
     </div>
     <div style="font-size:13px;font-weight:700;color:#f8fafc">${esc(inc.assignedName || 'Khang Kỹ Thuật')} · ${esc(inc.sourceName || '')}</div>
-    <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${esc(inc.problem || '')}</div>
-    <div style="font-size:11.5px;color:#94a3b8;line-height:1.4"><strong>Nguyên nhân:</strong> ${esc(inc.rootCause || '')}</div>
+    <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${esc(cleanHumanChatText(inc.problem || ''))}</div>
+    <div style="font-size:11.5px;color:#94a3b8;line-height:1.4"><strong>Nguyên nhân:</strong> ${esc(cleanHumanChatText(inc.rootCause || ''))}</div>
     <div class="action-row" style="margin-top:2px">
       <button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-jump-inc-chan="${esc(chTarget)}">Mở ô chat xử lý ngay →</button>
     </div>
@@ -1055,6 +1055,18 @@ function resolveChannelMeta(chKey) {
   return ZALO_GROUP_CHANNELS[0];
 }
 
+function cleanHumanChatText(raw) {
+  let s = String(raw || '');
+  s = s.replace(/\(chi tiết nhật ký:[\s\S]*?\)\.?/gi, '');
+  s = s.replace(/Exception ignored in:[\s\S]*$/gi, '');
+  s = s.replace(/Traceback\s*\([^)]*\):?[\s\S]*$/gi, '');
+  s = s.replace(/<function\s+[^>]+>/gi, '');
+  s = s.replace(/\b0x[0-9a-fA-F]{6,}\b/g, '');
+  s = s.replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '');
+  s = s.replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,;:!?]|$)/g, '$1$2');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
 function renderInlineZaloActionCard(card) {
   if (!card) return '';
   if (card.kind === 'incident_card' && card.incidentId) {
@@ -1070,46 +1082,57 @@ function renderInlineZaloActionCard(card) {
             : 'is-dismissed';
     const stLabel =
       st === 'awaiting_human'
-        ? '🔔 Chờ Sếp xác nhận'
+        ? '🔔 Cần Sếp xác nhận'
         : st === 'auto_healing'
-          ? '⚙️ AI đang tự sơ cứu nội bộ…'
+          ? '⚙️ AI đang tự xử lý…'
           : st === 'resolved'
-            ? '✅ Đã khắc phục & Lưu Vắc-xin'
+            ? '✅ Đã xử lý xong'
             : '⏹ Đã tạm dừng';
     const isViewer = (window.halichiHumanRole || 'local_console') === 'viewer';
-    const tried = Array.isArray(live.aiActionsTried) ? live.aiActionsTried : [];
-    const logs = Array.isArray(live.dialogueLog) ? live.dialogueLog.slice(-4) : [];
+    const logs = Array.isArray(live.dialogueLog) ? live.dialogueLog : [];
     const acts = st === 'awaiting_human' && Array.isArray(live.actions) ? live.actions : [];
+    const srcShort = STAFF_DIRECTORY[live.sourceStaff]?.short || live.sourceName || 'Nhân sự';
+    const asgShort = STAFF_DIRECTORY[live.assignedStaff]?.short || live.assignedName || 'Khang KT';
+    const probTxt = cleanHumanChatText(live.problem || card.problem || '');
+    const causeTxt = cleanHumanChatText(live.rootCause || card.rootCause || '');
+    const solTxt = cleanHumanChatText(live.proposedSolution || card.proposedSolution || '');
+    const techTxt = String(live.techDetail || '').trim();
+    const detailCount = logs.length + (techTxt ? 1 : 0);
 
     return `<div class="zalo-inc-card ${cls}">
       <div class="inc-card-head">
-        <div style="font-size:12px;font-weight:700;color:#f8fafc">[${esc(live.id || card.incidentId)}] ${esc(live.sourceName || live.sourceStaff || 'Nhân sự AI')} → ${esc(live.assignedName || 'Khang Kỹ Thuật')}</div>
         <span class="inc-status-pill ${cls}">${stLabel}</span>
+        <span class="inc-route-tag" title="Mã sự cố: ${esc(live.id || card.incidentId)}">${esc(srcShort)} → ${esc(asgShort)}</span>
       </div>
-      <div class="inc-block"><strong>1. Xác định vấn đề</strong>${esc(live.problem || card.problem || '')}</div>
-      <div class="inc-block"><strong>2. Nguyên nhân đã kiểm chứng</strong>${esc(live.rootCause || card.rootCause || '')}</div>
-      ${
-        tried.length || logs.length
-          ? `<div class="inc-timeline">
-              <div style="font-size:10.5px;text-transform:uppercase;color:#94a3b8;font-weight:700;margin-bottom:2px">3. Diễn biến AI tự xử lý (${Number(live.autoAttempts || 0)}/${Number(live.maxAutoAttempts || 2)} vòng)</div>
-              ${logs.map((row) => `<div class="inc-timeline-row"><b>${esc(row.by || 'AI')}:</b> ${esc(row.text || '')}</div>`).join('')}
-            </div>`
-          : ''
-      }
-      <div class="inc-block"><strong>4. Giải pháp đề xuất</strong>${esc(live.proposedSolution || card.proposedSolution || '')}</div>
+      <div class="inc-summary-list">
+        <div><b>Vấn đề:</b> ${esc(probTxt)}</div>
+        <div><b>Nguyên nhân:</b> ${esc(causeTxt)}</div>
+        <div><b>Đề xuất:</b> ${esc(solTxt)}</div>
+      </div>
       ${
         acts.length
-          ? `<div class="action-row" style="margin-top:2px;flex-wrap:wrap">
+          ? `<div class="action-row" style="margin-top:2px;flex-wrap:wrap;gap:6px">
               ${acts
                 .map((a) => {
                   const btnCls = a.style === 'primary' ? 'primary' : a.style === 'danger' ? 'danger' : '';
-                  return `<button type="button" class="${btnCls}" style="padding:5px 10px;font-size:12px" data-inc-id="${esc(live.id || card.incidentId)}" data-inc-act="${esc(a.id)}" ${isViewer ? 'disabled' : ''}>${esc(a.label)}</button>`;
+                  return `<button type="button" class="${btnCls}" style="padding:6px 11px;font-size:12px" data-inc-id="${esc(live.id || card.incidentId)}" data-inc-act="${esc(a.id)}" ${isViewer ? 'disabled' : ''}>${esc(a.label)}</button>`;
                 })
                 .join('')}
             </div>`
           : ''
       }
-      ${st === 'awaiting_human' ? `<div style="font-size:11px;color:#94a3b8">Hoặc gõ trả lời trực tiếp ở ô chat bên dưới (VD: <em>"đã nối xong, chạy lại đi"</em>) để trao đổi ngay với ${esc(live.assignedName || 'Khang Kỹ Thuật')}.</div>` : ''}
+      ${
+        detailCount > 0
+          ? `<details class="inc-details">
+              <summary>Xem thêm diễn biến AI xử lý &amp; chi tiết kỹ thuật (${logs.length} bước)</summary>
+              <div class="inc-details-body">
+                ${logs.map((row) => `<div class="inc-timeline-row"><b>${esc(row.by || 'AI')}:</b> ${esc(cleanHumanChatText(row.text || ''))}</div>`).join('')}
+                ${techTxt ? `<pre class="inc-tech-pre">${esc(techTxt)}</pre>` : ''}
+                <div style="font-size:10.5px;color:#64748b;margin-top:4px">Mã hồ sơ: ${esc(live.id || card.incidentId)} · Hoặc gõ trả lời trực tiếp bên dưới để dặn ${esc(asgShort)}.</div>
+              </div>
+            </details>`
+          : ''
+      }
     </div>`;
   }
   if (!card.recordId) return '';
@@ -1378,14 +1401,21 @@ function renderZaloWorkspace(opts = {}) {
         .map((m) => {
           const isHuman = !m.aiGenerated;
           const avCode = isHuman ? makeInitials(m.by) : makeInitials(STAFF_DIRECTORY[m.staffKey]?.short || m.by);
+          const isIncCard = m.actionCard?.kind === 'incident_card';
+          const displayTxt =
+            isIncCard && /^\s*\[BÁO CÁO SỰ CỐ/i.test(String(m.text || ''))
+              ? 'Sếp ơi, em vừa kiểm tra xong — có chỗ này cần Sếp chốt giúp em:'
+              : isIncCard
+                ? cleanHumanChatText(m.text)
+                : m.text;
           return `<div class="zalo-bubble-row ${isHuman ? 'is-human' : 'is-ai'}">
-            <span class="zalo-avatar ${isHuman ? 'hq' : ''}">${esc(avCode)}</span>
+            <span class="zalo-avatar ${isHuman ? 'hq' : m.staffKey === 'khang' ? 'tech' : ''}">${esc(avCode)}</span>
             <div class="zalo-bubble">
               <div class="zalo-sender-line">
                 <strong>${esc(m.by)}</strong>
                 <time>${esc(fmt(m.t))}</time>
               </div>
-              <div style="white-space:pre-wrap;word-break:break-word">${esc(m.text)}</div>
+              <div style="white-space:pre-wrap;word-break:break-word">${esc(displayTxt)}</div>
               ${m.actionCard ? renderInlineZaloActionCard(m.actionCard) : ''}
             </div>
           </div>`;

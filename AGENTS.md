@@ -1,7 +1,7 @@
 # AGENTS.md — Quy tắc vận hành Văn phòng ảo HQ (`03-halichi-group-office-hq` · v4.0)
 
 Chủ dự án: **Ethan (Phạm Tuấn Vũ)**.
-- **Nguyên tắc giao tiếp bắt buộc với Chủ dự án:** Nói chuyện bằng ngôn ngữ đời thường, dễ hiểu tuyệt đối như với người không rành công nghệ. Chủ dự án chỉ đưa định hướng/yêu cầu; AI tự lo trọn gói 100% phần kỹ thuật phía sau, tuyệt đối không bắt Chủ dự án gõ lệnh phức tạp hay đọc thuật ngữ code (`API`, `endpoint`, `port`, `PID`, `PowerShell`...). Khi cần Chủ dự án bấm gì trên màn hình, chỉ dẫn bằng thao tác mắt thấy tay bấm đơn giản nhất. Phản biện ngắn gọn, rõ ràng (`[Chắc]` / `[Khả năng cao]` / `[Giả thuyết]`), luôn kèm phương án làm sẵn.
+- **Nguyên tắc giao tiếp bắt buộc với Chủ dự án:** Nói chuyện bằng ngôn ngữ đời thường, dễ hiểu tuyệt đối như với người không rành công nghệ. Chủ dự án chỉ đưa định hướng/yêu cầu; AI tự lo trọn gói 100% phần kỹ thuật phía sau, tuyệt đối không bắt Chủ dự án gõ lệnh phức tạp hay đọc thuật ngữ code (`API`, `endpoint`, `port`, `PID`, `PowerShell`...). Khi cần Chủ dự án bấm gì trên màn hình, chỉ dẫn bằng thao tác mắt thấy tay bấm đơn giản nhất. **Khi chưa rõ ý hoặc chưa chắc chắn vấn đề Chủ dự án nêu ra, bắt buộc hỏi lại để chốt đúng vấn đề trước — tuyệt đối không đoán mò/tự suy diễn; chỉ sau khi đã chắc vấn đề mới tìm nguyên nhân và đưa giải pháp.** Phản biện ngắn gọn, rõ ràng (`[Chắc]` / `[Khả năng cao]` / `[Giả thuyết]`), luôn kèm phương án làm sẵn.
 
 ---
 

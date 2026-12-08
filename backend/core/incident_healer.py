@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -85,6 +86,57 @@ def _parse_iso_utc(raw: str) -> datetime | None:
         return None
 
 
+def _clean_human_text(raw: str) -> str:
+    """Strips markdown syntax and raw Python/system traceback noise for everyday Vietnamese chat display."""
+    txt = str(raw or "")
+    # Remove Python traceback & asyncio transport teardown noise
+    txt = re.sub(r"Exception ignored in:.*?(?:\n|$)", " ", txt, flags=re.I | re.S)
+    txt = re.sub(r"Traceback\s*\([^)]*\):?.*$", " ", txt, flags=re.I | re.S)
+    txt = re.sub(r"<function\s+[^>]+>", "", txt)
+    txt = re.sub(r"\b0x[0-9a-fA-F]{6,}\b", "", txt)
+    # Strip markdown formatting tokens (**bold**, *italic*, `code`)
+    txt = txt.replace("**", "").replace("__", "").replace("`", "")
+    txt = re.sub(r"(?<!\w)\*([^\*\n]+)\*(?!\w)", r"\1", txt)
+    return " ".join(txt.split()).strip()
+
+
+def _extract_clean_error_summary(raw_error: str, fallback: str = "") -> str:
+    """Returns a concise plain-Vietnamese error explanation, hiding raw Python tracebacks."""
+    raw = str(raw_error or "")
+    low = raw.lower()
+    if "halichi_radar_json_v1" in low:
+        return "Muse chưa trả ra đủ bảng danh sách bài (có thể do Muse chưa nối Facebook hoặc dừng giữa chừng)."
+    if "quá thời gian chờ" in low or "timeout" in low:
+        return "Quá thời gian chờ phản hồi từ hệ thống bên ngoài."
+    if "singletonlock" in low or "already in use" in low:
+        return "Cửa sổ Chrome riêng của Trạm Muse đang bị kẹt phiên cũ chưa đóng hẳn."
+    if "exit_code" in low:
+        return "Tiến trình xử lý video trên Máy Chủ gặp lỗi dừng giữa chừng."
+    cleaned_lines = []
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        sl = s.lower()
+        if any(
+            skip in sl
+            for skip in (
+                "traceback",
+                "exception ignored",
+                "basesubprocesstransport",
+                "event loop is closed",
+                "file \"",
+                "^^^^",
+                "runtimeerror: event loop",
+            )
+        ):
+            continue
+        s = re.sub(r"^(?:ValueError|RuntimeError|OSError|PermissionError|Exception):\s*", "", s, flags=re.I)
+        cleaned_lines.append(_clean_human_text(s))
+    picked = cleaned_lines[-1] if cleaned_lines else _clean_human_text(fallback)
+    return (picked or "Phát sinh lỗi kết nối hoặc xử lý tạm thời.")[:180]
+
+
 def build_incident_action_card(inc: dict) -> dict:
     """Compact descriptor stored inside a Zalo chat message; UI hydrates live status from state.incidents."""
     return {
@@ -138,8 +190,9 @@ class IncidentHealer:
         hits.sort(key=lambda x: x[0], reverse=True)
         out: list[str] = []
         for _, txt in hits:
-            if txt not in out:
-                out.append(txt[:260])
+            clean_txt = _clean_human_text(txt)
+            if clean_txt and clean_txt not in out:
+                out.append(clean_txt[:220])
             if len(out) >= limit:
                 break
         return out
@@ -321,6 +374,7 @@ class IncidentHealer:
                 }
 
             # Missing JSON block / timeout on Radar
+            clean_err = _extract_clean_error_summary(raw_error, summary)
             return {
                 "category": "tech",
                 "code": "RADAR_INCOMPLETE_REPLY",
@@ -328,13 +382,13 @@ class IncidentHealer:
                 "targetSeats": ["local_console", "human_cto", "human_producer"],
                 "canAutoHeal": True,
                 "healAction": "retry_radar_once",
-                "problem": f"Lượt quét Radar {mkt_lbl} chưa nhận đủ bảng kết quả phim từ Muse.",
-                "rootCause": f"Muse phản hồi chưa kèm khối kết quả chuẩn (chi tiết nhật ký: {(raw_error or summary)[:160]}).",
-                "proposedSolution": "Khang tự kiểm tra tình trạng Trạm Muse và cho chạy lại 1 vòng với thời gian chờ mở rộng. Nếu vẫn chưa ra kết quả, Sếp mở Chrome kiểm tra kết nối Facebook trên Muse.",
+                "problem": f"Lượt quét Radar {mkt_lbl} chưa nhận đủ danh sách bài từ Muse.",
+                "rootCause": clean_err,
+                "proposedSolution": "Mở Chrome Trạm Muse kiểm tra xem Muse đã nối Facebook và đăng nhập ổn chưa, đóng Chrome lại rồi bấm Chạy lại ngay.",
                 "actions": [
-                    {"id": "open_muse_chrome", "label": "Mở Chrome Trạm Muse kiểm tra", "style": "secondary"},
-                    {"id": "retry_radar", "label": "Chạy lại quét Radar", "style": "primary"},
-                    {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                    {"id": "open_muse_chrome", "label": "Mở Chrome Trạm Muse", "style": "secondary"},
+                    {"id": "retry_radar", "label": "Chạy lại ngay", "style": "primary"},
+                    {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                 ],
                 "vaccines": vaccines,
             }
@@ -348,7 +402,8 @@ class IncidentHealer:
                 free_gb = round(usage.free / (1024 ** 3), 1)
             except Exception:
                 pass
-            disk_note = f" (Dung lượng ổ đĩa còn trống: {free_gb} GB)." if free_gb > 0 else ""
+            disk_note = f" (Ổ đĩa Máy Chủ còn trống {free_gb} GB)." if free_gb > 0 else ""
+            clean_err = _extract_clean_error_summary(raw_error, summary)
             return {
                 "category": "tech",
                 "code": "RENDER_JOB_FAILED",
@@ -356,17 +411,17 @@ class IncidentHealer:
                 "targetSeats": ["local_console", "human_cto", "human_producer"],
                 "canAutoHeal": free_gb >= 2.0,
                 "healAction": "retry_render_with_fallback" if free_gb >= 2.0 else "",
-                "problem": f"Quá trình quay/dựng video {rec_id or 'trong xưởng'} bị dừng lỗi giữa chừng.",
-                "rootCause": f"Bộ máy quay/dựng trả về mã lỗi kỹ thuật: {(raw_error or summary)[:160]}.{disk_note}",
+                "problem": f"Quá trình quay/dựng tập {rec_id or 'trong xưởng'} bị dừng giữa chừng.",
+                "rootCause": f"{clean_err}{disk_note}",
                 "proposedSolution": (
-                    "Ổ đĩa Máy Chủ sắp đầy — cần giải phóng dung lượng rồi bấm 'Quay lại tập này'."
+                    "Ổ đĩa Máy Chủ sắp đầy — Sếp giải phóng bớt dung lượng rồi bấm Đẩy quay lại."
                     if 0 < free_gb < 2.0
-                    else "Khang đã kiểm tra tài nguyên Máy Chủ & tự đẩy chạy lại 1 vòng an toàn. Nếu vẫn lỗi, Sếp duyệt để Khang kiểm tra sâu bộ máy dựng."
+                    else "Bấm Đẩy quay lại ngay, hoặc giao Khang kiểm tra sâu bộ máy dựng."
                 ),
                 "actions": [
                     {"id": "retry_render", "label": "Đẩy quay lại ngay", "style": "primary"},
-                    {"id": "approve_tech_fix", "label": "Giao CTO / Khang kiểm tra sâu", "style": "secondary"},
-                    {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                    {"id": "approve_tech_fix", "label": "Giao Khang kiểm tra sâu", "style": "secondary"},
+                    {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                 ],
                 "vaccines": vaccines,
             }
@@ -377,6 +432,7 @@ class IncidentHealer:
             for keywords, peer_key, peer_desc in PEER_CONTENT_ROUTES:
                 if any(kw in combined for kw in keywords):
                     peer_name = AI_PERSONA_LABELS.get(peer_key, peer_key)
+                    clean_err = _extract_clean_error_summary(raw_error, summary)
                     return {
                         "category": "content",
                         "code": "PEER_CONTENT_REWORK",
@@ -384,29 +440,30 @@ class IncidentHealer:
                         "targetSeats": ["local_console", "human_producer", "human_ceo"],
                         "canAutoHeal": True,
                         "healAction": "dispatch_peer_staff",
-                        "problem": summary or "Tập phim gặp lỗi chuyên môn cần chỉnh sửa lại khâu trước.",
-                        "rootCause": f"Lỗi thuộc phần chuyên môn của {peer_name}: {(raw_error or summary)[:180]}",
-                        "proposedSolution": f"Tự động gọi {peer_name} vào chỉnh sửa ({peer_desc}). Nếu sau 2 vòng chưa đạt, trình Sếp quyết định.",
+                        "problem": _clean_human_text(summary) or "Tập phim cần chỉnh sửa lại phần chuyên môn.",
+                        "rootCause": f"Phần việc của {peer_name} cần chỉnh lại: {clean_err}",
+                        "proposedSolution": f"Cho {peer_name} chỉnh sửa lại ngay ({peer_desc}).",
                         "actions": [
-                            {"id": "run_peer_staff", "label": f"Cho {peer_name} sửa lại ngay", "style": "primary"},
-                            {"id": "dismiss", "label": "Tôi tự xử lý / Bỏ qua", "style": "ghost"},
+                            {"id": "run_peer_staff", "label": f"Cho {peer_name} sửa lại", "style": "primary"},
+                            {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                         ],
                         "vaccines": vaccines,
                     }
 
         # 4. General Technical / System Fallback -> Khang Kỹ Thuật
+        clean_err = _extract_clean_error_summary(raw_error, summary)
         return {
             "category": "tech",
             "code": "SYSTEM_TECH_INCIDENT",
             "assignedStaff": "khang",
             "targetSeats": ["local_console", "human_cto"],
             "canAutoHeal": False,
-            "problem": summary or "Hệ thống phát sinh lỗi kỹ thuật ngoài dự kiến.",
-            "rootCause": f"Khang đã ghi nhận dấu vết lỗi từ hiện trường: {(raw_error or summary)[:200]}",
-            "proposedSolution": "Cần Chủ tịch / CTO Vũ xác nhận hướng xử lý hoặc bấm 'Duyệt cho Khang kiểm tra & đồng bộ lại hệ thống'.",
+            "problem": _clean_human_text(summary) or "Hệ thống phát sinh lỗi kỹ thuật ngoài dự kiến.",
+            "rootCause": clean_err,
+            "proposedSolution": "Bấm Duyệt cho Khang kiểm tra & đồng bộ lại hệ thống.",
             "actions": [
-                {"id": "approve_tech_fix", "label": "Duyệt cho Khang kiểm tra & đồng bộ", "style": "primary"},
-                {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                {"id": "approve_tech_fix", "label": "Duyệt cho Khang xử lý", "style": "primary"},
+                {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
             ],
             "vaccines": vaccines,
         }
@@ -514,10 +571,10 @@ class IncidentHealer:
 
         if existing:
             inc = dict(existing)
-            inc["autoAttempts"] = int(inc.get("autoAttempts") or 0) + 1
             inc["rootCause"] = diag["rootCause"]
             inc["proposedSolution"] = diag["proposedSolution"]
             inc["actions"] = diag["actions"]
+            inc["techDetail"] = str(raw_error or "")[:800]
             inc["updatedAt"] = now_iso
             inc["context"] = {**(inc.get("context") or {}), **ctx}
         else:
@@ -535,6 +592,7 @@ class IncidentHealer:
                 "targetSeats": diag["targetSeats"],
                 "problem": diag["problem"],
                 "rootCause": diag["rootCause"],
+                "techDetail": str(raw_error or "")[:800],
                 "aiActionsTried": [],
                 "proposedSolution": diag["proposedSolution"],
                 "actions": diag["actions"],
@@ -544,7 +602,7 @@ class IncidentHealer:
                     {
                         "by": src_name,
                         "staffKey": src_key,
-                        "text": f"Gặp trục trặc: {diag['problem']} → Gọi @{assigned_name} vào hỗ trợ kiểm tra.",
+                        "text": f"Báo trục trặc và nhờ {assigned_name} vào kiểm tra giúp.",
                         "t": now_iso,
                     }
                 ],
@@ -559,7 +617,7 @@ class IncidentHealer:
             }
 
         vaccine_hint = (
-            f" (Đã đối chiếu Sổ Vắc-xin: {diag['vaccines'][0][:120]}...)"
+            f" (Đã đối chiếu kinh nghiệm cũ: {diag['vaccines'][0][:110]})"
             if diag.get("vaccines")
             else ""
         )
@@ -572,11 +630,11 @@ class IncidentHealer:
             attempt_no = inc["autoAttempts"]
             heal_action = str(diag.get("healAction") or "")
             step_note = await self._execute_safe_auto_heal(inc, heal_action)
-            inc["aiActionsTried"].append(f"Vòng {attempt_no}: {step_note}")
+            inc["aiActionsTried"].append(f"Lần {attempt_no}: {step_note}")
             inc["dialogueLog"].append({
                 "by": assigned_name,
                 "staffKey": assigned,
-                "text": f"[Tự sơ cứu vòng {attempt_no}/{inc['maxAutoAttempts']}] {step_note}{vaccine_hint}",
+                "text": f"Tự thử xử lý lần {attempt_no}/{inc['maxAutoAttempts']}: {step_note}{vaccine_hint}",
                 "t": utc_now_iso(),
             })
             inc["updatedAt"] = utc_now_iso()
@@ -588,7 +646,7 @@ class IncidentHealer:
                 inc,
                 post_message_to=channels if attempt_no == 1 else [],
                 sender_staff=assigned,
-                chat_text=f"@{src_name} Em đã tiếp nhận sự cố [{inc['id']}]. {step_note}",
+                chat_text=f"Em vừa nhận tin từ {src_name} — đang kiểm tra và tự xử lý giúp trước để đỡ làm phiền Sếp nhé.",
                 notify_sound=False,
             )
             return inc
@@ -598,12 +656,12 @@ class IncidentHealer:
         inc["severity"] = "critical"
         if not inc["aiActionsTried"]:
             inc["aiActionsTried"].append(
-                f"{assigned_name} đã kiểm tra nhật ký & hiện trường thực tế — lỗi cần thao tác/xác nhận từ con người nên dừng ngay, không tự chạy bừa."
+                f"{assigned_name} đã kiểm tra thực tế — cần Sếp xác nhận hoặc thao tác trực tiếp nên dừng chờ lệnh."
             )
         inc["dialogueLog"].append({
             "by": assigned_name,
             "staffKey": assigned,
-            "text": f"Đã xác minh nguyên nhân gốc: {inc['rootCause']}{vaccine_hint} → Trình Thẻ Quyết Định chờ Sếp xác nhận.",
+            "text": f"Đã chốt nguyên nhân: {inc['rootCause']}{vaccine_hint} — gửi thẻ chờ Sếp xác nhận.",
             "t": utc_now_iso(),
         })
         inc["updatedAt"] = utc_now_iso()
@@ -611,12 +669,7 @@ class IncidentHealer:
         channels = [src_room, "hq"]
         if assigned == "khang" and src_room != "6":
             channels.append("6")
-        alert_text = (
-            f"[BÁO CÁO SỰ CỐ · {inc['id']}] Chờ Sếp xác nhận hướng xử lý\n"
-            f"• Vấn đề: {inc['problem']}\n"
-            f"• Nguyên nhân: {inc['rootCause']}\n"
-            f"• Giải pháp: {inc['proposedSolution']}"
-        )
+        alert_text = f"Sếp ơi, em vừa kiểm tra giúp {src_name} — có chỗ này cần Sếp chốt giúp em:"
         self._save_incident_and_emit(
             inc,
             post_message_to=channels,
