@@ -985,13 +985,14 @@ function renderTopbar() {
   const alertBtn = $('#alertModeBtn');
   if (alertBtn) {
     const waitCnt = incidents.filter((x) => x.status === 'awaiting_human').length;
-    const modeLabels = {
-      awaiting_only: '🔔 Chỉ báo duyệt',
-      all: '🔊 Báo mọi lỗi',
-      silent: '🔕 Im lặng',
+    const modeMeta = {
+      awaiting_only: { icon: '🔔', tip: 'Chuông báo Zalo: Chỉ báo khi cần Sếp xác nhận (bấm để đổi)' },
+      all: { icon: '🔊', tip: 'Chuông báo Zalo: Báo mọi sự cố kể cả AI tự sơ cứu (bấm để đổi)' },
+      silent: { icon: '🔕', tip: 'Chuông báo Zalo: Đang tắt tiếng, chỉ hiện chấm đỏ (bấm để bật lại)' },
     };
-    const baseLbl = modeLabels[alertMode] || modeLabels.awaiting_only;
-    alertBtn.innerHTML = waitCnt > 0 ? `${baseLbl} <span class="inc-badge-red">${waitCnt}</span>` : baseLbl;
+    const m = modeMeta[alertMode] || modeMeta.awaiting_only;
+    alertBtn.title = m.tip;
+    alertBtn.innerHTML = waitCnt > 0 ? `${m.icon} <span class="inc-badge-red">${waitCnt}</span>` : m.icon;
     alertBtn.classList.toggle('has-alert', waitCnt > 0);
   }
 }
