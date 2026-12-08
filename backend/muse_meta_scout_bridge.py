@@ -857,6 +857,7 @@ def resolve_muse_meta_engine_dir() -> Path | None:
     candidates = [
         os.environ.get("HALICHI_MUSE_META_ENGINE") or "",
         str(cfg.get("museMetaEngineDir") or ""),
+        str(Path(__file__).resolve().parent / "muse_meta_engine"),
         r"D:\Tool khác\Tool Hani\HALICHI_GOI_CHIA_SE_NHAN_SU_MUSE_HOI_NHOM_ALL_IN_ONE\HALICHI_PHONG_BAN_MUSE_AGENT_ALL_IN_ONE\engine",
         str(HQ_DIR.parent / "HALICHI_PHONG_BAN_MUSE_AGENT_ALL_IN_ONE" / "engine"),
     ]
@@ -883,7 +884,10 @@ def resolve_chrome_exe() -> str | None:
 
 def get_room1_profile_dir(account_id: str = DEFAULT_ROOM1_ACCOUNT_ID) -> Path:
     eng = resolve_muse_meta_engine_dir()
-    base = (eng / "data" / "muse_chrome") if eng else (DATA_DIR / "muse_chrome")
+    if eng and eng != (Path(__file__).resolve().parent / "muse_meta_engine"):
+        base = eng / "data" / "muse_chrome"
+    else:
+        base = DATA_DIR / "muse_chrome"
     safe_id = re.sub(r"[^A-Za-z0-9_\-]", "_", account_id or DEFAULT_ROOM1_ACCOUNT_ID)
     p = base / f"acc_{safe_id}"
     p.mkdir(parents=True, exist_ok=True)
