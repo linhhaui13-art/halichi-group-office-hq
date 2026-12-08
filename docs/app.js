@@ -174,11 +174,11 @@ const SCRIPT_MODE_OPTS = [
 ];
 
 const QA_REWORK_CHIPS = [
-  ['[Lỗi Biên kịch] ', '1. Biên kịch (Hạnh/Khôi)'],
-  ['[Lỗi Phân cảnh] ', '2. Phân cảnh 180° (Vũ)'],
-  ['[Lỗi Mỹ thuật] ', '3. Keyframe/SafeZone (Nhi)'],
-  ['[Lỗi Quay AI] ', '4. Quay Muse/Giọng (Tuân)'],
-  ['[Lỗi Hậu kỳ] ', '5. Âm thanh/SRT (Chi)'],
+  ['[Lỗi Biên kịch] ', '1. Lời thoại (Hạnh/Khôi)'],
+  ['[Lỗi Phân cảnh] ', '2. Góc máy 180° (Đức)'],
+  ['[Lỗi Mỹ thuật] ', '3. Mặt & bối cảnh (Nhi)'],
+  ['[Lỗi Quay AI] ', '4. Quay & giọng nói (Kiên)'],
+  ['[Lỗi Hậu kỳ] ', '5. Nhạc & phụ đề (Chi)'],
 ];
 
 const OWNER_ACCOUNT = {
@@ -1046,15 +1046,21 @@ function renderZaloWorkspace(opts = {}) {
         runningFilms.length
           ? runningFilms
               .slice(0, 10)
-              .map(
-                (r) => `<button type="button" class="mini-list-row" style="width:100%;text-align:left" data-open-record="${esc(r.id)}">
+              .map((r) => {
+                const stI = stationIndexForRecord(r);
+                const stepMeta = FLOW_STEP_META[stI] || FLOW_STEP_META[0];
+                const pctTag =
+                  Number(r.stage) === 2 && Number(r.autoJobPct || 0) > 0 && r.autoJobStatus === 'running'
+                    ? ` (${Number(r.autoJobPct)}%)`
+                    : '';
+                return `<button type="button" class="mini-list-row" style="width:100%;text-align:left" data-open-record="${esc(r.id)}">
                   <div style="min-width:0;flex:1">
                     <strong style="display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.title)}</strong>
-                    <small style="color:var(--text-muted);font-size:11px">${esc(r.id)} · ${esc(ownerDisplayName(r))}</small>
+                    <small style="color:var(--text-muted);font-size:11px">Bước ${stI + 1}/6 · ${esc(stepMeta.short)}${esc(pctTag)} · ${esc(ownerDisplayName(r))}</small>
                   </div>
                   <span style="font-size:11.5px;color:var(--accent-emerald-bright)">Mở →</span>
-                </button>`
-              )
+                </button>`;
+              })
               .join('')
           : '<div style="font-size:12px;color:var(--text-dim);padding:6px 2px">Xưởng đang rảnh — hãy nhắn giao phim mới ở khung chat.</div>'
       }
@@ -1346,13 +1352,44 @@ function renderRecordVideoSection(r) {
   </div>`;
 }
 
+const FLOW_STEP_META = [
+  { short: 'Săn ý tưởng', goal: 'Tìm chủ đề & viết 3 kiểu mở màn 3 giây đầu', gate: false },
+  { short: 'Duyệt ý tưởng', goal: 'Sếp chốt ý tưởng trước khi quay', gate: true },
+  { short: 'Quay dựng', goal: 'AI tự viết thoại, quay 20 cảnh & ghép nhạc', gate: false },
+  { short: 'Duyệt phim', goal: 'Xem video thành phẩm & chốt cho đăng', gate: true },
+  { short: 'Đăng Page', goal: 'Lên lịch giờ vàng & đăng lên Facebook', gate: false },
+  { short: 'Kết quả 72h', goal: 'Xem lượt xem sau 3 ngày & chốt làm tập tiếp', gate: true },
+];
+
+function renderRecordFlowStepper(r) {
+  const curIdx = stationIndexForRecord(r);
+  const doneAll = isCompletedFilm(r);
+  const curMeta = FLOW_STEP_META[curIdx] || FLOW_STEP_META[0];
+  const stepsHtml = FLOW_STEP_META.map((m, idx) => {
+    const isDone = doneAll || idx < curIdx;
+    const isCur = !doneAll && idx === curIdx;
+    const cls = isDone ? 'done' : isCur ? `current ${m.gate ? 'is-gate' : ''}` : '';
+    return `<div class="flow-step ${cls}" title="${esc(m.goal)}"><b>${isDone ? '✓' : idx + 1}</b><span>${esc(m.short)}</span></div>`;
+  }).join('');
+
+  return `<div class="flow-stepper-card">
+    <div class="flow-stepper-head">
+      <strong>${doneAll ? 'Hoàn thành cả 6 bước' : `Đang ở Bước ${curIdx + 1}/6 · ${esc(curMeta.short)}`}</strong>
+      <span>${esc(ownerDisplayName(r))}</span>
+    </div>
+    <div class="flow-stepper">${stepsHtml}</div>
+    <div style="font-size:12px;color:var(--text-muted)">Mục tiêu bước này: <strong style="color:var(--text-main)">${esc(curMeta.goal)}</strong></div>
+  </div>`;
+}
+
 function renderRecordStageControls(r) {
   const stg = Number(r.stage || 0);
   const sub = effectiveSubstep(r);
   const stIdx = stationIndexForRecord(r);
   const station = STATIONS[stIdx];
   const canEditStation = canOperateRoom(station.room);
-  const producers = ['Hạnh Biên kịch Việt', 'Khôi Biên kịch Mỹ', 'Vũ Đạo diễn', 'Tuân Quay AI'];
+  const baseProducers = ['Hạnh Biên kịch Việt', 'Khôi Biên kịch Mỹ', 'Đức Đạo diễn 180°', 'Kiên Quay AI'];
+  const producers = r.producer && !baseProducers.some((p) => sameName(p, r.producer)) ? [r.producer, ...baseProducers] : baseProducers;
 
   const substepBar =
     station.substeps.length && !isCompletedFilm(r)
@@ -1366,12 +1403,12 @@ function renderRecordStageControls(r) {
         </div>`
       : '';
 
-  // Station 1 (Stage 0: Research)
+  // Bước 1 (Stage 0: Săn ý tưởng)
   if (stg === 0) {
     const canEdit0 = canOperateRoom(1);
     const canDel0 = isCeoAdmin();
     return `<div class="drawer-section">
-      <h3>Trạm 1 · Chuẩn bị Concept &amp; 3 Hook mở màn</h3>
+      <h3>Chuẩn bị đề bài &amp; 3 kiểu mở màn 3 giây đầu</h3>
       ${substepBar}
       <form id="recordEditForm" data-id="${esc(r.id)}" class="drawer-form" style="display:flex;flex-direction:column;gap:10px">
         <div class="field-grid-2">
@@ -1381,81 +1418,89 @@ function renderRecordStageControls(r) {
               <option value="Nước ngoài" ${r.market === 'Nước ngoài' ? 'selected' : ''}>Mỹ / Ngoại (US)</option>
             </select>
           </label>
-          <label class="field-label"><span>Nhân sự nghiên cứu</span>
-            <input name="researcher" value="${esc(r.researcher || 'Minh Xu hướng Việt')}" required>
-          </label>
-        </div>
-        <div class="field-grid-2">
           ${pageDatalistField('page', 'Page đích nhận phim', r.page)}
-          ${selectKvField('filmDuration', 'Thời lượng phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
         </div>
-        <label class="field-label"><span>Link nguồn tham chiếu</span>
-          <input type="url" name="source" value="${esc(r.source || '')}" placeholder="https://...">
+        <label class="field-label"><span>Ý tưởng chính &amp; 3 kiểu mở màn 3 giây đầu</span>
+          <textarea name="notes" rows="4" placeholder="Mô tả ngắn xung đột chính hoặc để Minh/Vân tự viết...">${esc(r.notes || '')}</textarea>
         </label>
-        <label class="field-label"><span>Tín hiệu thắng &amp; 3 phương án Hook 0–3s</span>
-          <textarea name="notes" rows="4">${esc(r.notes || '')}</textarea>
-        </label>
+        <details class="drawer-disclosure">
+          <summary><span>Tùy chỉnh thêm (Người săn nguồn · Thời lượng · Link tham khảo)</span><span>▾</span></summary>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="field-grid-2">
+              <label class="field-label"><span>Nhân sự săn ý tưởng</span>
+                <input name="researcher" value="${esc(r.researcher || 'Minh Xu hướng Việt')}" required>
+              </label>
+              ${selectKvField('filmDuration', 'Thời lượng phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
+            </div>
+            <label class="field-label"><span>Link video / bài tham khảo</span>
+              <input type="url" name="source" value="${esc(r.source || '')}" placeholder="https://...">
+            </label>
+          </div>
+        </details>
         <div class="action-row">
+          <button type="submit" name="action" value="forward" class="primary" ${canEdit0 ? '' : 'disabled'}>Gửi lên cho Sếp duyệt ý tưởng →</button>
           <button type="submit" name="action" value="save" ${canEdit0 ? '' : 'disabled'}>Lưu nháp</button>
-          <button type="submit" name="action" value="forward" class="primary" ${canEdit0 ? '' : 'disabled'}>Trình Duyệt Concept (Sang Cổng 1) →</button>
           ${canDel0 ? `<button type="submit" name="action" value="delete" class="danger">Xóa</button>` : ''}
         </div>
       </form>
     </div>`;
   }
 
-  // Station 2 (Stage 1: Human Gate #1 - CEO Concept Approval)
+  // Bước 2 (Stage 1: Cổng Người #1 — Sếp duyệt ý tưởng)
   if (stg === 1) {
     const canApprove1 = checkPermission('ceo');
     return `<div class="drawer-section gate-highlight">
-      <h3>CỔNG NGƯỜI #1 · Duyệt Concept Trước Khi Sản Xuất</h3>
+      <h3>Cổng Sếp Duyệt #1 · Chốt Ý Tưởng Trước Khi Quay</h3>
       ${r.notes ? `<div class="note-box">${esc(r.notes)}</div>` : ''}
-      ${!canApprove1 ? `<div class="note-box warn">Cổng này do <strong>Tổng Chỉ Huy (Máy Con 1 / CEO)</strong> nắm quyền duyệt.</div>` : ''}
+      ${!canApprove1 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> bấm duyệt.</div>` : ''}
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
         <div class="field-grid-2">
           ${pageDatalistField('page', 'Page nhận phim', r.page)}
-          <label class="field-label"><span>Giao đầu mối Sản xuất</span>
-            <select name="producer">
-              ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
-            </select>
-          </label>
+          ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
         </div>
-        <div class="field-grid-2">
-          ${selectKvField('filmDuration', 'Thời lượng phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
-          ${selectKvField('scriptMode', 'Chế độ Đạo diễn', SCRIPT_MODE_OPTS, r.scriptMode || 'antigravity_ai')}
-        </div>
-        <label class="field-label"><span>Chỉ đạo của CEO cho ekip sản xuất</span>
-          <textarea name="feedback" rows="3" placeholder="Ghi rõ điểm nhấn cảm xúc hoặc yêu cầu chỉnh sửa nếu trả lại…">${esc(r.feedback || '')}</textarea>
+        <label class="field-label"><span>Ghi chú dặn dò cho đội quay (hoặc lý do nếu trả lại)</span>
+          <textarea name="feedback" rows="2" placeholder="VD: Làm căng hơn cảnh mở đầu, không để thoại dài dòng...">${esc(r.feedback || '')}</textarea>
         </label>
+        <details class="drawer-disclosure">
+          <summary><span>Tùy chỉnh nâng cao (Người phụ trách · Chế độ đạo diễn)</span><span>▾</span></summary>
+          <div class="field-grid-2">
+            <label class="field-label"><span>Giao đầu mối sản xuất</span>
+              <select name="producer">
+                ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+              </select>
+            </label>
+            ${selectKvField('scriptMode', 'Chế độ Đạo diễn', SCRIPT_MODE_OPTS, r.scriptMode || 'antigravity_ai')}
+          </div>
+        </details>
         <div class="action-row">
-          <button type="submit" name="action" value="forward" class="gate-cta" ${canApprove1 ? '' : 'disabled'}>Duyệt Concept &amp; Giao Sản Xuất →</button>
-          <button type="submit" name="action" value="back" ${canApprove1 ? '' : 'disabled'}>Trả lại làm thêm</button>
+          <button type="submit" name="action" value="forward" class="gate-cta" ${canApprove1 ? '' : 'disabled'}>Duyệt Ý Tưởng &amp; Đưa Vào Xưởng Quay →</button>
+          <button type="submit" name="action" value="back" ${canApprove1 ? '' : 'disabled'}>Trả lại viết thêm</button>
         </div>
       </form>
     </div>`;
   }
 
-  // Station 3 (Stage 2: 5-Step Production & Render Queue)
+  // Bước 3 (Stage 2: Xưởng Sản Xuất 5 Khâu)
   if (stg === 2) {
     const canRender = canControlRenderQueue();
     const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
     const activeJob = rqJobs.find((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
     const pct = Number(r.autoJobPct || 0);
-    const jobMsg = r.autoJobMsg || 'Sẵn sàng đẩy vào Hàng đợi Quay & Dựng tự động trên Máy Chủ.';
+    const jobMsg = r.autoJobMsg || 'Sẵn sàng bấm quay tự động trên Máy Chủ.';
 
     return `<div class="drawer-section">
-      <h3>Trạm 3 · Tiến độ Xưởng Sản Xuất 5 Khâu</h3>
+      <h3>Tiến độ Quay &amp; Dựng Phim Tự Động</h3>
       ${substepBar}
       <div class="note-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <strong>Hàng đợi Quay Video &amp; Hậu kỳ (Máy Chủ)</strong>
-          <span id="drawerRenderStatusLabel">${activeJob?.status === 'queued' ? `Chờ lượt #${activeJob.position || 1}` : `${pct}%`}</span>
+          <strong>Máy Chủ Quay Phim</strong>
+          <span id="drawerRenderStatusLabel" style="font-weight:700;color:var(--accent-emerald-bright)">${activeJob?.status === 'queued' ? `Đang xếp hàng chờ #${activeJob.position || 1}` : `${pct}%`}</span>
         </div>
         <div class="fc-bar-track" style="margin-bottom:8px"><div id="drawerRenderBarFill" class="fc-bar-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div></div>
-        <div id="drawerRenderMsg" style="margin-bottom:8px;color:var(--text-muted)">${esc(jobMsg)}</div>
+        <div id="drawerRenderMsg" style="margin-bottom:10px;color:var(--text-muted)">${esc(jobMsg)}</div>
         <div class="action-row">
-          <button type="button" class="primary" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="0" ${canRender ? '' : 'disabled'}>Đẩy vào Hàng đợi Quay (Theo kịch bản)</button>
-          <button type="button" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender ? '' : 'disabled'}>Tự sinh kịch bản &amp; Quay ngay</button>
+          <button type="button" class="primary" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="0" ${canRender ? '' : 'disabled'}>Bắt đầu Quay Video</button>
+          <button type="button" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender ? '' : 'disabled'}>Tự viết kịch bản &amp; Quay</button>
           ${
             activeJob?.status === 'queued'
               ? `<button type="button" class="danger" data-rq-cancel="${esc(activeJob.jobId)}" ${canRender ? '' : 'disabled'}>Hủy chờ</button>`
@@ -1465,144 +1510,147 @@ function renderRecordStageControls(r) {
       </div>
 
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
-        <div class="field-grid-2">
-          ${pageDatalistField('page', 'Page đích', r.page)}
-          <label class="field-label"><span>Đầu mối phụ trách</span>
-            <select name="producer">
-              ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
-            </select>
-          </label>
-        </div>
-        <label class="field-label"><span>Kịch bản phân cảnh (Cảnh 01..20)</span>
-          <textarea name="script" rows="5" placeholder="Cảnh 01 (Tên nhân vật): Lời thoại...">${esc(r.script || '')}</textarea>
-        </label>
-        <div class="field-grid-2">
-          <label class="field-label"><span>Đường dẫn Video (.mp4)</span>
-            <input name="draft" value="${esc(r.draft || '')}" placeholder="/media/.../video-chinh.mp4">
-          </label>
-          <label class="field-label"><span>Đường dẫn Phụ đề (.srt)</span>
-            <input name="subs" value="${esc(r.subs || '')}" placeholder="/media/.../phu-de.srt">
-          </label>
-        </div>
-        <label class="field-label"><span>Caption bàn giao</span>
-          <textarea name="caption" rows="2">${esc(r.caption || '')}</textarea>
-        </label>
-        <label class="field-label"><span>Ghi nhận tư liệu nguyên gốc</span>
-          <input name="rights" value="${esc(r.rights || 'Tư liệu AI nguyên gốc 100% — xanh BKT')}">
-        </label>
+        <details class="drawer-disclosure">
+          <summary><span>Xem hoặc sửa kịch bản &amp; thông tin tệp phim</span><span>▾</span></summary>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="field-grid-2">
+              ${pageDatalistField('page', 'Page đích', r.page)}
+              <label class="field-label"><span>Đầu mối phụ trách</span>
+                <select name="producer">
+                  ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <label class="field-label"><span>Kịch bản lời thoại từng cảnh</span>
+              <textarea name="script" rows="5" placeholder="Cảnh 01 (Tên nhân vật): Lời thoại...">${esc(r.script || '')}</textarea>
+            </label>
+            <label class="field-label"><span>Lời bài đăng kèm theo (Caption)</span>
+              <textarea name="caption" rows="2">${esc(r.caption || '')}</textarea>
+            </label>
+            <div class="field-grid-2">
+              <label class="field-label"><span>Tệp Video (.mp4)</span>
+                <input name="draft" value="${esc(r.draft || '')}" placeholder="/media/.../video-chinh.mp4">
+              </label>
+              <label class="field-label"><span>Tệp Phụ đề (.srt)</span>
+                <input name="subs" value="${esc(r.subs || '')}" placeholder="/media/.../phu-de.srt">
+              </label>
+            </div>
+            <input type="hidden" name="rights" value="${esc(r.rights || 'Tư liệu AI nguyên gốc 100% — xanh BKT')}">
+          </div>
+        </details>
         <div class="action-row">
-          <button type="submit" name="action" value="save" ${canRender ? '' : 'disabled'}>Lưu tiến độ</button>
-          <button type="submit" name="action" value="forward" class="primary" ${canRender ? '' : 'disabled'}>Gửi sang Kiểm Duyệt QA →</button>
+          <button type="submit" name="action" value="forward" class="primary" ${canRender ? '' : 'disabled'}>Đã xong · Gửi sang Duyệt Phim →</button>
+          <button type="submit" name="action" value="save" ${canRender ? '' : 'disabled'}>Lưu thay đổi</button>
         </div>
       </form>
     </div>`;
   }
 
-  // Station 4 (Stage 3: Human Gate #2 - Technical & BKT QA)
+  // Bước 4 (Stage 3: Cổng Người #2 — Sếp xem video & chốt duyệt)
   if (stg === 3) {
     const canApprove2 = checkPermission('reviewer');
     const canRun3 = canOperateRoom(3);
     const aiPassed = sub >= 3;
+    const statusBox = !aiPassed
+      ? `<div class="note-box"><span>Phim đã quay xong. Bạn có thể bấm cho <strong>An &amp; Linh Cute</strong> kiểm tra nhanh hình/tiếng, hoặc xem video phía trên rồi bấm Duyệt ngay bên dưới.</span><div class="action-row" style="margin-top:8px"><button type="button" class="primary" data-ai-run-room="3" ${canRun3 ? '' : 'disabled'}>1. Cho An &amp; Linh Cute kiểm tra nhanh</button></div></div>`
+      : `<div class="note-box" style="border-color:rgba(52,211,153,0.45)"><strong>An &amp; Linh Cute đã kiểm tra ĐẠT CHUẨN.</strong> Mời bạn bấm Play xem thử video phía trên rồi chọn nút bên dưới.</div>`;
+
     return `<div class="drawer-section ${aiPassed ? 'gate-highlight' : ''}">
-      <h3>CỔNG NGƯỜI #2 · Kiểm Duyệt Thành Phẩm &amp; Luật Xanh BKT</h3>
+      <h3>Cổng Sếp Duyệt #2 · Chốt Cho Đăng Hay Trả Sửa</h3>
       ${substepBar}
-      ${
-        !aiPassed
-          ? `<div class="note-box">
-              Tập phim đang ở bước kiểm tự động của <strong>An Kỹ thuật &amp; Linh Cute BKT</strong>.
-              <div class="action-row" style="margin-top:8px">
-                <button type="button" class="primary" data-ai-run-room="3" ${canRun3 ? '' : 'disabled'}>Gọi An &amp; Linh Cute đo kiểm ngay</button>
-              </div>
-            </div>`
-          : `<div class="note-box"><strong>An &amp; Linh Cute AI đã xác nhận ĐẠT CHUẨN.</strong> Hãy xem/nghe kỹ Video MP4 phía trên rồi chốt Xuất Bản hoặc trả sửa đúng khâu.</div>`
-      }
-      ${!canApprove2 ? `<div class="note-box warn">Cổng này do <strong>Kiểm Duyệt (Máy Con 3)</strong> hoặc <strong>Tổng Chỉ Huy (Máy Con 1)</strong> nắm quyền duyệt.</div>` : ''}
+      ${statusBox}
+      ${!canApprove2 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO / Kiểm duyệt QA</strong> bấm chốt.</div>` : ''}
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
-        <div>
-          <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Chọn nhanh khâu lỗi nếu cần trả về Xưởng sửa:</div>
-          <div class="rework-chip-row">
-            ${QA_REWORK_CHIPS.map(
-              ([tag, lbl]) => `<button type="button" data-rework-tag="${esc(tag)}" ${canApprove2 ? '' : 'disabled'}>${esc(lbl)}</button>`
-            ).join('')}
-          </div>
-        </div>
-        <label class="field-label"><span>Ghi chú kiểm duyệt (bắt buộc ghi rõ lỗi/giây nếu bấm Trả sửa)</span>
-          <textarea name="feedback" rows="3" placeholder="VD: [Lỗi Hậu kỳ] Giây 04 câu thoại con dâu bị hụt chữ cuối…">${esc(r.returned ? r.feedback || '' : '')}</textarea>
-        </label>
-        <div id="qaFeedbackError" class="note-box warn" hidden></div>
         <div class="action-row">
-          <button type="submit" name="action" value="forward" class="gate-cta" ${canApprove2 ? '' : 'disabled'}>Duyệt Xuất Bản (Sang Đăng Page) →</button>
-          <button type="submit" name="action" value="back" class="danger" ${canApprove2 ? '' : 'disabled'}>Trả sửa đúng khâu</button>
+          <button type="submit" name="action" value="forward" class="gate-cta" style="flex:1" ${canApprove2 ? '' : 'disabled'}>${aiPassed ? 'Duyệt Cho Đăng Page →' : '2. Duyệt Cho Đăng Page →'}</button>
         </div>
+        <details id="qaReworkBox" class="drawer-disclosure rework-disclosure" ${r.returned ? 'open' : ''}>
+          <summary><span>Phim có lỗi cần sửa lại? Bấm mở để trả về xưởng</span><span>▾</span></summary>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:12px;color:var(--text-muted)">Bước A — Chọn khâu bị lỗi để gửi về đúng người sửa:</div>
+            <div class="rework-chip-row">
+              ${QA_REWORK_CHIPS.map(
+                ([tag, lbl]) => `<button type="button" data-rework-tag="${esc(tag)}" ${canApprove2 ? '' : 'disabled'}>${esc(lbl)}</button>`
+              ).join('')}
+            </div>
+            <label class="field-label"><span>Bước B — Ghi ngắn gọn chỗ cần sửa (giây mấy / câu nào)</span>
+              <textarea name="feedback" rows="3" placeholder="VD: [Lỗi Hậu kỳ] Giây 04 câu thoại hơi nhỏ hoặc hụt chữ cuối…">${esc(r.returned ? r.feedback || '' : '')}</textarea>
+            </label>
+            <div id="qaFeedbackError" class="note-box warn" hidden></div>
+            <div class="action-row">
+              <button type="submit" name="action" value="back" class="danger" ${canApprove2 ? '' : 'disabled'}>Gửi Trả Về Xưởng Sửa</button>
+            </div>
+          </div>
+        </details>
       </form>
     </div>`;
   }
 
-  // Station 5 (Stage 4: Golden-Hour Publishing & Outbox)
+  // Bước 5 (Stage 4: Đăng Page Giờ Vàng)
   if (stg === 4) {
     const canEdit4 = canOperateRoom(4);
     const outboxPath =
       window.HalichiBridge?.outboxHintForPage(r.pageSlug || r.page) ||
       `01-pages/${r.pageSlug || 'ten-page'}/03-noi-dung/san-sang-dang/`;
     return `<div class="drawer-section">
-      <h3>Trạm 5 · Đóng Gói Xuất Bản Giờ Vàng</h3>
-      <div class="note-box">Ngăn tự động đăng bài quét tại: <code>${esc(outboxPath)}</code></div>
+      <h3>Xếp Lịch Giờ Vàng &amp; Đăng Lên Fanpage</h3>
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
         <div class="field-grid-2">
-          ${pageDatalistField('page', 'Page xuất bản', r.page)}
-          <label class="field-label"><span>Lịch đăng Giờ vàng</span>
+          ${pageDatalistField('page', 'Page đăng bài', r.page)}
+          <label class="field-label"><span>Giờ hẹn đăng (Giờ vàng)</span>
             <input type="datetime-local" name="scheduled" value="${esc(r.scheduled || '')}">
           </label>
         </div>
-        <label class="field-label"><span>Caption xuất bản</span>
+        <label class="field-label"><span>Lời bài đăng (Caption)</span>
           <textarea name="caption" rows="3">${esc(r.caption || '')}</textarea>
         </label>
         <div class="field-grid-2">
-          <label class="field-label"><span>Link bài đã đăng</span>
+          <label class="field-label"><span>Đường link sau khi đã đăng</span>
             <input type="url" name="link" value="${esc(r.link || '')}" placeholder="https://facebook.com/...">
           </label>
-          <label class="field-label"><span>Giờ lên sóng thực tế</span>
+          <label class="field-label"><span>Giờ đăng thực tế</span>
             <input type="datetime-local" name="actual" value="${esc(r.actual || '')}">
           </label>
         </div>
+        <div style="font-size:11.5px;color:var(--text-dim)">Thư mục lưu gói sạch chờ đăng: <code>${esc(outboxPath)}</code></div>
         <div class="action-row">
-          <button type="submit" name="action" value="save" ${canEdit4 ? '' : 'disabled'}>Lưu lịch &amp; Caption</button>
-          <button type="submit" name="action" value="forward" class="primary" ${canEdit4 ? '' : 'disabled'}>Xác nhận Đã Đăng (Sang Đo 72h) →</button>
+          <button type="submit" name="action" value="forward" class="primary" ${canEdit4 ? '' : 'disabled'}>Xác Nhận Đã Đăng (Sang Bước 6 Đo Số Liệu) →</button>
+          <button type="submit" name="action" value="save" ${canEdit4 ? '' : 'disabled'}>Lưu lịch &amp; lời đăng</button>
         </div>
       </form>
     </div>`;
   }
 
-  // Station 6 (Stage 5 & Stage 6: 24h/72h Metrics & Human Gate #3 Series Decision)
+  // Bước 6 (Stage 5 & Stage 6: Đo kết quả 24h/72h & Chốt làm tập tiếp)
   const canApprove3 = checkPermission('ceo');
   const canEdit5 = canOperateRoom(5);
   const metricsFormHtml =
     !r.decision
       ? `<div class="drawer-section">
-          <h3>Trạm 6 · Số Liệu Thực Tế 24h &amp; 72h (Thảo Số Liệu)</h3>
+          <h3>Cập Nhật Lượt Xem Sau 24h &amp; 72h</h3>
           <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
             <div class="field-grid-2">
-              <label class="field-label"><span>Lượt xem 24h</span>
+              <label class="field-label"><span>Lượt xem sau 24h</span>
                 <input type="number" min="0" name="v24" value="${esc(r.v24 ?? '')}" placeholder="Để trống nếu chưa đủ 24h">
               </label>
-              <label class="field-label"><span>Tương tác 24h</span>
+              <label class="field-label"><span>Tương tác sau 24h</span>
                 <input type="number" min="0" name="e24" value="${esc(r.e24 ?? '')}">
               </label>
             </div>
             <div class="field-grid-2">
-              <label class="field-label"><span>Lượt xem 72h</span>
+              <label class="field-label"><span>Lượt xem sau 72h</span>
                 <input type="number" min="0" name="v72" value="${esc(r.v72 ?? '')}" placeholder="Để trống nếu chưa đủ 72h">
               </label>
-              <label class="field-label"><span>Tương tác 72h</span>
+              <label class="field-label"><span>Tương tác sau 72h</span>
                 <input type="number" min="0" name="e72" value="${esc(r.e72 ?? '')}">
               </label>
             </div>
-            <label class="field-label"><span>Phân tích &amp; tham mưu của Thảo</span>
-              <textarea name="conclusion" rows="3">${esc(r.conclusion || '')}</textarea>
+            <label class="field-label"><span>Nhận xét của Thảo Số Liệu</span>
+              <textarea name="conclusion" rows="2">${esc(r.conclusion || '')}</textarea>
             </label>
             <div class="action-row">
               <button type="submit" name="action" value="save" ${canEdit5 ? '' : 'disabled'}>Lưu số liệu</button>
-              ${stg === 5 ? `<button type="submit" name="action" value="forward" class="primary" ${canEdit5 ? '' : 'disabled'}>Trình CEO chốt Series (Mở Cổng 3) →</button>` : ''}
+              ${stg === 5 ? `<button type="submit" name="action" value="forward" class="primary" ${canEdit5 ? '' : 'disabled'}>Trình Sếp chốt làm tập tiếp →</button>` : ''}
             </div>
           </form>
         </div>`
@@ -1616,31 +1664,31 @@ function renderRecordStageControls(r) {
   const gate3Html =
     stg === 6 && !r.decision
       ? `<div class="drawer-section gate-highlight">
-          <h3>CỔNG NGƯỜI #3 · Quyết Định Mở Series Sau 72 Giờ</h3>
-          ${!canApprove3 ? `<div class="note-box warn">Chỉ <strong>Tổng Chỉ Huy (Máy Con 1 / CEO)</strong> được chốt mở Series.</div>` : ''}
+          <h3>Cổng Sếp Duyệt #3 · Có Làm Tiếp Tập Sau Không?</h3>
+          ${!canApprove3 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> quyết định.</div>` : ''}
           <form id="decisionForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
-            <label class="field-label"><span>Quyết định chiến lược</span>
+            <label class="field-label"><span>Chọn hướng đi tiếp</span>
               <select name="decision" id="decisionSelect">
-                <option value="Làm tiếp">Làm tiếp tập kế tiếp (Tự đẻ hồ sơ về Trạm 1)</option>
-                <option value="Đổi góc">Đổi góc khai thác mới (Tự đẻ hồ sơ về Trạm 1)</option>
-                <option value="Dừng">Dừng chuỗi này</option>
+                <option value="Làm tiếp">Làm tiếp tập kế tiếp (Tự tạo tập mới ở Bước 1)</option>
+                <option value="Đổi góc">Đổi góc kể mới (Tự tạo tập mới ở Bước 1)</option>
+                <option value="Dừng">Dừng series này</option>
               </select>
             </label>
             <label class="field-label"><span>Tên tập kế tiếp</span>
               <input name="title" id="nextEpisodeTitle" value="${esc(nextEpTitle)}" required>
             </label>
-            <label class="field-label"><span>Định hướng cho Minh / Vân ở tập mới</span>
-              <textarea name="direction" rows="3" placeholder="Ghi hướng phát triển cốt truyện tập tiếp theo…"></textarea>
+            <label class="field-label"><span>Gợi ý nội dung cho tập tiếp theo</span>
+              <textarea name="direction" rows="2" placeholder="Ghi nhanh hướng phát triển câu chuyện..."></textarea>
             </label>
             <div class="action-row">
-              <button type="submit" class="gate-cta" ${canApprove3 ? '' : 'disabled'}>Chốt Quyết Định 72h</button>
+              <button type="submit" class="gate-cta" ${canApprove3 ? '' : 'disabled'}>Chốt Quyết Định</button>
             </div>
           </form>
         </div>`
       : r.decision
         ? `<div class="drawer-section">
-            <h3>Đã Hoàn Tất Vòng Đời 72h</h3>
-            <div class="note-box">Quyết định của CEO: <strong>${esc(r.decision)}</strong>${r.direction ? `\nChỉ đạo: ${esc(r.direction)}` : ''}</div>
+            <h3>Đã Chốt Kết Quả Sau 72 Giờ</h3>
+            <div class="note-box">Quyết định: <strong>${esc(r.decision)}</strong>${r.direction ? `\nGhi chú: ${esc(r.direction)}` : ''}</div>
             ${r.childId ? `<button type="button" class="link-btn" data-open-record="${esc(r.childId)}">Mở tập kế tiếp (${esc(r.childId)}) →</button>` : ''}
           </div>`
         : '';
@@ -1680,29 +1728,32 @@ function renderDrawer() {
     const history = (r.history || []).slice().reverse();
 
     bodyEl.innerHTML = `
-      ${r.feedback ? `<div class="note-box ${r.returned ? 'warn' : ''}"><strong>Phản hồi gần nhất:</strong> ${esc(r.feedback)}</div>` : ''}
+      ${renderRecordFlowStepper(r)}
+      ${r.returned && r.feedback ? `<div class="note-box warn"><strong>Yêu cầu sửa lại:</strong> ${esc(r.feedback)}</div>` : ''}
       ${renderRecordVideoSection(r)}
       ${renderRecordStageControls(r)}
-      <div class="drawer-section">
-        <h3>Trao đổi nhanh trên tập phim (${comments.length})</h3>
-        ${
-          comments.length
-            ? `<div class="chat-feed">${comments
-                .map(
-                  (c) =>
-                    `<div class="chat-msg"><strong>${esc(c.by)}:</strong> ${esc(c.text)}<small>${esc(fmt(c.t))}</small></div>`
-                )
-                .join('')}</div>`
-            : '<p style="font-size:12px;color:var(--text-dim)">Chưa có ghi chú trao đổi.</p>'
-        }
-        <form id="recCommentForm" data-id="${esc(r.id)}" class="chat-form">
-          <input name="text" aria-label="Ghi chú trao đổi trên tập phim" placeholder="Ghi chú cho ekip trên tập này…" required>
-          <button type="submit">Gửi</button>
-        </form>
-      </div>
-      <details class="drawer-section">
-        <summary style="cursor:pointer;font-weight:600;font-size:12.5px">Lịch sử bàn giao (${history.length})</summary>
-        <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted)">
+      <details class="drawer-disclosure" ${comments.length ? 'open' : ''}>
+        <summary><span>Trao đổi nhanh trên tập phim (${comments.length})</span><span>▾</span></summary>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${
+            comments.length
+              ? `<div class="chat-feed">${comments
+                  .map(
+                    (c) =>
+                      `<div class="chat-msg"><strong>${esc(c.by)}:</strong> ${esc(c.text)}<small>${esc(fmt(c.t))}</small></div>`
+                  )
+                  .join('')}</div>`
+              : '<p style="font-size:12px;color:var(--text-dim)">Chưa có ghi chú trao đổi.</p>'
+          }
+          <form id="recCommentForm" data-id="${esc(r.id)}" class="chat-form">
+            <input name="text" aria-label="Ghi chú trao đổi trên tập phim" placeholder="Nhắn nhanh ghi chú cho ekip trên tập này…" required>
+            <button type="submit">Gửi</button>
+          </form>
+        </div>
+      </details>
+      <details class="drawer-disclosure">
+        <summary><span>Lịch sử chuyển trạm (${history.length})</span><span>▾</span></summary>
+        <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted)">
           ${history.map((h) => `<div>• ${esc(h.msg)} · ${esc(fmt(h.t))}</div>`).join('')}
         </div>
       </details>
@@ -2559,10 +2610,12 @@ document.addEventListener('submit', async (e) => {
 
     const feedbackDetail = String(data.feedback || '').replace(/^\[Lỗi [^\]]+\]\s*/i, '').trim();
     if (r && Number(r.stage) === 3 && act === 'back' && !feedbackDetail) {
+      const rwBox = $('#qaReworkBox');
+      if (rwBox) rwBox.open = true;
       const errBox = $('#qaFeedbackError');
       if (errBox) {
         errBox.hidden = false;
-        errBox.textContent = 'Cần ghi rõ chi tiết lỗi cần sửa sau nhãn khâu (VD: giây mấy, câu nào) để AI sửa đúng chỗ.';
+        errBox.textContent = 'Cần ghi rõ chỗ cần sửa (VD: giây mấy, câu thoại nào) để xưởng sửa đúng chỗ.';
       }
       f.elements?.feedback?.focus();
       return;
