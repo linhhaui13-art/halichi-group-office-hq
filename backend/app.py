@@ -902,6 +902,33 @@ class VirtualOfficeApp:
         except Exception as exc:
             return web.Response(text=f"Lỗi kiểm tra Radar Muse: {exc}", status=500)
 
+    async def handle_radar_watchlist_get(self, request: web.Request) -> web.Response:
+        try:
+            import muse_meta_scout_bridge as radar_br
+            return web.json_response({"ok": True, "watchlist": radar_br.load_watchlist(), "status": radar_br.inspect_radar_status()})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": f"Lỗi đọc danh sách theo dõi: {exc}"}, status=500)
+
+    async def handle_radar_watchlist_post(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role in ("viewer", "human_qa"):
+            return web.Response(text="Chỉ Máy Con 2 (Sản xuất) hoặc Tổng Chỉ Huy mới được chỉnh sửa danh sách Radar.", status=403)
+        body = await request.json() if request.can_read_body else {}
+        try:
+            import muse_meta_scout_bridge as radar_br
+            res = radar_br.mutate_watchlist(
+                market=str(body.get("market") or "vn"),
+                kind=str(body.get("kind") or "pages"),
+                action=str(body.get("action") or "add"),
+                name=str(body.get("name") or ""),
+                url=str(body.get("url") or ""),
+                niche=str(body.get("niche") or ""),
+                index=_parse_int_field(body.get("index"), "index", -1),
+            )
+            return web.json_response(res)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
     async def handle_radar_scan(self, request: web.Request) -> web.Response:
         h_role = self._resolve_request_human_role(request)
         if h_role in ("viewer", "human_qa"):
@@ -925,6 +952,55 @@ class VirtualOfficeApp:
                     "mode": mode,
                     "prompt": radar_br.build_radar_prompt(market, mode),
                 })
+
+            # Pre-flight validation so UI never fails silently on background spawn
+            st = radar_br.inspect_radar_status()
+            if not st.get("engine_found"):
+                return web.json_response({
+                    "ok": False,
+                    "code": "MISSING_ENGINE",
+                    "error": (
+                        "Máy Chủ chưa có bộ máy Trạm Muse Meta nên không thể tự mở Chrome quét ngầm. "
+                        "Hãy gắn thư mục bộ máy Trạm Muse lên Máy Chủ hoặc bấm 'Copy Lệnh Quét' để dán tay vào muse.ai."
+                    ),
+                }, status=400)
+            if not st.get("browser_exe"):
+                return web.json_response({
+                    "ok": False,
+                    "code": "MISSING_BROWSER",
+                    "error": "Máy Chủ chưa cài Google Chrome hoặc Microsoft Edge nên không thể mở Trạm Muse.",
+                }, status=400)
+            if not st.get("extension_installed"):
+                return web.json_response({
+                    "ok": False,
+                    "code": "MISSING_EXTENSION",
+                    "error": (
+                        "Tiện ích 'Muse from Meta' chưa được cài trên Chrome riêng của Trạm 1. "
+                        "Hãy bấm nút '1. Mở Chrome Trạm Muse', cài tiện ích + đăng nhập Muse & Facebook, "
+                        "sau đó ĐÓNG cửa sổ Chrome đó lại rồi bấm Chạy Quét Tự Động."
+                    ),
+                }, status=400)
+            pages_cnt = int(st.get(f"{market}_watchlist_pages") or 0)
+            groups_cnt = int(st.get(f"{market}_watchlist_groups") or 0)
+            mkt_label = "Mỹ (US)" if market == "us" else "Việt Nam (VN)"
+            if mode == "pages" and pages_cnt == 0:
+                return web.json_response({
+                    "ok": False,
+                    "code": "EMPTY_WATCHLIST",
+                    "error": f"Danh sách Page Reels đối thủ thị trường {mkt_label} đang trống (0 Page). Hãy thêm link Page đối thủ ở bên dưới trước khi quét.",
+                }, status=400)
+            if mode == "groups" and groups_cnt == 0:
+                return web.json_response({
+                    "ok": False,
+                    "code": "EMPTY_WATCHLIST",
+                    "error": f"Danh sách Hội nhóm Facebook thị trường {mkt_label} đang trống (0 Nhóm). Hãy thêm link Hội nhóm ở bên dưới trước khi quét.",
+                }, status=400)
+            if mode == "both" and pages_cnt == 0 and groups_cnt == 0:
+                return web.json_response({
+                    "ok": False,
+                    "code": "EMPTY_WATCHLIST",
+                    "error": f"Danh sách theo dõi thị trường {mkt_label} đang trống (0 Page, 0 Nhóm). Hãy thêm ít nhất 1 link bên dưới trước khi quét.",
+                }, status=400)
 
             # Background live scan on Muse Meta -> auto push stage 0 -> run Minh/Van
             log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
@@ -3391,6 +3467,8 @@ class VirtualOfficeApp:
         app.router.add_get("/api/ai-staff/profiles", self.handle_profiles)
         app.router.add_post("/api/ai-staff/run", self.handle_ai_staff_run)
         app.router.add_get("/api/radar-status", self.handle_radar_status)
+        app.router.add_get("/api/radar-watchlist", self.handle_radar_watchlist_get)
+        app.router.add_post("/api/radar-watchlist", self.handle_radar_watchlist_post)
         app.router.add_post("/api/radar-scan", self.handle_radar_scan)
         app.router.add_get("/api/film-queue", self.handle_film_queue)
         app.router.add_post("/api/film-plan", self.handle_film_plan)

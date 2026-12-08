@@ -107,6 +107,59 @@ def load_watchlist() -> dict[str, Any]:
     return json.loads(WATCHLIST_PATH.read_text(encoding="utf-8"))
 
 
+def save_watchlist(cfg: dict[str, Any]) -> None:
+    WATCHLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    WATCHLIST_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def mutate_watchlist(
+    market: str,
+    kind: str,
+    action: str,
+    name: str = "",
+    url: str = "",
+    niche: str = "",
+    index: int = -1,
+) -> dict[str, Any]:
+    """Add, toggle, or remove an opponent Page / Facebook Group in data/watchlist_radar.json."""
+    mkt = normalize_market(market)
+    list_key = "watchlist_groups" if str(kind).strip().lower() in ("group", "groups", "watchlist_groups") else "watchlist_pages"
+    act = str(action or "add").strip().lower()
+
+    cfg = load_watchlist()
+    mkts = cfg.setdefault("markets", {})
+    mkt_obj = mkts.setdefault(mkt, {})
+    items = list(mkt_obj.get(list_key) or [])
+
+    if act == "add":
+        clean_url = (url or "").strip()
+        if not clean_url:
+            raise ValueError("Link Page hoặc Hội nhóm không được để trống.")
+        if not clean_url.startswith(("http://", "https://")):
+            clean_url = f"https://{clean_url.lstrip('/')}"
+        # Drop placeholder template rows (url == "") once user adds a real link
+        items = [x for x in items if (x.get("url") or "").strip()]
+        if any((x.get("url") or "").strip().lower() == clean_url.lower() for x in items):
+            raise ValueError("Link này đã có sẵn trong danh sách theo dõi.")
+        clean_name = (name or "").strip() or clean_url.rstrip("/").split("/")[-1] or "Nguồn theo dõi mới"
+        clean_niche = (niche or "").strip() or ("Hội nhóm đối thủ/tâm sự" if list_key == "watchlist_groups" else "Page Reels đối thủ")
+        items.append({"name": clean_name, "url": clean_url, "niche": clean_niche, "enabled": True})
+    elif act == "toggle":
+        if index < 0 or index >= len(items):
+            raise IndexError("Không tìm thấy mục cần bật/tắt.")
+        items[index]["enabled"] = not bool(items[index].get("enabled", True))
+    elif act == "remove":
+        if index < 0 or index >= len(items):
+            raise IndexError("Không tìm thấy mục cần xóa.")
+        items.pop(index)
+    else:
+        raise ValueError(f"Thao tác không hợp lệ: {act}")
+
+    mkt_obj[list_key] = items
+    save_watchlist(cfg)
+    return {"ok": True, "watchlist": cfg, "status": inspect_radar_status()}
+
+
 def pack_dual_radar_skill() -> Path:
     """Package data/muse_skills/fb_dual_trend_scout/ cleanly into fb_dual_trend_scout.zip for Muse Meta."""
     if not SKILL_SRC_DIR.is_dir():

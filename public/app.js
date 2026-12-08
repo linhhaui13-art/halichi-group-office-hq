@@ -2040,6 +2040,7 @@ function renderDrawer() {
           <button type="button" data-radar-prompt="1" ${canRadar ? '' : 'disabled'}>Copy Lệnh Quét</button>
         </div>
         <div id="radarOutputBox"></div>
+        <div id="radarWatchlistBox" style="margin-top:14px"></div>
       </div>
     `;
     loadRadarStatus();
@@ -2389,12 +2390,81 @@ async function loadRadarStatus() {
     const stR = await api('radar-status');
     const box = $('#radarStatusBox');
     if (box) {
-      box.innerHTML = `Profile Chrome riêng: <strong>${stR.profile_initialized ? 'Sẵn sàng' : 'Chưa đăng nhập'}</strong> · Tiện ích Muse: <strong>${stR.extension_installed ? 'Đã cài' : 'Chưa cài'}</strong><br>Hàng đợi nháp: Minh (<strong>${stR.minh_queue_count || 0}</strong>) · Vân (<strong>${stR.van_queue_count || 0}</strong>)`;
+      box.innerHTML = `Bộ máy Trạm Muse: <strong style="color:${stR.engine_found ? '#4ade80' : '#f87171'}">${stR.engine_found ? 'Sẵn sàng' : 'Chưa gắn trên Máy Chủ'}</strong> · Profile Chrome: <strong>${stR.profile_initialized ? 'Sẵn sàng' : 'Chưa đăng nhập'}</strong> · Tiện ích Muse: <strong style="color:${stR.extension_installed ? '#4ade80' : '#fbbf24'}">${stR.extension_installed ? 'Đã cài' : 'Chưa cài'}</strong><br>Nguồn đang bật — VN: <strong>${stR.vn_watchlist_pages || 0}</strong> Page, <strong>${stR.vn_watchlist_groups || 0}</strong> Nhóm · US: <strong>${stR.us_watchlist_pages || 0}</strong> Page, <strong>${stR.us_watchlist_groups || 0}</strong> Nhóm<br>Hàng đợi nháp: Minh (<strong>${stR.minh_queue_count || 0}</strong>) · Vân (<strong>${stR.van_queue_count || 0}</strong>)`;
     }
+    loadRadarWatchlist();
   } catch (err) {
     const box = $('#radarStatusBox');
     if (box) box.textContent = err.message;
   }
+}
+
+let radarWatchlistCache = null;
+
+async function loadRadarWatchlist() {
+  const box = $('#radarWatchlistBox');
+  if (!box) return;
+  try {
+    const res = await api('radar-watchlist');
+    radarWatchlistCache = res.watchlist || null;
+    renderRadarWatchlist();
+  } catch (err) {
+    box.innerHTML = `<div class="note-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderRadarWatchlist() {
+  const box = $('#radarWatchlistBox');
+  if (!box) return;
+  const mkt = ($('#radarMarketSel')?.value === 'us') ? 'us' : 'vn';
+  const canRadar = canOperateRoom(1);
+  const mktObj = radarWatchlistCache?.markets?.[mkt] || {};
+  const pages = (mktObj.watchlist_pages || []).map((x, i) => ({ ...x, _idx: i })).filter((x) => (x.url || '').trim());
+  const groups = (mktObj.watchlist_groups || []).map((x, i) => ({ ...x, _idx: i })).filter((x) => (x.url || '').trim());
+
+  const renderGroupList = (arr, kindKey, title) => {
+    const rows = arr.length
+      ? arr.map((it, idx) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid rgba(148,163,184,0.2);border-radius:8px;margin-top:6px;background:rgba(15,23,42,0.45)">
+            <div style="min-width:0;flex:1">
+              <div style="font-size:12.5px;font-weight:600;color:${it.enabled === false ? '#94a3b8' : '#e2e8f0'}">${esc(it.name || it.url)} ${it.enabled === false ? '<span style="color:#fbbf24">(Đang tắt)</span>' : ''}</div>
+              <div style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.url)}</div>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0">
+              <button type="button" style="padding:3px 7px;font-size:11px" data-radar-wl-toggle="1" data-wl-market="${mkt}" data-wl-kind="${kindKey}" data-wl-idx="${it._idx}" ${canRadar ? '' : 'disabled'}>${it.enabled === false ? 'Bật' : 'Tắt'}</button>
+              <button type="button" class="danger" style="padding:3px 7px;font-size:11px" data-radar-wl-remove="1" data-wl-market="${mkt}" data-wl-kind="${kindKey}" data-wl-idx="${it._idx}" ${canRadar ? '' : 'disabled'}>Xóa</button>
+            </div>
+          </div>`).join('')
+      : `<div style="font-size:12px;color:#94a3b8;margin-top:4px">Chưa có link nào.</div>`;
+    return `<div style="margin-top:10px"><div style="font-size:12.5px;font-weight:700;color:#cbd5e1">${title} (${arr.length})</div>${rows}</div>`;
+  };
+
+  box.innerHTML = `
+    <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:12px">
+      <h3 style="margin:0 0 8px 0;font-size:14px">Danh sách Page Đối Thủ &amp; Hội Nhóm (${mkt === 'us' ? 'Mỹ — US' : 'Việt Nam — VN'})</h3>
+      <form id="radarWatchlistForm" style="display:flex;flex-direction:column;gap:8px;background:rgba(15,23,42,0.5);padding:10px;border-radius:10px;border:1px solid rgba(148,163,184,0.2)">
+        <div class="field-grid-2">
+          <label class="field-label"><span>Loại nguồn</span>
+            <select name="kind">
+              <option value="pages">Page Reels đối thủ</option>
+              <option value="groups">Hội Nhóm Facebook</option>
+            </select>
+          </label>
+          <label class="field-label"><span>Tên gợi nhớ (tùy chọn)</span>
+            <input name="name" type="text" placeholder="VD: Rạp Phim Gia Đình A" />
+          </label>
+        </div>
+        <label class="field-label"><span>Link Page hoặc Hội nhóm Facebook</span>
+          <input name="url" type="text" required placeholder="https://www.facebook.com/..." />
+        </label>
+        <div class="action-row" style="margin-top:2px">
+          <button type="submit" class="primary" ${canRadar ? '' : 'disabled'}>+ Thêm vào danh sách quét</button>
+        </div>
+      </form>
+      ${renderGroupList(pages, 'pages', 'Page Reels đối thủ')}
+      ${renderGroupList(groups, 'groups', 'Hội Nhóm Facebook')}
+    </div>
+  `;
 }
 
 function openDrawer(nextState) {
@@ -2844,6 +2914,8 @@ document.addEventListener('click', async (e) => {
       const out = $('#radarOutputBox');
       if (out) out.innerHTML = `<div class="note-box">${esc(res.message || 'Đã mở Chrome Trạm Muse.')}</div>`;
     } catch (err) {
+      const out = $('#radarOutputBox');
+      if (out) out.innerHTML = `<div class="note-box" style="border-color:#ef4444;background:rgba(239,68,68,0.14);color:#fecaca"><strong>Không thể mở Chrome Trạm Muse:</strong> ${esc(err.message)}</div>`;
       toast(err.message, { sticky: true });
     } finally {
       b.disabled = false;
@@ -2859,6 +2931,29 @@ document.addEventListener('click', async (e) => {
       const out = $('#radarOutputBox');
       if (out) out.innerHTML = `<div class="note-box">${esc(res.message || 'Đã kích hoạt quét Radar Kép.')}</div>`;
       toast(`Đã kích hoạt quét Radar (${market.toUpperCase()}).`);
+    } catch (err) {
+      const out = $('#radarOutputBox');
+      if (out) out.innerHTML = `<div class="note-box" style="border-color:#ef4444;background:rgba(239,68,68,0.14);color:#fecaca"><strong>Chưa thể chạy Quét Tự Động:</strong> ${esc(err.message)}</div>`;
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.radarWlToggle || d.radarWlRemove) {
+    const action = d.radarWlRemove ? 'remove' : 'toggle';
+    b.disabled = true;
+    try {
+      const res = await api('radar-watchlist', {
+        market: d.wlMarket || 'vn',
+        kind: d.wlKind || 'pages',
+        action,
+        index: Number(d.wlIdx ?? -1),
+      });
+      radarWatchlistCache = res.watchlist || radarWatchlistCache;
+      renderRadarWatchlist();
+      loadRadarStatus();
+      toast(action === 'remove' ? 'Đã xóa nguồn khỏi danh sách quét.' : 'Đã cập nhật trạng thái nguồn quét.');
     } catch (err) {
       toast(err.message, { sticky: true });
     } finally {
@@ -2885,8 +2980,40 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'radarMarketSel') {
+    drawerState.radarMarket = e.target.value;
+    renderRadarWatchlist();
+  }
+});
+
 document.addEventListener('submit', async (e) => {
   const f = e.target;
+
+  if (f.id === 'radarWatchlistForm') {
+    e.preventDefault();
+    const market = $('#radarMarketSel')?.value || 'vn';
+    const fd = new FormData(f);
+    try {
+      const res = await api('radar-watchlist', {
+        market,
+        kind: fd.get('kind') || 'pages',
+        action: 'add',
+        name: fd.get('name') || '',
+        url: fd.get('url') || '',
+      });
+      radarWatchlistCache = res.watchlist || radarWatchlistCache;
+      f.reset();
+      renderRadarWatchlist();
+      loadRadarStatus();
+      toast('Đã thêm nguồn vào danh sách quét Radar!');
+    } catch (err) {
+      const out = $('#radarOutputBox');
+      if (out) out.innerHTML = `<div class="note-box" style="border-color:#ef4444;background:rgba(239,68,68,0.14);color:#fecaca">${esc(err.message)}</div>`;
+      toast(err.message, { sticky: true });
+    }
+    return;
+  }
 
   if (f.id === 'newFilmForm') {
     e.preventDefault();
