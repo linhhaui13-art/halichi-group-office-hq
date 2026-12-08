@@ -909,6 +909,35 @@ class VirtualOfficeApp:
         except Exception as exc:
             return web.json_response({"ok": False, "error": f"Lỗi đọc danh sách theo dõi: {exc}"}, status=500)
 
+    async def handle_radar_logs_get(self, request: web.Request) -> web.Response:
+        try:
+            log_dir = os.path.join(ROOT_DIR, "output", "radar_scans")
+            if not os.path.isdir(log_dir):
+                return web.json_response({"ok": True, "logs": [], "latestText": "", "latestFile": ""})
+            files = sorted(
+                [
+                    os.path.join(log_dir, fn)
+                    for fn in os.listdir(log_dir)
+                    if fn.endswith((".log", ".md")) and os.path.isfile(os.path.join(log_dir, fn))
+                ],
+                key=lambda p: os.path.getmtime(p),
+                reverse=True,
+            )
+            latest_file = files[0] if files else ""
+            latest_text = ""
+            if latest_file:
+                with open(latest_file, "r", encoding="utf-8", errors="replace") as fh:
+                    latest_text = fh.read()[-8000:]
+            return web.json_response({
+                "ok": True,
+                "latestFile": os.path.basename(latest_file) if latest_file else "",
+                "latestMtime": datetime.fromtimestamp(os.path.getmtime(latest_file)).strftime("%Y-%m-%d %H:%M:%S") if latest_file else "",
+                "latestText": latest_text,
+                "files": [os.path.basename(p) for p in files[:10]],
+            })
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=500)
+
     async def handle_radar_watchlist_post(self, request: web.Request) -> web.Response:
         h_role = self._resolve_request_human_role(request)
         if h_role in ("viewer", "human_qa"):
@@ -3468,6 +3497,7 @@ class VirtualOfficeApp:
         app.router.add_post("/api/ai-staff/run", self.handle_ai_staff_run)
         app.router.add_get("/api/radar-status", self.handle_radar_status)
         app.router.add_get("/api/radar-watchlist", self.handle_radar_watchlist_get)
+        app.router.add_get("/api/radar-logs", self.handle_radar_logs_get)
         app.router.add_post("/api/radar-watchlist", self.handle_radar_watchlist_post)
         app.router.add_post("/api/radar-scan", self.handle_radar_scan)
         app.router.add_get("/api/film-queue", self.handle_film_queue)

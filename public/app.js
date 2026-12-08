@@ -2040,6 +2040,7 @@ function renderDrawer() {
           <button type="button" data-radar-prompt="1" ${canRadar ? '' : 'disabled'}>Copy Lệnh Quét</button>
         </div>
         <div id="radarOutputBox"></div>
+        <div id="radarLogBox" style="margin-top:10px"></div>
         <div id="radarWatchlistBox" style="margin-top:14px"></div>
       </div>
     `;
@@ -2393,10 +2394,32 @@ async function loadRadarStatus() {
       box.innerHTML = `Bộ máy Trạm Muse: <strong style="color:${stR.engine_found ? '#4ade80' : '#f87171'}">${stR.engine_found ? 'Sẵn sàng' : 'Chưa gắn trên Máy Chủ'}</strong> · Profile Chrome: <strong>${stR.profile_initialized ? 'Sẵn sàng' : 'Chưa đăng nhập'}</strong> · Tiện ích Muse: <strong style="color:${stR.extension_installed ? '#4ade80' : '#fbbf24'}">${stR.extension_installed ? 'Đã cài' : 'Chưa cài'}</strong><br>Nguồn đang bật — VN: <strong>${stR.vn_watchlist_pages || 0}</strong> Page, <strong>${stR.vn_watchlist_groups || 0}</strong> Nhóm · US: <strong>${stR.us_watchlist_pages || 0}</strong> Page, <strong>${stR.us_watchlist_groups || 0}</strong> Nhóm<br>Hàng đợi nháp: Minh (<strong>${stR.minh_queue_count || 0}</strong>) · Vân (<strong>${stR.van_queue_count || 0}</strong>)`;
     }
     loadRadarWatchlist();
+    loadRadarLogs();
   } catch (err) {
     const box = $('#radarStatusBox');
     if (box) box.textContent = err.message;
   }
+}
+
+async function loadRadarLogs() {
+  const box = $('#radarLogBox');
+  if (!box) return;
+  try {
+    const res = await api('radar-logs');
+    if (!res.latestFile) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `
+      <div style="border:1px solid rgba(148,163,184,0.2);border-radius:10px;padding:10px;background:rgba(15,23,42,0.55)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+          <div style="font-size:12px;color:#cbd5e1"><strong>Nhật ký lần quét gần nhất:</strong> ${esc(res.latestFile)} (${esc(res.latestMtime || '')})</div>
+          <button type="button" data-radar-refresh-logs="1" style="padding:3px 8px;font-size:11px">Làm mới</button>
+        </div>
+        <pre style="margin:0;max-height:180px;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:#94a3b8">${esc(res.latestText || '(Trống)')}</pre>
+      </div>
+    `;
+  } catch {}
 }
 
 let radarWatchlistCache = null;
@@ -2938,6 +2961,11 @@ document.addEventListener('click', async (e) => {
     } finally {
       b.disabled = false;
     }
+    return;
+  }
+  if (d.radarRefreshLogs) {
+    loadRadarLogs();
+    loadRadarStatus();
     return;
   }
   if (d.radarWlToggle || d.radarWlRemove) {
