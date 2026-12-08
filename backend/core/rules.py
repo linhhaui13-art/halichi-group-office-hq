@@ -151,7 +151,7 @@ EDITABLE_STR_FIELDS: frozenset[str] = frozenset(
         "conclusion",
     }
 )
-EDITABLE_OBJ_FIELDS: frozenset[str] = frozenset({"filmPlan"})
+EDITABLE_OBJ_FIELDS: frozenset[str] = frozenset({"filmPlan", "aiGateReview"})
 FORBIDDEN_CLIENT_FIELDS: frozenset[str] = frozenset(
     {
         "id",
@@ -445,9 +445,11 @@ def compute_stage_transition(
         updated["stage"] = cur_stage + 1
         updated["substep"] = 0
         updated["returned"] = False
+        updated.pop("aiGateReview", None)
         if feedback.strip():
             updated["feedback"] = feedback.strip()
     elif act in ("back", "qa_return"):
+        updated.pop("aiGateReview", None)
         if cur_stage == 3:
             note = " ".join((feedback or "").split())
             if not note:

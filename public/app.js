@@ -237,6 +237,7 @@ let activeMainView = 'zalo'; // 'zalo' | 'board'
 let activeZaloChannel = 'hq';
 let zaloDraftText = '';
 let ctoDiagnostics = null;
+let guideManualCache = null;
 
 let currentProfile = {
   username: 'owner',
@@ -462,6 +463,7 @@ function filteredBoardRecords() {
 function isDrawerBusyWithInputOrVideo() {
   const drawerEl = $('#drawer');
   if (!drawerEl || drawerEl.hidden) return false;
+  if (drawerState.mode === 'guide') return true;
   if (drawerDirty) return true;
   const actEl = document.activeElement;
   if (actEl && drawerEl.contains(actEl) && actEl.matches('input, textarea, select')) {
@@ -1270,7 +1272,8 @@ function renderPipelineBoard() {
           </div>`
         : st.idx === 1
           ? `<div class="station-quick-bar">
-              <button type="button" data-open-staff="linh:0">Hội ý cùng Linh CEO</button>
+              <button type="button" data-ai-run-room="0" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
+              <button type="button" data-open-staff="linh:0">Bộ đàm</button>
             </div>`
           : `<div class="station-quick-bar">
               <button type="button" data-ai-run-room="${st.room}" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm ${st.idx + 1}</button>
@@ -1361,6 +1364,49 @@ const FLOW_STEP_META = [
   { short: 'Kết quả 72h', goal: 'Xem lượt xem sau 3 ngày & chốt làm tập tiếp', gate: true },
 ];
 
+function renderAiGateReviewBox(r, gateNum, runRoomIdx, canRunAi) {
+  const rev = r.aiGateReview && Number(r.aiGateReview.gate) === gateNum ? r.aiGateReview : null;
+  if (!rev) {
+    const labelMap = {
+      1: 'Trợ lý Điều phối AI',
+      2: 'An QA & Linh Cute BKT',
+      3: 'Thảo Số liệu & Trợ lý AI',
+    };
+    const who = labelMap[gateNum] || 'Nhân sự AI';
+    return `<div class="ai-r1-card is-warn">
+      <div class="ai-r1-head">
+        <span>AI DUYỆT VÒNG 1 · ${esc(who)}</span>
+        <span class="ai-r1-badge">Đang chờ chấm vòng 1</span>
+      </div>
+      <div style="color:var(--text-muted)">Bấm nút bên dưới để <strong>${esc(who)}</strong> tự kiểm tra vòng 1 ngay, hoặc bạn tự xem và bấm chốt trực tiếp.</div>
+      <div class="action-row">
+        <button type="button" class="primary" data-ai-run-room="${runRoomIdx}" ${canRunAi ? '' : 'disabled'}>Cho ${esc(who)} duyệt vòng 1 ngay</button>
+      </div>
+    </div>`;
+  }
+
+  const isPass = rev.status === 'PASS';
+  const checks = Array.isArray(rev.checks) ? rev.checks : [];
+  return `<div class="ai-r1-card ${isPass ? '' : 'is-warn'}">
+    <div class="ai-r1-head">
+      <span>AI DUYỆT VÒNG 1 · ${esc(rev.reviewer || 'Nhân sự AI')}</span>
+      <span class="ai-r1-badge">${isPass ? 'Đạt chuẩn vòng 1 ✓' : 'Cần Sếp lưu ý'}</span>
+    </div>
+    <div style="font-weight:700;color:var(--text-main)">${esc(rev.recommendation || '')}</div>
+    ${
+      checks.length
+        ? `<div class="ai-r1-checks">${checks
+            .map(
+              (c) =>
+                `<div class="ai-r1-row ${c.ok ? '' : 'bad'}"><b>${c.ok ? '✓' : '!'}</b><span><strong>${esc(c.label)}:</strong> ${esc(c.note)}</span></div>`
+            )
+            .join('')}</div>`
+        : ''
+    }
+    ${rev.memoryTip ? `<div style="font-size:11.5px;color:var(--text-muted)">Bài học AI tự nhớ từ lần trước: ${esc(rev.memoryTip)}</div>` : ''}
+  </div>`;
+}
+
 function renderRecordFlowStepper(r) {
   const curIdx = stationIndexForRecord(r);
   const doneAll = isCompletedFilm(r);
@@ -1446,16 +1492,17 @@ function renderRecordStageControls(r) {
     </div>`;
   }
 
-  // Bước 2 (Stage 1: Cổng Người #1 — Sếp duyệt ý tưởng)
+  // Bước 2 (Stage 1: Cổng Người #1 — AI duyệt vòng 1 → Sếp chốt vòng cuối)
   if (stg === 1) {
     const canApprove1 = checkPermission('ceo');
     return `<div class="drawer-section gate-highlight">
-      <h3>Cổng Sếp Duyệt #1 · Chốt Ý Tưởng Trước Khi Quay</h3>
+      <h3>Cổng Duyệt #1 · AI Thẩm Định Vòng 1 → Sếp Chốt Ý Tưởng</h3>
+      ${renderAiGateReviewBox(r, 1, 0, canApprove1)}
       ${r.notes ? `<div class="note-box">${esc(r.notes)}</div>` : ''}
-      ${!canApprove1 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> bấm duyệt.</div>` : ''}
+      ${!canApprove1 ? `<div class="note-box warn">Bước chốt cuối do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> bấm duyệt.</div>` : ''}
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
         <div class="field-grid-2">
-          ${pageDatalistField('page', 'Page nhận phim', r.page)}
+          ${pageDatalistField('page', 'Page nhận phim', r.page || r.aiGateReview?.suggestedPage || '')}
           ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
         </div>
         <label class="field-label"><span>Ghi chú dặn dò cho đội quay (hoặc lý do nếu trả lại)</span>
@@ -1466,7 +1513,7 @@ function renderRecordStageControls(r) {
           <div class="field-grid-2">
             <label class="field-label"><span>Giao đầu mối sản xuất</span>
               <select name="producer">
-                ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+                ${producers.map((p) => `<option ${sameName(p, r.producer || r.aiGateReview?.suggestedProducer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
               </select>
             </label>
             ${selectKvField('scriptMode', 'Chế độ Đạo diễn', SCRIPT_MODE_OPTS, r.scriptMode || 'antigravity_ai')}
@@ -1546,23 +1593,29 @@ function renderRecordStageControls(r) {
     </div>`;
   }
 
-  // Bước 4 (Stage 3: Cổng Người #2 — Sếp xem video & chốt duyệt)
+  // Bước 4 (Stage 3: Cổng Người #2 — An QA & Linh Cute duyệt vòng 1 → Sếp xem video & chốt cuối)
   if (stg === 3) {
     const canApprove2 = checkPermission('reviewer');
     const canRun3 = canOperateRoom(3);
     const aiPassed = sub >= 3;
-    const statusBox = !aiPassed
-      ? `<div class="note-box"><span>Phim đã quay xong. Bạn có thể bấm cho <strong>An &amp; Linh Cute</strong> kiểm tra nhanh hình/tiếng, hoặc xem video phía trên rồi bấm Duyệt ngay bên dưới.</span><div class="action-row" style="margin-top:8px"><button type="button" class="primary" data-ai-run-room="3" ${canRun3 ? '' : 'disabled'}>1. Cho An &amp; Linh Cute kiểm tra nhanh</button></div></div>`
-      : `<div class="note-box" style="border-color:rgba(52,211,153,0.45)"><strong>An &amp; Linh Cute đã kiểm tra ĐẠT CHUẨN.</strong> Mời bạn bấm Play xem thử video phía trên rồi chọn nút bên dưới.</div>`;
+    const gate2Box =
+      r.aiGateReview && Number(r.aiGateReview.gate) === 2
+        ? renderAiGateReviewBox(r, 2, 3, canRun3)
+        : !aiPassed
+          ? renderAiGateReviewBox(r, 2, 3, canRun3)
+          : `<div class="ai-r1-card">
+              <div class="ai-r1-head"><span>AI DUYỆT VÒNG 1 · An QA &amp; Linh Cute BKT</span><span class="ai-r1-badge">Đạt chuẩn vòng 1 ✓</span></div>
+              <div style="font-weight:700;color:var(--text-main)">An &amp; Linh Cute đã kiểm tra ĐẠT CHUẨN kỹ thuật &amp; luật xanh Facebook. Mời bạn xem video phía trên rồi bấm chốt cuối.</div>
+            </div>`;
 
     return `<div class="drawer-section ${aiPassed ? 'gate-highlight' : ''}">
-      <h3>Cổng Sếp Duyệt #2 · Chốt Cho Đăng Hay Trả Sửa</h3>
+      <h3>Cổng Duyệt #2 · AI Kiểm Tra Vòng 1 → Sếp Chốt Đăng</h3>
       ${substepBar}
-      ${statusBox}
-      ${!canApprove2 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO / Kiểm duyệt QA</strong> bấm chốt.</div>` : ''}
+      ${gate2Box}
+      ${!canApprove2 ? `<div class="note-box warn">Bước chốt cuối do <strong>Chủ tịch / Linh CEO / Vũ CTO / Kiểm duyệt QA</strong> bấm duyệt.</div>` : ''}
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
         <div class="action-row">
-          <button type="submit" name="action" value="forward" class="gate-cta" style="flex:1" ${canApprove2 ? '' : 'disabled'}>${aiPassed ? 'Duyệt Cho Đăng Page →' : '2. Duyệt Cho Đăng Page →'}</button>
+          <button type="submit" name="action" value="forward" class="gate-cta" style="flex:1" ${canApprove2 ? '' : 'disabled'}>Duyệt Cho Đăng Page →</button>
         </div>
         <details id="qaReworkBox" class="drawer-disclosure rework-disclosure" ${r.returned ? 'open' : ''}>
           <summary><span>Phim có lỗi cần sửa lại? Bấm mở để trả về xưởng</span><span>▾</span></summary>
@@ -1661,24 +1714,27 @@ function renderRecordStageControls(r) {
     ' | Tập ' +
     String(Number(String(r.title || '').match(/\|\s*(?:Bài|Tập)\s*(\d+)$/i)?.[1] || 1) + 1).padStart(2, '0');
 
+  const recDec3 = r.aiGateReview?.gate === 3 ? r.aiGateReview.recommendedDecision : 'Làm tiếp';
+  const recDir3 = r.aiGateReview?.gate === 3 ? r.aiGateReview.suggestedDirection || '' : '';
   const gate3Html =
     stg === 6 && !r.decision
       ? `<div class="drawer-section gate-highlight">
-          <h3>Cổng Sếp Duyệt #3 · Có Làm Tiếp Tập Sau Không?</h3>
-          ${!canApprove3 ? `<div class="note-box warn">Bước này do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> quyết định.</div>` : ''}
+          <h3>Cổng Duyệt #3 · AI Chấm Số Liệu Vòng 1 → Sếp Chốt Tập Tiếp</h3>
+          ${renderAiGateReviewBox(r, 3, 0, canApprove3)}
+          ${!canApprove3 ? `<div class="note-box warn">Bước chốt cuối do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> quyết định.</div>` : ''}
           <form id="decisionForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
             <label class="field-label"><span>Chọn hướng đi tiếp</span>
               <select name="decision" id="decisionSelect">
-                <option value="Làm tiếp">Làm tiếp tập kế tiếp (Tự tạo tập mới ở Bước 1)</option>
-                <option value="Đổi góc">Đổi góc kể mới (Tự tạo tập mới ở Bước 1)</option>
-                <option value="Dừng">Dừng series này</option>
+                <option value="Làm tiếp" ${recDec3 === 'Làm tiếp' ? 'selected' : ''}>Làm tiếp tập kế tiếp (Tự tạo tập mới ở Bước 1)</option>
+                <option value="Đổi góc" ${recDec3 === 'Đổi góc' ? 'selected' : ''}>Đổi góc kể mới (Tự tạo tập mới ở Bước 1)</option>
+                <option value="Dừng" ${recDec3 === 'Dừng' ? 'selected' : ''}>Dừng series này</option>
               </select>
             </label>
             <label class="field-label"><span>Tên tập kế tiếp</span>
-              <input name="title" id="nextEpisodeTitle" value="${esc(nextEpTitle)}" required>
+              <input name="title" id="nextEpisodeTitle" value="${esc(r.aiGateReview?.suggestedNextTitle || nextEpTitle)}" ${recDec3 === 'Dừng' ? 'disabled' : 'required'}>
             </label>
             <label class="field-label"><span>Gợi ý nội dung cho tập tiếp theo</span>
-              <textarea name="direction" rows="2" placeholder="Ghi nhanh hướng phát triển câu chuyện..."></textarea>
+              <textarea name="direction" rows="2" placeholder="Ghi nhanh hướng phát triển câu chuyện...">${esc(recDir3)}</textarea>
             </label>
             <div class="action-row">
               <button type="submit" class="gate-cta" ${canApprove3 ? '' : 'disabled'}>Chốt Quyết Định</button>
@@ -1705,10 +1761,12 @@ function renderDrawer() {
 
   if (!drawerState.open) {
     drawerEl.hidden = true;
+    drawerEl.classList.remove('is-wide');
     if (backdropEl) backdropEl.hidden = true;
     return;
   }
   drawerEl.hidden = false;
+  drawerEl.classList.toggle('is-wide', drawerState.mode === 'guide');
   if (backdropEl) backdropEl.hidden = window.innerWidth > 960;
 
   // MODE 1: EPISODE DETAIL & HUMAN GATE ACTION
@@ -2105,6 +2163,211 @@ function renderDrawer() {
     if (!ctoDiagnostics) {
       loadCtoDiagnostics();
     }
+  } else if (drawerState.mode === 'guide') {
+    headEl.innerHTML = `<div class="d-sub">Cẩm nang vận hành · Kèm ảnh chụp màn hình thật</div><h2>Hướng Dẫn Sử Dụng Văn Phòng Ảo</h2><div class="d-sub">Bấm vào mục lục để nhảy nhanh · Bấm vào ảnh bất kỳ để phóng to</div>`;
+    if (!guideManualCache) {
+      bodyEl.innerHTML = `<div class="drawer-section"><div class="note-box">Đang tải Cẩm nang hướng dẫn sử dụng…</div></div>`;
+      loadGuideManual(false);
+    } else if (guideManualCache.error) {
+      bodyEl.innerHTML = `<div class="drawer-section"><div class="note-box">${esc(guideManualCache.error)}</div><div class="action-row"><button type="button" class="primary" data-guide-refresh="1">Thử tải lại</button></div></div>`;
+    } else {
+      const rendered = renderGuideMarkdown(guideManualCache.markdown || '');
+      const tocHtml = rendered.sections.length
+        ? `<nav class="guide-toc" aria-label="Mục lục nhanh hướng dẫn">${rendered.sections
+            .map((s) => `<button type="button" data-guide-jump="${esc(s.id)}">${esc(s.short)}</button>`)
+            .join('')}<button type="button" data-guide-refresh="1" title="Tải bản hướng dẫn mới nhất">↻ Làm mới</button></nav>`
+        : '';
+      bodyEl.innerHTML = `${tocHtml}<article class="guide-article">${rendered.html}</article>`;
+    }
+  }
+}
+
+function formatGuideInline(raw) {
+  let out = esc(raw);
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, href) => {
+    if (String(href).startsWith('#')) {
+      return `<strong>${label}</strong>`;
+    }
+    const clean = safeUrl(href);
+    return clean && clean !== '#'
+      ? `<a href="${esc(clean)}" target="_blank" rel="noopener">${label}</a>`
+      : label;
+  });
+  return out;
+}
+
+function renderGuideMarkdown(mdText) {
+  const lines = String(mdText || '').replace(/\r\n/g, '\n').split('\n');
+  const sections = [];
+  const chunks = [];
+  let i = 0;
+  let skipQuickToc = false;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    if (/^##\s+/.test(trimmed)) {
+      const heading = trimmed.replace(/^##\s+/, '').trim();
+      if (/^mục lục nhanh/i.test(heading)) {
+        skipQuickToc = true;
+        i += 1;
+        continue;
+      }
+      skipQuickToc = false;
+      const secId = `guide-sec-${sections.length + 1}`;
+      const shortLbl = heading
+        .replace(/Màn Hình \d+:\s*/i, '')
+        .replace(/\s*\([^)]*\)\s*/g, '')
+        .replace(/\s*&\s*Ai Được Bấm Gì/i, '')
+        .replace(/\s*Kiểu Zalo/i, ' Zalo')
+        .replace(/\s*Cho Từng Nhân Sự AI/i, '')
+        .trim();
+      sections.push({ id: secId, title: heading, short: shortLbl });
+      chunks.push(`<h2 id="${secId}">${formatGuideInline(heading)}</h2>`);
+      i += 1;
+      continue;
+    }
+
+    if (skipQuickToc) {
+      if (/^---+$/.test(trimmed)) {
+        skipQuickToc = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (/^#\s+/.test(trimmed)) {
+      chunks.push(`<h1>${formatGuideInline(trimmed.replace(/^#\s+/, '').trim())}</h1>`);
+      i += 1;
+      continue;
+    }
+
+    if (/^###\s+/.test(trimmed)) {
+      chunks.push(`<h3>${formatGuideInline(trimmed.replace(/^###\s+/, '').trim())}</h3>`);
+      i += 1;
+      continue;
+    }
+
+    if (/^---+$/.test(trimmed)) {
+      chunks.push('<hr>');
+      i += 1;
+      continue;
+    }
+
+    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imgMatch) {
+      const alt = imgMatch[1] || 'Ảnh minh họa màn hình';
+      const src = safeUrl(imgMatch[2]);
+      if (src && src !== '#') {
+        chunks.push(
+          `<figure class="guide-figure"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" data-zoom-img="${esc(src)}" data-zoom-alt="${esc(alt)}"><figcaption><span>${esc(alt)}</span><span>Bấm vào ảnh để phóng to</span></figcaption></figure>`
+        );
+      }
+      i += 1;
+      continue;
+    }
+
+    if (trimmed.startsWith('>')) {
+      const quoteLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(formatGuideInline(lines[i].trim().replace(/^>\s?/, '')));
+        i += 1;
+      }
+      chunks.push(`<blockquote>${quoteLines.join('<br>')}</blockquote>`);
+      continue;
+    }
+
+    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:-]+\|/.test(lines[i + 1].trim())) {
+      const parseRow = (rowStr) =>
+        rowStr
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => formatGuideInline(cell.trim()));
+      const headers = parseRow(trimmed);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        bodyRows.push(parseRow(lines[i]));
+        i += 1;
+      }
+      chunks.push(
+        `<div class="guide-table-wrap"><table class="guide-table"><thead><tr>${headers
+          .map((h) => `<th>${h}</th>`)
+          .join('')}</tr></thead><tbody>${bodyRows
+          .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table></div>`
+      );
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(trimmed) || /^-\s+/.test(trimmed)) {
+      const isOrdered = /^\d+\.\s+/.test(trimmed);
+      const tag = isOrdered ? 'ol' : 'ul';
+      const items = [];
+      while (i < lines.length) {
+        const curRaw = lines[i];
+        const curTrim = curRaw.trim();
+        if (!curTrim) break;
+        const isMain = isOrdered ? /^\d+\.\s+/.test(curTrim) : /^-\s+/.test(curTrim) && !/^\s{2,}-\s+/.test(curRaw);
+        const isNested = /^\s{2,}-\s+/.test(curRaw);
+        if (isMain) {
+          const itemTxt = curTrim.replace(isOrdered ? /^\d+\.\s+/ : /^-\s+/, '');
+          items.push({ text: formatGuideInline(itemTxt), sub: [] });
+          i += 1;
+        } else if (isNested && items.length) {
+          items[items.length - 1].sub.push(formatGuideInline(curTrim.replace(/^-\s+/, '')));
+          i += 1;
+        } else if (/^\s{2,}/.test(curRaw) && items.length) {
+          items[items.length - 1].text += '<br>' + formatGuideInline(curTrim);
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      chunks.push(
+        `<${tag}>${items
+          .map(
+            (it) =>
+              `<li>${it.text}${it.sub.length ? `<ul>${it.sub.map((s) => `<li>${s}</li>`).join('')}</ul>` : ''}</li>`
+          )
+          .join('')}</${tag}>`
+      );
+      continue;
+    }
+
+    chunks.push(`<p>${formatGuideInline(trimmed)}</p>`);
+    i += 1;
+  }
+
+  return { sections, html: chunks.join('\n') };
+}
+
+async function loadGuideManual(forceRefresh = false) {
+  if (staticHostMode) {
+    guideManualCache = { error: 'Bạn đang xem bản tĩnh — hãy mở trực tiếp Văn phòng ảo trên Máy Chủ để xem Cẩm nang đầy đủ kèm ảnh.' };
+    if (drawerState.open && drawerState.mode === 'guide') renderDrawer();
+    return;
+  }
+  if (!forceRefresh && guideManualCache && guideManualCache.markdown) return;
+  try {
+    const res = await api('guide');
+    guideManualCache = res && res.ok ? res : { error: 'Chưa tải được nội dung Cẩm nang.' };
+  } catch (err) {
+    guideManualCache = { error: 'Không tải được Cẩm nang: ' + err.message };
+  }
+  if (drawerState.open && drawerState.mode === 'guide') {
+    renderDrawer();
   }
 }
 
@@ -2183,6 +2446,23 @@ function toast(msg, opts = {}) {
 // ============================================================================
 $('#newFilmBtn').onclick = () => openDrawer({ mode: 'new_film' });
 $('#pagesDrawerBtn').onclick = () => openDrawer({ mode: 'pages' });
+const guideDrawerBtnEl = $('#guideDrawerBtn');
+if (guideDrawerBtnEl) {
+  guideDrawerBtnEl.onclick = () => openDrawer({ mode: 'guide' });
+}
+const guideLightboxEl = $('#guideLightbox');
+if (guideLightboxEl) {
+  guideLightboxEl.onclick = () => {
+    guideLightboxEl.hidden = true;
+    guideLightboxEl.innerHTML = '';
+  };
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !guideLightboxEl.hidden) {
+      guideLightboxEl.hidden = true;
+      guideLightboxEl.innerHTML = '';
+    }
+  });
+}
 $('#actorBtn').onclick = () => openDrawer({ mode: 'actor' });
 $('#drawerCloseBtn').onclick = () => closeDrawer();
 $('#drawerBackdrop').onclick = () => closeDrawer();
@@ -2295,6 +2575,16 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
+  const zoomImg = e.target.closest('[data-zoom-img]');
+  if (zoomImg) {
+    const lb = $('#guideLightbox');
+    const cleanSrc = safeUrl(zoomImg.dataset.zoomImg);
+    if (lb && cleanSrc && cleanSrc !== '#') {
+      lb.innerHTML = `<img src="${esc(cleanSrc)}" alt="${esc(zoomImg.dataset.zoomAlt || '')}"><span>${esc(zoomImg.dataset.zoomAlt || '')} · Bấm bất kỳ đâu hoặc nhấn Esc để đóng</span>`;
+      lb.hidden = false;
+    }
+    return;
+  }
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
@@ -2390,6 +2680,23 @@ document.addEventListener('click', async (e) => {
   }
   if (d.openRadar) {
     openDrawer({ mode: 'radar', radarMarket: d.openRadar });
+    return;
+  }
+  if (d.guideJump) {
+    const bodyEl = $('#drawerBody');
+    const secEl = document.getElementById(d.guideJump);
+    if (bodyEl && secEl) {
+      const tocEl = bodyEl.querySelector('.guide-toc');
+      const tocBottom = tocEl ? tocEl.getBoundingClientRect().bottom + 10 : bodyEl.getBoundingClientRect().top + 12;
+      const delta = secEl.getBoundingClientRect().top - tocBottom;
+      bodyEl.scrollTo({ top: Math.max(0, bodyEl.scrollTop + delta), behavior: 'smooth' });
+    }
+    return;
+  }
+  if (d.guideRefresh) {
+    guideManualCache = null;
+    renderDrawer();
+    loadGuideManual(true);
     return;
   }
     if (d.mentionTag) {

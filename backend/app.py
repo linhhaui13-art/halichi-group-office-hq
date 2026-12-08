@@ -55,6 +55,7 @@ from core.room_bus import (
 from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
 from core.telegram_bridge import TelegramOfficeBridge
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
+from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
     EXCLUDED_SLUGS,
     STAFF_KEYS,
@@ -855,6 +856,16 @@ class VirtualOfficeApp:
         except Exception as exc:
             self.db.log_audit("room2_relay", "auto_relay_error", str(exc)[:200])
 
+    async def _trigger_gate2_qa_bg(self) -> None:
+        if os.environ.get("HALICHI_DISABLE_AUTO_GATE_REVIEW") == "1":
+            return
+        if os.environ.get("HALICHI_DISABLE_MUSE") == "1" and os.environ.get("HALICHI_FORCE_AUTO_GATE_REVIEW") != "1":
+            return
+        try:
+            await self._run_dispatcher_subprocess({"mode": "room", "room": 3, "noMuse": True})
+        except Exception as exc:
+            self.db.log_audit("gate2_auto_qa", "auto_qa_error", str(exc)[:200])
+
     async def handle_ai_staff_run(self, request: web.Request) -> web.Response:
         h_role = self._resolve_request_human_role(request)
         if h_role == "viewer":
@@ -1252,6 +1263,7 @@ class VirtualOfficeApp:
             },
         )
         asyncio.create_task(self.telegram.notify_record_gate(target, "stage_3"))
+        asyncio.create_task(self._trigger_gate2_qa_bg())
         return web.json_response({"ok": True, "id": rec_id, "stage": 3})
 
     async def handle_roles(self, request: web.Request) -> web.Response:
@@ -1695,6 +1707,18 @@ class VirtualOfficeApp:
 
         hist.append({"t": now_iso, "msg": log_msg})
         patched["history"] = hist
+
+        # Automatic Round-1 AI Pre-Review at Human Gates (Stage 1 Concept & Stage 6 72h Series)
+        if patched.get("kind") == "key":
+            eff_stg = int(patched.get("stage", -1))
+            if eff_stg == 1 and (action in ("forward", "save") or not patched.get("aiGateReview")):
+                g1 = build_gate1_ai_review(patched, self.memory)
+                patched["aiGateReview"] = g1
+                if not patched.get("producer") and g1.get("suggestedProducer"):
+                    patched["producer"] = g1["suggestedProducer"]
+            elif eff_stg == 6 and not patched.get("decision") and (action in ("forward", "save") or not patched.get("aiGateReview")):
+                patched["aiGateReview"] = build_gate3_ai_review(patched, recs)
+
         recs[target_idx] = patched
         self.db.save_state_dict(state)
 
@@ -1706,6 +1730,8 @@ class VirtualOfficeApp:
             new_stg = int(patched.get("stage", -1))
             if action == "forward" and new_stg in (1, 3, 6):
                 asyncio.create_task(self.telegram.notify_record_gate(patched, f"stage_{new_stg}"))
+                if new_stg == 3:
+                    asyncio.create_task(self._trigger_gate2_qa_bg())
             elif action == "back" and cur_stage == 3:
                 asyncio.create_task(self.telegram.notify_record_gate(patched, "qa_returned"))
         learned_payload = None
@@ -3101,6 +3127,27 @@ class VirtualOfficeApp:
             "activeSessionsCount": len(self.sessions),
         }
 
+    async def handle_guide_get(self, request: web.Request) -> web.Response:
+        """Serves HUONG-DAN-SU-DUNG-VAN-PHONG-AO.md live for the in-app visual user guide."""
+        guide_path = os.path.join(self.hq_root, "HUONG-DAN-SU-DUNG-VAN-PHONG-AO.md")
+        if not os.path.isfile(guide_path):
+            return web.json_response({"ok": False, "error": "Chưa tìm thấy tệp Cẩm nang hướng dẫn."}, status=404)
+        try:
+            with open(guide_path, "r", encoding="utf-8") as f:
+                md_text = f.read()
+            md_text = md_text.replace("](./docs/huong-dan/", "](/huong-dan/")
+            md_text = md_text.replace("](docs/huong-dan/", "](/huong-dan/")
+            mtime = datetime.fromtimestamp(os.path.getmtime(guide_path), tz=timezone.utc).isoformat()
+            return web.json_response({
+                "ok": True,
+                "title": "Cẩm nang sử dụng Văn phòng ảo",
+                "source": "HUONG-DAN-SU-DUNG-VAN-PHONG-AO.md",
+                "updatedAt": mtime,
+                "markdown": md_text,
+            })
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": f"Không đọc được Cẩm nang: {exc}"}, status=500)
+
     async def handle_cto_ops_get(self, request: web.Request) -> web.Response:
         if not self._is_root_architect(request):
             return web.json_response(
@@ -3388,6 +3435,7 @@ class VirtualOfficeApp:
         app.router.add_post("/api/tunnel", self.handle_tunnel_post)
         app.router.add_post("/api/tunnel/auth", self.handle_tunnel_auth)
         app.router.add_post("/api/chat/send", self.handle_chat_send)
+        app.router.add_get("/api/guide", self.handle_guide_get)
         app.router.add_get("/api/cto-ops", self.handle_cto_ops_get)
         app.router.add_post("/api/cto-ops", self.handle_cto_ops_post)
         app.router.add_get("/api/server-access", self.handle_server_access_get)

@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from .database import utc_now_iso
+from .gate_prereview import build_gate1_ai_review
 from .room_bus import ROOM_STAFF_MAP, STAFF_PROFILE_FILES, STAFF_ROLE_HINTS
 from .rules import (
     AI_PERSONA_LABELS,
@@ -492,15 +493,17 @@ class JavisChatHub:
                     {"t": now_iso, "msg": f"{AI_PERSONA_LABELS[scout_sk]} hoàn tất 3 phương án Hook → trình Cổng 1 chờ duyệt"},
                 ],
             }
+            new_rec["aiGateReview"] = build_gate1_ai_review(new_rec, self.office.memory)
             state["records"].insert(0, new_rec)
             self.office.db.save_state_dict(state)
             await self.office.broadcast("state_updated", {"id": new_id, "stage": 1, "event": "chat_create"})
 
+            g1_note = str((new_rec.get("aiGateReview") or {}).get("recommendation") or "")
             rep = await self._emit_reply(
                 state,
                 clean_channel,
                 scout_sk,
-                f"Em đã lập hồ sơ [{new_id}] cho kênh {page_name} kèm 3 phương án Hook mở màn và đẩy lên Cổng 1. Mời @Linh CEO hoặc @GĐ Công nghệ Vũ bấm duyệt ngay bên dưới để Xưởng chạy kịch bản!",
+                f"Em đã lập hồ sơ [{new_id}] cho kênh {page_name} kèm 3 phương án Hook mở màn và đẩy lên Cổng 1. Trợ lý AI vòng 1 nhận xét: {g1_note}",
                 action_card=build_record_action_card(new_rec),
             )
             return {

@@ -36,10 +36,11 @@ Nhìn từ trái sang phải trên thanh ngang đầu màn hình:
    - Bấm **`Chat Điều Hành (Zalo)`** khi muốn nhắn tin giao việc, hỏi tiến độ, hoặc bấm duyệt nhanh ngay trong khung chat.
    - Bấm **`Bảng Dây Chuyền 6 Trạm`** khi muốn nhìn toàn cảnh từng tập phim đang đứng ở trạm nào.
 2. **`Quản Trị Hệ Thống`:** Nút viền xanh dương, chỉ hiện trên máy Chủ tịch và máy anh Vũ (CTO).
-3. **`Kênh Page`:** Mở danh sách các trang Facebook nhận phim.
-4. **`Chạy Ca AI`:** Bấm một cái để tất cả nhân sự AI tự rà soát bàn làm việc xem có tập phim nào đang chờ thì xử lý ngay.
-5. **`＋ Giao Phim Mới`** *(nút xanh lá)*: Mở phiếu giao đề bài làm một tập phim mới từ đầu.
-6. **Ô tròn góc phải (`Chủ tịch / Vũ CTO / Linh CEO / Anh Tuân`):** Hiển thị bạn đang đăng nhập ở ghế nào.
+3. **`Hướng dẫn`:** Mở ngay chính cuốn Cẩm nang kèm ảnh minh họa này trực tiếp trên màn hình Văn phòng ảo (bấm vào ảnh để phóng to).
+4. **`Kênh Page`:** Mở danh sách các trang Facebook nhận phim.
+5. **`Chạy Ca AI`:** Bấm một cái để tất cả nhân sự AI tự rà soát bàn làm việc xem có tập phim nào đang chờ thì xử lý ngay.
+6. **`＋ Giao Phim Mới`** *(nút xanh lá)*: Mở phiếu giao đề bài làm một tập phim mới từ đầu.
+7. **Ô tròn góc phải (`Chủ tịch / Vũ CTO / Linh CEO / Anh Tuân`):** Hiển thị bạn đang đăng nhập ở ghế nào.
 
 ---
 
@@ -77,18 +78,18 @@ Khi bấm nút **`Bảng Dây Chuyền 6 Trạm`** ở thanh trên cùng, màn h
 
 ### Cách đọc màu sắc và thanh lọc
 - Ngay dưới thanh tiêu đề có 3 nút lọc nhanh: **`Đang chạy`** | **`Cần người duyệt`** *(có chấm vàng báo số bài chờ sếp)* | **`Đã xong`**. Bên phải là ô chọn thị trường (`Việt Nam` / `Mỹ`), chọn Page và ô gõ tìm tên phim.
-- **Cột viền thường (Trạm 1, 3, 5):** Nhân sự AI tự chạy.
-- **Cột viền vàng `Cổng Người` (Trạm 2, 4, 6):** Điểm chốt bắt buộc người thật kiểm tra và bấm nút cho qua.
+- **Cột viền thường (Trạm 1, 3, 5):** Nhân sự AI tự chạy hoàn toàn.
+- **Cột viền vàng `Cổng Người` (Trạm 2, 4, 6):** Luôn chạy theo nguyên tắc **2 vòng duyệt — AI duyệt vòng 1 tự động, Con người chốt vòng cuối**. Ngay khi tập phim vừa lọt vào bất kỳ cổng nào, nhân sự AI phụ trách cổng đó lập tức chấm điểm, kiểm tra rủi ro và điền sẵn **Phiếu AI Duyệt Vòng 1**; Sếp chỉ việc đọc tóm tắt rồi bấm nút quyết định cuối cùng.
 
 ### Ý nghĩa 6 Trạm từ trái sang phải
 1. **Trạm 1 — Săn Xu Hướng** *(Minh VN & Vân US)*: Tìm chủ đề nóng và viết ra 3 phương án mở màn 3 giây đầu. Có nút **`Quét Radar`** để quét kênh đối thủ/hội nhóm và nút **`Gọi AI Trạm 1`**.
-2. **Trạm 2 · Cổng Người 1 — Duyệt Concept**: Nơi Sếp duyệt ý tưởng trước khi tốn công quay phim.
+2. **Trạm 2 · Cổng Người 1 — Duyệt Concept** *(AI duyệt vòng 1 → Sếp chốt)*: Ngay khi ý tưởng vào Trạm 2, **Trợ lý Điều phối AI** tự động kiểm tra luật xanh bật kiếm tiền, độ sắc của mở màn 3 giây đầu, nhắc bài học cũ trong Bộ nhớ và gợi ý đội sản xuất + Page đích. Sếp xem phiếu chấm của AI rồi bấm chốt trước khi tốn công quay phim.
 3. **Trạm 3 — Sản Xuất 5 Khâu**: Trên mỗi thẻ phim có **5 vạch xanh nhỏ** ứng với 5 bước tự động:
    `1. Viết kịch bản (Hạnh/Khôi)` → `2. Chia 20 cảnh trục 180° (Đức)` → `3. Khóa gương mặt & trang phục (Nhi)` → `4. Quay AI & giọng nói (Kiên)` → `5. Ghép nhạc & phụ đề (Chi)`.
    Khi Máy Chủ đang quay, thẻ phim hiện thanh chạy `%` trực tiếp (ví dụ `74%`).
-4. **Trạm 4 · Cổng Người 2 — Kiểm Duyệt QA**: An QA & Linh Cute chấm điểm kỹ thuật + an toàn bật kiếm tiền, sau đó chờ Sếp xem tận mắt video để bấm **Duyệt**.
+4. **Trạm 4 · Cổng Người 2 — Kiểm Duyệt QA** *(AI duyệt vòng 1 → Sếp chốt)*: Ngay khi Máy Chủ quay dựng xong 100%, **An QA & Linh Cute BKT** tự động chạy kiểm tra khung dọc, giọng nói, phụ đề, ảnh bìa và chính sách bật kiếm tiền. Tập nào lỗi, AI tự trả về đúng khâu ở Trạm 3 sửa lại; tập nào đạt vòng 1, AI đính kèm **Phiếu Đạt Vòng 1** để Sếp xem tận mắt video rồi bấm **Duyệt**.
 5. **Trạm 5 — Đăng Page Giờ Vàng** *(Thủy VN & Lan US)*: Xếp lịch giờ vàng và giữ nguyên gói sạch gồm video, ảnh bìa, phụ đề, lời đăng.
-6. **Trạm 6 · Cổng Người 3 — Số Liệu 72h & Series** *(Thảo 72h)*: Báo cáo lượt xem sau 24h và 72h để Sếp chốt **Làm tiếp tập sau**, **Đổi góc**, hoặc **Dừng**.
+6. **Trạm 6 · Cổng Người 3 — Số Liệu 72h & Series** *(AI duyệt vòng 1 → Sếp chốt)*: Ngay khi tập phim vào Trạm 6 hoặc cập nhật lượt xem 24h/72h, **Thảo Số liệu & Trợ lý Điều phối AI** tự so với mức trung bình của Page, chọn sẵn đề xuất (**Làm tiếp** / **Đổi góc** / **Dừng**) và điền sẵn tên + hướng cho tập kế tiếp để Sếp duyệt 1 chạm.
 
 ---
 
@@ -96,14 +97,18 @@ Khi bấm nút **`Bảng Dây Chuyền 6 Trạm`** ở thanh trên cùng, màn h
 
 Khi bấm vào bất kỳ tập phim nào (từ cột **`Đang Chạy Trong Xưởng`** bên Zalo hoặc nút **`Chi tiết →`** / **`Duyệt ngay →`** trên Bảng 6 Trạm), ngăn làm việc bên phải sẽ mở ra gọn gàng trong 1 tầm mắt:
 
-![Ngăn chi tiết tập phim với thanh hành trình 6 bước và khung xem Video](./docs/huong-dan/03-ngan-chi-tiet-tap-phim.png)
+![Ngăn chi tiết tập phim với thanh hành trình 6 bước, Phiếu AI Duyệt Vòng 1 và khung xem Video](./docs/huong-dan/03-ngan-chi-tiet-tap-phim.png)
 
 1. **Thanh Hành Trình 6 Bước trên cùng:** Nhìn 1 giây biết ngay tập phim đã đi qua những bước nào (tích xanh `✓`), hiện đang dừng ở **Bước mấy/6** (ô sáng nổi bật) và **Mục tiêu bước này** cần làm gì.
 2. **Khung xem Video thành phẩm:** Bấm nút **Play** để xem trực tiếp hình ảnh, khớp miệng, âm thanh; bấm **`Tải MP4`** hoặc **`Phụ đề .SRT`** nếu muốn tải về máy.
-3. **Nút hành động chính đặt ngay dưới video (không phải cuộn dài):**
-   - **Nếu phim đạt yêu cầu:** Bấm thẳng nút màu vàng to **`Duyệt Cho Đăng Page →`** (tại Bước 2 là **`Duyệt Ý Tưởng & Đưa Vào Xưởng Quay →`**).
-   - **Nếu phim có lỗi cần sửa lại:** Bấm mở dòng **`Phim có lỗi cần sửa lại? Bấm mở để trả về xưởng ▾`** ngay bên dưới → chọn đúng 1 trong 5 khâu lỗi (`1. Lời thoại`, `2. Góc máy 180°`, `3. Mặt & bối cảnh`, `4. Quay & giọng nói`, `5. Nhạc & phụ đề`), gõ 1 dòng chỗ cần sửa rồi bấm **`Gửi Trả Về Xưởng Sửa`**.
-4. **Phần mở rộng gọn ở đáy ngăn:** `Trao đổi nhanh trên tập phim` và `Lịch sử chuyển trạm` được gập gọn — chỉ mở ra khi bạn cần xem thêm.
+3. **Phiếu `AI DUYỆT VÒNG 1` đặt ngay trên nút duyệt (có mặt đủ ở cả Trạm 2, Trạm 4 và Trạm 6):**
+   - Hiện nhãn xanh **`Đạt chuẩn vòng 1 ✓`** (hoặc nhãn vàng **`Cần Sếp lưu ý`** nếu phát hiện điểm cần xem kỹ) kèm danh sách các mục AI đã tự kiểm tra sẵn và đề xuất hướng xử lý cho Sếp.
+   - Nếu là tập phim cũ chưa có phiếu chấm, nút **`Cho [Tên AI] duyệt vòng 1 ngay`** sẽ hiện sẵn để Sếp bấm gọi AI kiểm tra tức thì.
+4. **Nút hành động chính của Con người đặt ngay bên dưới:**
+   - **Tại Trạm 2:** Bấm **`Duyệt Ý Tưởng & Đưa Vào Xưởng Quay →`**.
+   - **Tại Trạm 4:** Nếu phim đạt, bấm thẳng nút màu vàng to **`Duyệt Cho Đăng Page →`**. Nếu phim có lỗi cần sửa lại, bấm mở dòng **`Phim có lỗi cần sửa lại? Bấm mở để trả về xưởng ▾`** → chọn đúng 1 trong 5 khâu lỗi (`1. Lời thoại`, `2. Góc máy 180°`, `3. Mặt & bối cảnh`, `4. Quay & giọng nói`, `5. Nhạc & phụ đề`), gõ 1 dòng chỗ cần sửa rồi bấm **`Gửi Trả Về Xưởng Sửa`**.
+   - **Tại Trạm 6:** AI đã điền sẵn lựa chọn (`Làm tiếp` / `Đổi góc` / `Dừng`), tên tập sau và hướng triển khai — Sếp chỉ việc xem lại rồi bấm **`Chốt Quyết Định 72h →`**.
+5. **Phần mở rộng gọn ở đáy ngăn:** `Trao đổi nhanh trên tập phim` và `Lịch sử chuyển trạm` được gập gọn — chỉ mở ra khi bạn cần xem thêm.
 
 ---
 

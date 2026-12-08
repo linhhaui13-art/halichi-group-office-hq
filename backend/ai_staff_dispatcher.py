@@ -897,7 +897,9 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                 )
             else:
                 tag = "[CEO Co-Pilot · Đã thẩm định]"
-                if not has_recent_bot_comment(r, tag):
+                from core.gate_prereview import build_gate1_ai_review
+                g1_rev = build_gate1_ai_review({**r, "page": best_page, "producer": producer})
+                if not has_recent_bot_comment(r, tag) or not r.get("aiGateReview"):
                     api_post(
                         "/api/write",
                         {
@@ -909,6 +911,7 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                                 "filmDuration": dur,
                                 "scriptMode": sc_mode,
                                 "feedback": ceo_brief,
+                                "aiGateReview": g1_rev,
                             },
                         },
                     )
@@ -967,11 +970,17 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                 )
             else:
                 tag = "[CEO Co-Pilot · Đề xuất 72h]"
-                if not has_recent_bot_comment(r, tag):
+                from core.gate_prereview import build_gate3_ai_review
+                g3_rev = build_gate3_ai_review(r, records)
+                if not has_recent_bot_comment(r, tag) or not r.get("aiGateReview"):
+                    api_post(
+                        "/api/write",
+                        {"id": rid, "action": "save", "data": {"aiGateReview": g3_rev}},
+                    )
                     add_record_comment(
                         rid,
-                        "Linh",
-                        f"{tag} Dựa trên phân tích của Thảo, kiến nghị chọn '{rec_dec}' (Bài kế tiếp: '{next_title}'). Chờ Chủ dự án Ethan bấm chốt.",
+                        "Trợ lý Điều phối AI",
+                        f"{tag} Dựa trên phân tích của Thảo, kiến nghị chọn '{rec_dec}' (Bài kế tiếp: '{next_title}'). Chờ Sếp bấm chốt.",
                     )
                     actions_done.append(
                         {
@@ -1650,12 +1659,19 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = False) -> list[dict]:
                         }
                     )
                 else:
+                    from core.gate_prereview import build_gate2_ai_review
+                    g2_rev = build_gate2_ai_review(passed=True, metrics=metrics, cue_count=cue_cnt)
                     api_post(
                         "/api/write",
                         {
                             "id": rid,
                             "action": "substep",
-                            "data": {"feedback": cert, "substep": 3, "stepName": "Ra quyết định Duyệt / Trả sửa"},
+                            "data": {
+                                "feedback": cert,
+                                "substep": 3,
+                                "stepName": "Ra quyết định Duyệt / Trả sửa",
+                                "aiGateReview": g2_rev,
+                            },
                         },
                     )
                     actions_done.append(
