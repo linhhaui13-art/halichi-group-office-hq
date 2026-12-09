@@ -639,9 +639,7 @@ class IncidentHealer:
             })
             inc["updatedAt"] = utc_now_iso()
 
-            channels = [src_room]
-            if assigned == "khang" and src_room != "6":
-                channels.append("6")
+            channels = ["6"]
             self._save_incident_and_emit(
                 inc,
                 post_message_to=channels if attempt_no == 1 else [],
@@ -666,9 +664,7 @@ class IncidentHealer:
         })
         inc["updatedAt"] = utc_now_iso()
 
-        channels = [src_room, "hq"]
-        if assigned == "khang" and src_room != "6":
-            channels.append("6")
+        channels = ["6"]
         alert_text = f"Sếp ơi, em vừa kiểm tra giúp {src_name} — có chỗ này cần Sếp chốt giúp em:"
         self._save_incident_and_emit(
             inc,
@@ -750,9 +746,7 @@ class IncidentHealer:
         })
         learned = self.record_vaccine(inc, note)
         vac_suffix = " (Khang đã ghi vào Sổ Vắc-xin Hệ Thống để không lặp lại lỗi này.)" if learned else ""
-        channels = [] if silent_chat else [str(inc.get("sourceRoom") or "1")]
-        if not silent_chat and inc.get("assignedStaff") == "khang" and "6" not in channels:
-            channels.append("6")
+        channels = [] if silent_chat else ["6"]
         self._save_incident_and_emit(
             inc,
             post_message_to=channels,

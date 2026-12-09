@@ -240,8 +240,9 @@ class JavisChatHub:
                     for x in incidents_list
                     if x.get("status") == "awaiting_human"
                     and (
-                        str(x.get("sourceRoom") or "") == clean_channel
-                        or (clean_channel in ("6", "hq", "dm:khang") and x.get("assignedStaff") == "khang")
+                        clean_channel == "6"
+                        or str(x.get("sourceRoom") or "") == clean_channel
+                        or (clean_channel in ("hq", "dm:khang") and x.get("assignedStaff") == "khang")
                         or (clean_channel == f"dm:{x.get('sourceStaff')}")
                     )
                 ),

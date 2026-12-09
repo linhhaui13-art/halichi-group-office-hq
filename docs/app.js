@@ -821,7 +821,7 @@ function showIncidentPopup(inc) {
   if (alertMode === 'silent') return;
   if (alertMode === 'awaiting_only' && inc.status !== 'awaiting_human') return;
   const isWait = inc.status === 'awaiting_human';
-  const chTarget = String(inc.sourceRoom || '6');
+  const chTarget = '6';
   el.className = `zalo-inc-popup ${isWait ? '' : 'is-healing'}`;
   el.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -1183,19 +1183,13 @@ function renderZaloWorkspace(opts = {}) {
   const urgentFilms = allFilms.filter(needsHumanApproval);
   const runningFilms = allFilms.filter((r) => !isCompletedFilm(r) && !needsHumanApproval(r));
 
-  // 1. Left Column: Zalo Contact & Group Directory (bubble urgent incident rooms to top)
+  // 1. Left Column: Zalo Contact & Group Directory (incidents route ONLY to Room 6 · Khang KT)
   const incForChan = (chKey) => {
-    const match = (x) =>
-      String(x.sourceRoom || '') === chKey ||
-      (chKey === '6' && x.assignedStaff === 'khang') ||
-      (chKey === 'hq' && x.status === 'awaiting_human') ||
-      chKey === `dm:${x.sourceStaff}` ||
-      chKey === `dm:${x.assignedStaff}`;
-    const list = incidents.filter(match);
+    if (chKey !== '6') return { awaiting: 0, healing: 0, resolved: 0 };
     return {
-      awaiting: list.filter((x) => x.status === 'awaiting_human').length,
-      healing: list.filter((x) => x.status === 'auto_healing').length,
-      resolved: list.filter((x) => x.status === 'resolved').length,
+      awaiting: incidents.filter((x) => x.status === 'awaiting_human').length,
+      healing: incidents.filter((x) => x.status === 'auto_healing').length,
+      resolved: incidents.filter((x) => x.status === 'resolved').length,
     };
   };
 
@@ -1210,7 +1204,12 @@ function renderZaloWorkspace(opts = {}) {
   const groupBtns = sortedGroups.map((g) => {
     const msgs = roomChats[g.key] || [];
     const last = msgs[msgs.length - 1];
-    const preview = last ? `${last.by}: ${last.text}` : g.sub;
+    const lastTxt = last
+      ? /^\s*\[BÁO CÁO SỰ CỐ/i.test(String(last.text || ''))
+        ? 'Cần Sếp xác nhận hướng xử lý sự cố'
+        : cleanHumanChatText(last.text)
+      : '';
+    const preview = last ? `${last.by}: ${lastTxt}` : g.sub;
     const incSt = incForChan(g.key);
     const statusCls = incSt.awaiting > 0 ? 'has-inc-awaiting' : incSt.healing > 0 ? 'has-inc-healing' : '';
     const incBadge =
@@ -1281,7 +1280,7 @@ function renderZaloWorkspace(opts = {}) {
           .slice(0, 6)
           .map((inc) => {
             const isWait = inc.status === 'awaiting_human';
-            return `<button type="button" class="mini-list-row" style="width:100%;text-align:left;flex-direction:column;align-items:flex-start;gap:4px" data-jump-inc-chan="${esc(String(inc.sourceRoom || '6'))}">
+            return `<button type="button" class="mini-list-row" style="width:100%;text-align:left;flex-direction:column;align-items:flex-start;gap:4px" data-jump-inc-chan="6">
               <div style="width:100%;display:flex;justify-content:space-between;align-items:center;font-size:11px">
                 <strong>${esc(inc.id)} · ${esc(inc.assignedName || 'Khang KT')}</strong>
                 <span class="inc-status-pill ${isWait ? 'is-awaiting' : 'is-healing'}">${isWait ? 'Chờ chốt' : 'Đang tự cứu'}</span>
