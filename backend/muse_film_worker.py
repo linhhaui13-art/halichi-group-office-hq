@@ -441,7 +441,7 @@ def set_producer_seat_mode(producer_name: str, mode: str = "working"):
 
 
 def build_fallback_plan_from_record(rec: dict) -> dict:
-    dur_code = rec.get("filmDuration") or "short_6"
+    dur_code = rec.get("filmDuration") or "full_20"
     target_cnt = 20 if dur_code == "full_20" else (10 if dur_code == "medium_10" else 6)
     market = rec.get("market") or "Việt Nam"
     producer = (rec.get("producer") or "Hành").strip()

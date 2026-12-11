@@ -720,7 +720,7 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
                 str((matched_sig or {}).get("post_url") or (matched_sig or {}).get("source_url") or "").strip()
             )
             core_topic, full_notes = synthesize_research_brief(r, person_name, staff_key=staff_key)
-            dur = r.get("filmDuration") or "short_6"
+            dur = r.get("filmDuration") or "full_20"
 
             # Step through Kanban 0 -> 1 -> 2 -> 3 & save enriched research package
             api_post(
@@ -850,7 +850,7 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
             best_page = select_best_page_for_key(r.get("title") or "", r.get("notes") or "", mkt, r.get("page") or "")
             page_slug = ensure_page_slug(best_page, mkt)
             producer, reason = choose_optimal_producer(r, records)
-            dur = r.get("filmDuration") or "short_6"
+            dur = r.get("filmDuration") or "full_20"
             sc_mode = r.get("scriptMode") or "antigravity_ai"
             prod_lesson = _recall_staff_lesson(producer, best_page, mkt, r.get("title") or "")
             mem_clause = f" Lưu ý Sổ tay riêng của {producer}: {prod_lesson}" if prod_lesson else ""

@@ -543,7 +543,7 @@ class JavisChatHub:
                 "market": market,
                 "page": page_name,
                 "pageSlug": page_slug,
-                "filmDuration": "short_6",
+                "filmDuration": "full_20",
                 "scriptMode": "antigravity_ai",
                 "researcher": AI_PERSONA_LABELS[scout_sk],
                 "producer": AI_PERSONA_LABELS["khoi" if is_us else "hanh"],

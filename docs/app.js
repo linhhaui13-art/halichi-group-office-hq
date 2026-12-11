@@ -155,9 +155,9 @@ const STATIONS = [
 ];
 
 const FILM_DURATION_OPTS = [
-  ['short_6', 'Ngắn (~30s · 6 cảnh)'],
-  ['medium_10', 'Vừa (~60s · 10 cảnh)'],
   ['full_20', 'Chuẩn (~120s · 20 cảnh)'],
+  ['medium_10', 'Vừa (~60s · 10 cảnh)'],
+  ['short_6', 'Ngắn (~30s · 6 cảnh)'],
 ];
 
 const SCRIPT_MODE_OPTS = [
@@ -2520,7 +2520,7 @@ function renderRecordStageControls(r) {
               <label class="field-label"><span>Nhân sự săn ý tưởng</span>
                 <input name="researcher" value="${esc(r.researcher || 'Minh Xu hướng Việt')}" required>
               </label>
-              ${selectKvField('filmDuration', 'Thời lượng phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
+              ${selectKvField('filmDuration', 'Thời lượng phim', FILM_DURATION_OPTS, r.filmDuration || 'full_20')}
             </div>
             <label class="field-label"><span>Link video / bài tham khảo</span>
               <input type="url" name="source" value="${esc(r.source || '')}" placeholder="https://...">
@@ -2550,7 +2550,7 @@ function renderRecordStageControls(r) {
         <input type="hidden" name="page" value="${esc(defaultPage1)}">
         <input type="hidden" name="producer" value="${esc(defaultProducer1)}">
         <input type="hidden" name="scriptMode" value="${esc(r.scriptMode || 'antigravity_ai')}">
-        ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
+        ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'full_20')}
         <label class="field-label"><span>Ghi chú dặn dò cho tổ sản xuất (hoặc lý do nếu trả lại)</span>
           <textarea name="feedback" rows="2" placeholder="VD: Làm căng hơn cảnh mở đầu, không để thoại dài dòng...">${esc(r.feedback || '')}</textarea>
         </label>
@@ -2992,7 +2992,7 @@ function renderDrawer() {
         </div>
         <div class="field-grid-2">
           ${pageDatalistField('page', 'Page đích nhận phim', '')}
-          ${selectKvField('filmDuration', 'Thời lượng dự kiến', FILM_DURATION_OPTS, 'short_6')}
+          ${selectKvField('filmDuration', 'Thời lượng dự kiến', FILM_DURATION_OPTS, 'full_20')}
         </div>
         <label class="field-label"><span>Link video / bài viết tham chiếu (nếu có)</span>
           <input type="url" name="source" placeholder="https://...">
@@ -3152,16 +3152,6 @@ function renderDrawer() {
       : '<div class="station-empty">Chưa có hồ sơ nào. Sếp thêm bộ <strong>1 Via – 1 Tài khoản Muse – 1 Page</strong> đầu tiên ở khung bên dưới nhé.</div>';
 
     bodyEl.innerHTML = `
-      <div class="s4-shield-banner">
-        <strong>🛡️ 2 lớp bảo vệ đang tích hợp tự động cho từng trình duyệt hồ sơ trên Máy Chủ:</strong>
-        <div class="doc-brief-badges">
-          <span class="doc-brief-badge is-green">1. Đổi thông tin thiết bị riêng cho từng hồ sơ</span>
-          <span class="doc-brief-badge is-green">2. Chặn rò rỉ địa chỉ mạng thật</span>
-          <span class="doc-brief-badge">Trình duyệt: ${esc(station4Meta.chromeLabel || 'Google Chrome riêng biệt')}</span>
-        </div>
-        <div style="font-size:12px;color:#94a3b8">Mỗi hồ sơ lưu bộ nhớ đăng nhập ở thư mục riêng biệt hoàn toàn — không bao giờ dính chéo tài khoản giữa các Page. Sau khi đăng nhập xong trên cửa sổ Chrome của Máy Chủ, Sếp bấm vào nhãn trạng thái để đánh dấu <strong>Đã đăng nhập</strong>.</div>
-      </div>
-
       <div class="drawer-section">
         <h3>Danh sách hồ sơ đang có (${station4Profiles.length})</h3>
         ${cardsHtml}

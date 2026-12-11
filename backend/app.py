@@ -57,6 +57,7 @@ from core.telegram_bridge import TelegramOfficeBridge
 from core.incident_healer import IncidentHealer
 from core.station_review_hub import publish_station_review_to_chat
 from core.station4_profiles import Station4ProfileManager
+from core.station4_muse_autoconnect import run_station4_autoconnect_agent
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
@@ -358,6 +359,7 @@ class VirtualOfficeApp:
         self.javis_chat = JavisChatHub(self)
         self.healer = IncidentHealer(self)
         self.station4_profiles = Station4ProfileManager(ROOT_DIR)
+        self._s4_connect_tasks: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
         self._incident_tg_task: asyncio.Task | None = None
         self._radar_live_status: dict = {
             "running": False,
@@ -1378,7 +1380,7 @@ class VirtualOfficeApp:
                 "market": r.get("market"),
                 "page": r.get("page"),
                 "producer": r.get("producer"),
-                "filmDuration": r.get("filmDuration") or "short_6",
+                "filmDuration": r.get("filmDuration") or "full_20",
                 "scriptMode": r.get("scriptMode") or "antigravity_ai",
                 "notes": r.get("notes"),
                 "feedback": r.get("feedback"),
@@ -1777,7 +1779,7 @@ class VirtualOfficeApp:
                 "market": mkt,
                 "page": def_page,
                 "pageSlug": seed_slug,
-                "filmDuration": "short_6",
+                "filmDuration": "full_20",
                 "scriptMode": "antigravity_ai",
                 "researcher": res_who,
                 "producer": "Khôi Biên kịch Mỹ" if mkt == "Nước ngoài" else "Hạnh Biên kịch Việt",
@@ -1870,7 +1872,7 @@ class VirtualOfficeApp:
                     "market": mkt,
                     "page": pg_name,
                     "pageSlug": pg_slug,
-                    "filmDuration": str(data.get("filmDuration") or "short_6"),
+                    "filmDuration": str(data.get("filmDuration") or "full_20"),
                     "scriptMode": "antigravity_ai",
                     "researcher": res_name,
                     "producer": prod_raw,
@@ -2230,7 +2232,7 @@ class VirtualOfficeApp:
                 "market": mkt,
                 "page": target.get("page") or "",
                 "pageSlug": target.get("pageSlug") or "",
-                "filmDuration": target.get("filmDuration") or "short_6",
+                "filmDuration": target.get("filmDuration") or "full_20",
                 "scriptMode": target.get("scriptMode") or "antigravity_ai",
                 "researcher": res_person,
                 "producer": def_prod,
@@ -3344,7 +3346,7 @@ class VirtualOfficeApp:
                     "market": mkt,
                     "page": target.get("page") or "",
                     "pageSlug": target.get("pageSlug") or "",
-                    "filmDuration": target.get("filmDuration") or "short_6",
+                    "filmDuration": target.get("filmDuration") or "full_20",
                     "scriptMode": target.get("scriptMode") or "antigravity_ai",
                     "researcher": res_person,
                     "producer": def_prod,
@@ -4005,11 +4007,84 @@ class VirtualOfficeApp:
         await self.broadcast("station4_profiles_updated", payload)
         return web.json_response({**res, "profiles": payload["profiles"]})
 
+    def _stop_s4_autoconnect_task(self, profile_id: str) -> None:
+        pair = self._s4_connect_tasks.pop(profile_id, None)
+        if not pair:
+            return
+        task, ev = pair
+        ev.set()
+        if not task.done():
+            task.cancel()
+
+    def _start_s4_autoconnect_task(self, profile_id: str, cdp_port: int, page_name: str) -> None:
+        self._stop_s4_autoconnect_task(profile_id)
+        if cdp_port <= 0:
+            return
+        ev = asyncio.Event()
+
+        async def _on_update(patch: dict) -> None:
+            self.station4_profiles.patch_profile_runtime(profile_id, patch)
+            await self.broadcast("station4_profiles_updated", self.station4_profiles.list_payload())
+
+        async def _runner() -> None:
+            try:
+                await run_station4_autoconnect_agent(
+                    profile_id=profile_id,
+                    cdp_port=cdp_port,
+                    page_name=page_name,
+                    on_update=_on_update,
+                    stop_event=ev,
+                )
+            except asyncio.CancelledError:
+                pass
+            finally:
+                cur = self._s4_connect_tasks.get(profile_id)
+                if cur and cur[1] is ev:
+                    self._s4_connect_tasks.pop(profile_id, None)
+
+        task = asyncio.create_task(_runner())
+        self._s4_connect_tasks[profile_id] = (task, ev)
+
+    async def handle_station4_open_and_connect(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được mở hồ sơ trình duyệt."}, status=403)
+        body = await request.json()
+        pid = str(body.get("id") or "").strip()
+        if not pid:
+            pg = str(body.get("pageName") or "").strip()
+            mkt = str(body.get("market") or "Việt Nam").strip()
+            prof = self.station4_profiles.quick_get_or_create_for_page(pg, mkt)
+            pid = prof["id"]
+        else:
+            prof = next((p for p in self.station4_profiles.list_payload().get("profiles", []) if p.get("id") == pid), None)
+            if not prof:
+                return web.json_response({"ok": False, "error": "Không tìm thấy hồ sơ trình duyệt này."}, status=404)
+
+        try:
+            res = await asyncio.to_thread(self.station4_profiles.launch_profile, pid, "both")
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+        cdp_port = int(res.get("cdpPort") or 0)
+        page_name = str((res.get("profile") or prof).get("pageName") or "")
+        self.station4_profiles.patch_profile_runtime(
+            pid,
+            {
+                "autoConnectState": "waiting_login",
+                "autoConnectMsg": "Đã mở trình duyệt riêng trên Máy Chủ — mời Sếp đăng nhập Facebook Via & Muse, AI sẽ tự gửi lệnh và bấm Kết nối ngay sau đó!",
+            },
+        )
+        self._start_s4_autoconnect_task(pid, cdp_port, page_name)
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({**res, "profiles": payload["profiles"]})
+
     async def handle_station4_profiles_close(self, request: web.Request) -> web.Response:
         if not self._can_manage_station4_profiles(request):
             return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được đóng trình duyệt hồ sơ."}, status=403)
         body = await request.json()
         pid = str(body.get("id") or "").strip()
+        self._stop_s4_autoconnect_task(pid)
         closed = await asyncio.to_thread(self.station4_profiles.close_profile, pid)
         payload = self.station4_profiles.list_payload()
         await self.broadcast("station4_profiles_updated", payload)
@@ -4167,6 +4242,7 @@ class VirtualOfficeApp:
         app.router.add_post("/api/station4/profiles/status", self.handle_station4_profiles_status)
         app.router.add_post("/api/station4/profiles/delete", self.handle_station4_profiles_delete)
         app.router.add_post("/api/station4/profiles/launch", self.handle_station4_profiles_launch)
+        app.router.add_post("/api/station4/profiles/open-and-connect", self.handle_station4_open_and_connect)
         app.router.add_post("/api/station4/profiles/close", self.handle_station4_profiles_close)
         app.router.add_post("/api/script-approve", self.handle_script_approve)
         app.router.add_post("/api/script-rewrite", self.handle_script_rewrite)
