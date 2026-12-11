@@ -468,6 +468,15 @@ def set_seat_mode(room_idx: int, seat_id: str, mode: str):
         pass
 
 
+def _human_title(r: dict) -> str:
+    raw = str((r or {}).get("title") or "").strip()
+    if "|" in raw:
+        parts = [p.strip() for p in raw.split("|") if p.strip()]
+        if parts:
+            raw = parts[-1]
+    return raw or "tập phim mới"
+
+
 def add_room_chat(room_idx: int, author: str, text: str):
     try:
         api_post("/api/hub", {"action": "add_chat", "room": str(room_idx), "by": author, "text": text, "aiGenerated": True})
@@ -694,7 +703,7 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
         return []
 
     set_seat_mode(1, seat_id, "working")
-    add_room_chat(1, person_name, f"Đang bóc tách tín hiệu Radar Kép (Page Reels + Hội Nhóm) & chuẩn hóa {len(my_cards)} hồ sơ Key {target_market}...")
+    add_room_chat(1, person_name, f"Em đang xem lại {len(my_cards)} ý tưởng mới quét về để lọc ra các chủ đề hấp dẫn nhất trình Sếp nhé...")
     actions_done = []
 
     try:
@@ -780,7 +789,7 @@ def run_researcher(staff_key: str, state: dict) -> list[dict]:
                 0,
                 rid,
                 f"Trình Concept [{rid}]",
-                f"@Linh CEO: {person_name} đã đóng gói Concept '{core_topic}' ({mkt}) cho Page {best_page}, mời chị duyệt!",
+                f"@Linh CEO: Em vừa tổng hợp xong ý tưởng \"{_human_title(r)}\" cho trang {best_page}, mời chị và Sếp xem duyệt nhé!",
             )
             actions_done.append(
                 {
@@ -884,7 +893,7 @@ def run_ceo_linh(state: dict, auto_approve: bool = False) -> list[dict]:
                     2,
                     rid,
                     f"Giao Kịch bản [{rid}]",
-                    f"@{producer}: Đã duyệt Key [{rid}] cho Page {best_page}. Lên Kịch bản 5 nhịp (substep 0) ngay nhé!",
+                    f"@{producer}: Tập \"{_human_title(r)}\" cho trang {best_page} đã được duyệt rồi, em bắt tay viết kịch bản ngay nhé!",
                 )
                 actions_done.append(
                     {
@@ -1137,7 +1146,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                     2,
                     rid,
                     f"Kịch bản {len(scenes)} cảnh → Vũ",
-                    f"@Vũ Đạo diễn: {person_name} đã hoàn tất Kịch bản 5 nhịp ({len(scenes)} cảnh · {engine_label}) cho [{rid}], mời Vũ rà nhịp thoại & khóa góc máy 180°!",
+                    f"@Đức Đạo diễn: Em đã viết xong kịch bản ({len(scenes)} cảnh) cho tập \"{_human_title(r)}\", nhờ anh Đức rà lại mạch thoại và chia góc máy giúp em nhé!",
                 )
                 actions_done.append(
                     {
@@ -1199,7 +1208,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                     2,
                     rid,
                     f"Shotlist 180° [{rid}] → Nhi",
-                    f"@Nhi Mỹ thuật: {peer_note}Vũ đã khóa trục 180° & 2 góc Cam A/B cho [{rid}], mời Nhi khóa DNA & Safe Zone!",
+                    f"@Nhi Mỹ thuật: Anh đã chia xong góc quay cho tập \"{_human_title(r)}\", nhờ Nhi chốt tạo hình nhân vật và khung hình chuẩn để vào quay nhé!",
                 )
                 actions_done.append(
                     {
@@ -1242,7 +1251,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                     2,
                     rid,
                     f"DNA & SafeZone [{rid}] → Tuân",
-                    f"@Tuân Quay AI: Nhi đã khóa bảng DNA nhân vật & lưới Safe Zone 9:16 (X:120–885, Y:288–1248) cho [{rid}], mời Tuân bấm máy Muse!",
+                    f"@Kiên Quay AI: Em đã chuẩn bị xong tạo hình và khung hình chuẩn cho tập \"{_human_title(r)}\", mời Kiên bắt đầu quay phim nhé!",
                 )
                 actions_done.append(
                     {
@@ -1307,7 +1316,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                         2,
                         rid,
                         f"Tiền kỳ Muse [{rid}] → Chi",
-                        f"@Chi Hậu kỳ: Tuân đã khóa cấu hình Muse & giọng Hz cho [{rid}] (chế độ --no-muse), mời Chi chốt khung Hậu kỳ!",
+                        f"@Chi Hậu kỳ: Mình đã chuẩn bị xong phần quay và giọng lồng tiếng cho tập \"{_human_title(r)}\", bàn giao Chi dựng hậu kỳ nhé!",
                     )
                     actions_done.append(
                         {
@@ -1349,7 +1358,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                         3,
                         rid,
                         f"Bản Master [{rid}] → Phòng QA",
-                        f"@An Kiểm duyệt Kỹ thuật: Chi đã hoàn tất bản Master 9:16 (-14 LUFS, phụ đề Y<=1200px) cho [{rid}], chuyển Phòng 3 kiểm định!",
+                        f"@An Kiểm duyệt Kỹ thuật: Em đã dựng xong bản hoàn chỉnh (hình dọc, âm thanh và phụ đề rõ nét) cho tập \"{_human_title(r)}\", chuyển sang tổ kiểm duyệt xem giúp em nhé!",
                     )
                     actions_done.append(
                         {
@@ -1371,7 +1380,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
                         add_room_chat(
                             2,
                             person_name,
-                            f"✅ [{rid}] Đã thông suốt 5/5 trạm Phòng Sản xuất (Hạnh/Khôi → Vũ → Nhi → Tuân → Chi). Sẵn sàng render video Master!",
+                            f"Tập \"{_human_title(r)}\" đã xong trọn vẹn phần tiền kỳ, sẵn sàng bấm quay và dựng hoàn chỉnh rồi ạ!",
                         )
                     actions_done.append(
                         {
@@ -1551,7 +1560,7 @@ def run_qa_an(state: dict) -> list[dict]:
                 3,
                 rid,
                 f"Cổng Kỹ thuật [{rid}] → Linh Cute",
-                f"@Linh Cute Kiểm duyệt BKT: {tech_summary} Mời Linh Cute kiểm tiếp chính sách BKT & Caption!",
+                f"@Linh Cute Kiểm duyệt BKT: Em đã kiểm tra xong phần kỹ thuật cho tập '{_human_title(r)}' (" + (f"dài khoảng {int(round(float(metrics.get('duration') or 0)))} giây, hình ảnh, tiếng nói và ảnh bìa đều đạt chuẩn" if not tech_issues else "còn vài chỗ cần chỉnh: " + "; ".join(tech_issues[:2])) + "). Nhờ Linh Cute xem tiếp nội dung và chính sách đăng bài nhé!",
             )
             actions_done.append(
                 {
@@ -1647,7 +1656,7 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = False) -> list[dict]:
                         4,
                         rid,
                         f"QA PASS [{rid}] → {pub_label}",
-                        f"@{pub_label}: An & Linh Cute đã duyệt PASS 2 cổng cho [{rid}] ({metrics.get('duration')}s), mời lên lịch Giờ vàng!",
+                        f"@{pub_label}: Tập \"{_human_title(r)}\" đã kiểm duyệt đạt cả hình ảnh, âm thanh lẫn chính sách rồi nhé, mời bạn chuẩn bị lời dẫn và lên lịch đăng giờ vàng!",
                     )
                     actions_done.append(
                         {
@@ -1716,7 +1725,7 @@ def run_qa_linhcute(state: dict, auto_forward_pass: bool = False) -> list[dict]:
                     2,
                     rid,
                     f"QA Trả sửa [{rid}] → {rework_target_label}",
-                    f"@{rework_target_label}: ⚠ Trả sửa [{rid}] ({rework_tag}): {all_issues[0]}. Đã ghi bài học vào sổ tay riêng!",
+                    f"@{rework_target_label}: Tập \"{_human_title(r)}\" chưa đạt kiểm duyệt ở chỗ: {all_issues[0]}. Nhờ bạn sửa lại rồi gửi kiểm tra lại giúp mình nhé!",
                 )
                 actions_done.append(
                     {
@@ -1840,7 +1849,7 @@ def run_publisher(staff_key: str, state: dict) -> list[dict]:
                     5,
                     rid,
                     f"Đã đăng [{rid}] → Thảo đo 24h/72h",
-                    f"@Thảo Số liệu: {person_name} đã xuất bản [{rid}] lên {target_page}, nhờ Thảo đo Retention 24h/72h!",
+                    f"@Thảo Số liệu: Mình vừa đăng tập \"{_human_title(r)}\" lên trang {target_page} rồi nhé, nhờ Thảo theo dõi lượt xem và tỉ lệ giữ chân sau 24h và 72h nha!",
                 )
                 actions_done.append(
                     {
@@ -1998,7 +2007,7 @@ def run_analyst_thao(state: dict) -> list[dict]:
                     0,
                     rid,
                     f"Báo cáo 72h [{rid}] → Linh CEO",
-                    f"@Linh CEO: Thảo đã chốt số liệu 72h cho [{rid}] ({int(v72_num):,} views → {verdict}), mời chị quyết định Series!",
+                    f"@Linh CEO: Em đã tổng hợp xong kết quả sau 3 ngày của tập \"{_human_title(r)}\" (đạt {int(v72_num):,} lượt xem — {verdict}), mời chị và Sếp chốt hướng làm tập tiếp theo nhé!",
                 )
                 actions_done.append(
                     {

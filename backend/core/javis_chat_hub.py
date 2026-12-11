@@ -447,17 +447,17 @@ class JavisChatHub:
         # ------------------------------------------------------------------
         # TOOL 4: Enqueue Video Render on Master Server ("quay video HL-...", "render HL-...")
         # ------------------------------------------------------------------
-        if matched_rec and re.search(r"\b(quay video|quay bài|quay ngay|dựng video|render)\b", lower_txt):
+        if matched_rec and re.search(r"\b(sản xuất video|sản xuất phim|quay video|quay bài|quay ngay|dựng video|render)\b", lower_txt):
             rec_id = str(matched_rec["id"])
             if human_role == "human_qa":
-                rep = await self._emit_reply(state, clean_channel, "tuan", "Hàng đợi Quay Video do GĐ Sản xuất Tuân, CEO hoặc CTO điều phối.")
+                rep = await self._emit_reply(state, clean_channel, "tuan", "Hàng đợi Sản xuất Video do GĐ Sản xuất Tuân, CEO hoặc CTO điều phối.")
                 return {"ok": True, "humanMessage": human_msg, "replies": [rep], "toolResult": {"tool": "enqueue_render", "executed": False}}
             if int(matched_rec.get("stage") or 0) < 2 and not (is_root_architect or human_role == "human_ceo"):
                 rep = await self._emit_reply(
                     state,
                     clean_channel,
                     "tuan",
-                    f"Tập [{rec_id}] đang ở Cổng 1 chờ duyệt Concept — duyệt xong em sẽ đưa vào máy quay ngay!",
+                    f"Tập phim \"{str(matched_rec.get('title') or 'mới').strip()}\" đang chờ Sếp duyệt ý tưởng — duyệt xong em sẽ đưa vào sản xuất ngay nhé!",
                     action_card=build_record_action_card(matched_rec),
                 )
                 return {"ok": True, "humanMessage": human_msg, "replies": [rep], "toolResult": {"tool": "enqueue_render", "executed": False}}
@@ -471,7 +471,7 @@ class JavisChatHub:
                 state,
                 clean_channel,
                 "tuan",
-                f"Đã đưa [{rec_id}] vào Hàng đợi Quay Video trên Máy Chủ ({pos_txt}). Xong 4 tệp sạch em sẽ đẩy thẳng lên Cổng 2!",
+                f"Đã đưa tập phim \"{str(refreshed.get('title') or matched_rec.get('title') or 'mới').strip()}\" vào hàng đợi Sản xuất Video trên Máy Chủ ({pos_txt}). Khi làm xong em sẽ gửi thẳng sang tổ kiểm duyệt nhé!",
                 action_card=build_record_action_card(refreshed),
             )
             return {"ok": True, "humanMessage": human_msg, "replies": [rep], "toolResult": {"tool": "enqueue_render", "executed": True, "recordId": rec_id, "job": job}}

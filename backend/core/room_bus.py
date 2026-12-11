@@ -66,16 +66,16 @@ STAFF_ROLE_HINTS: dict[str, str] = {
     "van": "bản địa hoá xung đột Mỹ (Prenup, Trust Fund, HOA) và lên Concept US",
     "hanh": "dựng kịch bản văn học 5 nhịp Nhân–Quả và gọt 20 câu thoại 10–18 từ",
     "khoi": "viết kịch bản 5 nhịp tiếng Anh Mỹ tự nhiên 10–16 words/cảnh",
-    "vu": "chia Shotlist 20 cảnh trục 180°, Cam A 60mm + Cam B 85mm Axial Punch-In",
-    "nhi": "khóa DNA nhân vật, ánh sáng High-Key và lưới Safe Zone 1080x1920",
-    "tuan": "điều phối 5 tài khoản Muse I2V (1 account/diễn viên) và khóa giọng tần số Hz",
-    "chi": "dựng nhịp 15–30 CPM, chuẩn âm lượng -14 LUFS và đặt phụ đề Y<=1200px",
-    "an": "kiểm định kỹ thuật khung dọc 9:16, Safe Zone, Lip-sync và sóng âm RMS",
+    "vu": "chia cảnh quay hợp lý, đổi góc máy mượt mà để không bị loạn hướng nhìn",
+    "nhi": "tạo hình nhân vật thống nhất, ánh sáng đẹp mắt và khung hình gọn gàng",
+    "tuan": "quay dựng hình ảnh chuyển động tự nhiên và giữ giọng nói nhân vật đồng nhất",
+    "chi": "dựng phim nhịp nhanh gọn, cân bằng âm thanh dễ nghe và xếp phụ đề rõ nét",
+    "an": "kiểm tra kỹ hình ảnh dọc, bố cục chữ, khớp miệng và âm thanh rõ ràng",
     "linhcute": "kiểm duyệt chính sách xanh Bật Kiếm Tiền Facebook Reels và sức giữ chân 3s đầu",
     "thuy": "tối ưu Caption kéo bình luận và xếp lịch Giờ vàng chuỗi Page Việt",
     "lan": "tối ưu Caption tiếng Anh và xếp lịch Giờ vàng EST/PST chuỗi Page Ngoại",
     "thao": "đo kiểm 3s Hook Rate, 15s Drop-off, Completion Rate mốc 24h/72h",
-    "khang": "chẩn đoán sự cố hệ thống bằng bộ kỹ năng obra/superpowers, tự sơ cứu an toàn 2 vòng, ghi Sổ Vắc-xin và trình Thẻ Quyết Định 1 chạm",
+    "khang": "kiểm tra sự cố kỹ thuật, tự sửa lỗi nhanh và báo cáo ngắn gọn dễ hiểu cho Sếp",
 }
 
 ALL_GROUP_TOKENS = frozenset({"all", "caphong", "ca-phong", "hop", "hopphong", "team", "moinguoi"})
@@ -171,7 +171,7 @@ def _fallback_dialogue_reply(
     card_clause = ""
     if active_cards:
         c0 = active_cards[0]
-        card_clause = f" Với hồ sơ [{c0.get('id')}] ({str(c0.get('title') or '')[:48]}),"
+        card_clause = f" Với tập phim \"{str(c0.get('title') or 'mới')[:60]}\","
     mem_clause = f" Đã đối chiếu sổ tay: {top_rule[:95]}." if top_rule else ""
 
     if prev_reply is not None:
@@ -230,7 +230,7 @@ async def run_bounded_room_dialogue(
         chat_transcript = "\n".join(f"- {m.get('by')}: {m.get('text')}" for m in recent_msgs)
         cards_summary = (
             "\n".join(
-                f"- [{c.get('id')}] {c.get('title')} (stage={c.get('stage')}, substep={c.get('substep', 0)}, producer={c.get('producer')})"
+                f"- Tập phim \"{c.get('title')}\" (phụ trách: {c.get('producer') or 'tổ sản xuất'})"
                 for c in active_cards
             )
             or "Hiện phòng chưa có thẻ hồ sơ đang neo."
@@ -268,7 +268,7 @@ async def run_bounded_room_dialogue(
             f"Hồ sơ đang nằm tại phòng:\n{cards_summary}\n\n"
             f"Lịch sử hội thoại gần nhất trong phòng:\n{chat_transcript}\n\n"
             f"Yêu cầu phản hồi với tư cách {STAFF_LABELS.get(sk, sk)}:\n"
-            f"- Trả lời thẳng trọng tâm trong 2–3 câu ngắn gọn, đúng vai trò chuyên môn, không chào hỏi rườm rà.\n"
+            f"- Nói chuyện bằng văn nói tiếng Việt đời thường, tự nhiên, dễ hiểu; TUYỆT ĐỐI KHÔNG viết mã nội bộ ([HL-...], [M-...]) hay thông số kỹ thuật khô khan (PASS, RMS, LUFS, 720x1280, substep). Luôn gọi phim bằng tên tiếng Việt.\n"
             f"- {peer_instruction}\n"
         )
 

@@ -1102,6 +1102,37 @@ function cleanIdeaTitle(rawTitle) {
   return s || 'Ý tưởng phim mới';
 }
 
+function humanizeStaffChatText(raw) {
+  let s = String(raw || '');
+  if (!s) return s;
+  // Replace [HL-XXXXXX] / [M-102] / [THU-XX] codes with the real film's Vietnamese title
+  const recMap = new Map();
+  (items || []).forEach((r) => {
+    if (r && r.id) recMap.set(String(r.id).toUpperCase(), cleanIdeaTitle(r.title));
+  });
+  s = s.replace(/\[((?:HL|M|THU)-[A-Za-z0-9_-]{2,20})\]/gi, (_, code) => {
+    const nm = recMap.get(String(code).toUpperCase());
+    return nm ? `"${nm}"` : 'tập phim này';
+  });
+  // Translate legacy coded QA / Post-production lines into natural everyday Vietnamese
+  s = s.replace(
+    /\[Cổng 1 Kỹ thuật\s*[·-]\s*An PASS\]\s*Khung\s*\d+x\d+\s*\(([\d.]+)s,\s*RMS=\d+\),\s*ảnh bìa chuẩn\./gi,
+    (_, sec) => {
+      const secs = Math.round(Number(sec) || 0);
+      const durTxt = secs >= 60 ? `${Math.floor(secs / 60)} phút ${secs % 60 ? (secs % 60) + ' giây' : ''}`.trim() : `${secs} giây`;
+      return `Em đã kiểm tra xong phần kỹ thuật (video dài ${durTxt}, hình ảnh, âm thanh và ảnh bìa đều đạt chuẩn).`;
+    }
+  );
+  s = s.replace(/hoàn tất bản Master 9:16\s*\(-14 LUFS,\s*phụ đề Y<=1200px\)\s*cho/gi, 'dựng xong bản hoàn chỉnh (hình dọc, âm thanh và phụ đề rõ nét) cho');
+  s = s.replace(/Đã duyệt PASS hồ sơ\s+(.+?)\s*\(([\d.]+)s\)\s*chuyển sang Phòng Vận hành Page\.?/gi, (_, name, sec) => {
+    return `Đã duyệt đạt chuẩn ${name} (dài ${Math.round(Number(sec) || 0)} giây) và chuyển sang tổ đăng bài rồi nhé.`;
+  });
+  s = s.replace(/\s*\(substep\s*\d+\)/gi, '');
+  s = s.replace(/chuyển Phòng 3 kiểm định!?/gi, 'chuyển sang tổ kiểm duyệt xem giúp em nhé!');
+  s = s.replace(/Mời Linh Cute kiểm tiếp chính sách BKT\s*&\s*Caption!?/gi, 'Nhờ Linh Cute xem tiếp nội dung và chính sách đăng bài nhé!');
+  return s;
+}
+
 function cleanHumanChatText(raw) {
   let s = String(raw || '');
   s = s.replace(/\(chi tiết nhật ký:[\s\S]*?\)\.?/gi, '');
@@ -1112,6 +1143,260 @@ function cleanHumanChatText(raw) {
   s = s.replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '');
   s = s.replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,;:!?]|$)/g, '$1$2');
   return s.replace(/\s{2,}/g, ' ').trim();
+}
+
+function splitLongParagraphs(text, maxChars = 260) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+  const sentences = clean.split(/(?<=[.!?…])\s+/).filter(Boolean);
+  if (sentences.length <= 2) return [clean];
+  const paras = [];
+  let buf = '';
+  for (const sent of sentences) {
+    if (buf && (buf.length + sent.length > maxChars)) {
+      paras.push(buf.trim());
+      buf = sent;
+    } else {
+      buf = buf ? `${buf} ${sent}` : sent;
+    }
+  }
+  if (buf.trim()) paras.push(buf.trim());
+  return paras;
+}
+
+function renderStructuredNotesDoc(rawNotes) {
+  const text = String(rawNotes || '').trim();
+  if (!text) return '';
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+
+  let headKicker = '';
+  const headBadges = [];
+  let startIdx = 0;
+
+  // Parse top header line e.g. "[Radar Kép Phòng 1 · Minh Xu hướng Việt] Điểm Radar: 88/100 (Hạng S) · Tập đơn 60–90s"
+  if (/^\[/.test(lines[0])) {
+    const first = lines[0];
+    const mHead = first.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (mHead) {
+      const whoRaw = mHead[1].replace(/Radar Kép Phòng \d+\s*[·-]\s*/i, '').trim();
+      headKicker = whoRaw ? `Tổng hợp bởi ${whoRaw}` : 'Hồ sơ ý tưởng phim';
+      const restParts = mHead[2].split(/\s*[·|]\s*/).map((p) => p.trim()).filter(Boolean);
+      restParts.forEach((p) => {
+        if (/điểm/i.test(p)) {
+          headBadges.push({ text: p.replace(/Điểm Radar:/i, 'Điểm tiềm năng:'), cls: 'is-gold' });
+        } else {
+          headBadges.push({ text: p, cls: '' });
+        }
+      });
+      startIdx = 1;
+    }
+  }
+
+  // Group into bullet sections ("• Label: Content" + continuation lines such as 1) 2) 3))
+  const sections = [];
+  for (let i = startIdx; i < lines.length; i++) {
+    const ln = lines[i];
+    if (/^[•\-–]\s*/.test(ln)) {
+      const stripped = ln.replace(/^[•\-–]\s*/, '').trim();
+      const colonIdx = stripped.indexOf(':');
+      if (colonIdx > 1 && colonIdx < 80 && !/^https?:\/\//i.test(stripped)) {
+        sections.push({
+          rawLabel: stripped.slice(0, colonIdx).trim(),
+          lines: [stripped.slice(colonIdx + 1).trim()].filter(Boolean),
+        });
+      } else {
+        sections.push({ rawLabel: '', lines: [stripped] });
+      }
+    } else if (sections.length) {
+      sections[sections.length - 1].lines.push(ln);
+    } else {
+      sections.push({ rawLabel: '', lines: [ln] });
+    }
+  }
+
+  const friendlyEmotion = (val) =>
+    val
+      .replace(/Adrenaline\s*(?:->|→)\s*Dopamine/gi, 'Kịch tính, căng thẳng đầu phim → Hả hê, thỏa mãn cuối phim')
+      .replace(/Cortisol\s*(?:->|→)\s*Dopamine/gi, 'Ức chế, hồi hộp đầu phim → Giải tỏa, hả hê cuối phim')
+      .replace(/Empathy\s*(?:->|→)\s*Dopamine/gi, 'Đồng cảm sâu sắc → Hả hê, ấm lòng cuối phim')
+      .replace(/Curiosity\s*(?:->|→)\s*Dopamine/gi, 'Tò mò ngay đầu phim → Bất ngờ, thỏa mãn cuối phim')
+      .replace(/->/g, '→');
+
+  const friendlySafetyLabel = (token) => {
+    const t = token.replace(/^\[|\]$/g, '').trim();
+    if (/originality/i.test(t)) return '✓ Nội dung làm mới 100%';
+    if (/zero\s*bait/i.test(t)) return '✓ Không câu tương tác phản cảm';
+    if (/copyright|bản quyền/i.test(t)) return '✓ Không vướng bản quyền';
+    if (/bkt|monetiz|policy|chính sách|safe/i.test(t)) return '✓ An toàn bật kiếm tiền';
+    return '✓ ' + t.replace(/:\s*PASS\b/gi, '').trim();
+  };
+
+  const renderSectionHtml = (sec) => {
+    const lbl = sec.rawLabel;
+    const joined = sec.lines.join('\n').trim();
+    if (!lbl && !joined) return '';
+
+    // 1. Nguồn tham khảo & tương tác
+    if (/nguồn thật/i.test(lbl)) {
+      const parts = joined.split(/\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
+      const urls = [];
+      const metrics = [];
+      const textParts = [];
+      parts.forEach((p) => {
+        if (/^https?:\/\//i.test(p)) {
+          urls.push(p);
+        } else if (/bình luận|cảm xúc|lượt xem|chia sẻ/i.test(p)) {
+          p.split(/\s*[·]\s*/).forEach((m) => m.trim() && metrics.push(m.trim()));
+        } else {
+          textParts.push(p.replace(/^Hợp lưu:\s*/i, '').trim());
+        }
+      });
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Nguồn tham khảo &amp; Mức độ quan tâm</div>
+        <div class="doc-brief-body">
+          ${textParts.length ? `<p>${esc(textParts.join(' · '))}</p>` : ''}
+          ${
+            urls.length || metrics.length
+              ? `<div class="doc-brief-meta">
+                  ${metrics.map((m) => `<span class="doc-brief-badge">${esc(m)}</span>`).join('')}
+                  ${urls
+                    .map(
+                      (u) =>
+                        `<a class="doc-brief-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer">↗ Xem bài gốc trên Facebook</a>`
+                    )
+                    .join('')}
+                </div>`
+              : ''
+          }
+        </div>
+      </div>`;
+    }
+
+    // 2. Sức hút & Chủ đề tranh luận
+    if (/tín hiệu thắng|hormone/i.test(lbl)) {
+      const parts = joined.split(/\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Sức hút &amp; Chủ đề dễ gây tranh luận</div>
+        <div class="doc-brief-body">
+          ${parts
+            .map((p) => {
+              const cleanP = friendlyEmotion(p);
+              if (/^Tranh luận/i.test(cleanP)) {
+                const q = cleanP.replace(/^Tranh luận[^:]*:\s*/i, '').trim();
+                return `<p><strong>Câu hỏi kéo bình luận:</strong> ${esc(q)}</p>`;
+              }
+              return `<p><strong>Mạch cảm xúc:</strong> ${esc(cleanP)}</p>`;
+            })
+            .join('')}
+        </div>
+      </div>`;
+    }
+
+    // 3. Khung cốt truyện (Naked Engine)
+    if (/naked engine/i.test(lbl)) {
+      const arrowSplit = joined.split(/\s*(?:->|→)\s*/);
+      const beforeSteps = (arrowSplit[0] || '')
+        .split(/\s*\+\s*/)
+        .map((s) => s.replace(/^\[|\]$/g, '').trim())
+        .filter(Boolean);
+      const ending = (arrowSplit.slice(1).join(' → ') || '').replace(/^\[|\]$/g, '').trim();
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Diễn biến chính của tập phim</div>
+        <div class="doc-brief-steps">
+          ${beforeSteps
+            .map(
+              (st, idx) =>
+                `<div class="doc-brief-step"><b>${idx + 1}</b><span>${esc(st)}</span></div>`
+            )
+            .join('')}
+          ${
+            ending
+              ? `<div class="doc-brief-step is-end"><b>Kết</b><span>${esc(ending)}</span></div>`
+              : ''
+          }
+        </div>
+      </div>`;
+    }
+
+    // 4. Chi tiết mở màn giây đầu
+    if (/đạo cụ mỏ neo/i.test(lbl)) {
+      const cleaned = joined.replace(/,?\s*mở ra ở 0\.0s/i, ' (xuất hiện ngay giây đầu tiên)');
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Hình ảnh gây chú ý ngay giây đầu tiên</div>
+        <div class="doc-brief-body"><p>${esc(cleaned)}</p></div>
+      </div>`;
+    }
+
+    // 5. 3 gợi ý câu mở đầu (Hook)
+    if (/phương án hook/i.test(lbl)) {
+      const opts = sec.lines
+        .map((l) => l.replace(/^\d+\s*[).:-]\s*/, '').trim())
+        .filter(Boolean);
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">3 gợi ý câu mở đầu (3 giây đầu phim)</div>
+        <ol class="doc-brief-list">
+          ${opts.map((o) => `<li>${esc(o)}</li>`).join('')}
+        </ol>
+      </div>`;
+    }
+
+    // 6. Nội dung kịch bản làm mới
+    if (/góc tái tạo|original/i.test(lbl)) {
+      const cleanedText = joined
+        .replace(/^Hợp lưu Page x Nhóm,\s*/i, '')
+        .replace(/^Hợp lưu[^,]*,\s*/i, '');
+      const capText = cleanedText ? cleanedText[0].toUpperCase() + cleanedText.slice(1) : '';
+      const paras = splitLongParagraphs(capText, 240);
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Nội dung kịch bản làm mới 100%</div>
+        <div class="doc-brief-story">
+          ${paras.map((p) => `<p>${esc(p)}</p>`).join('')}
+        </div>
+      </div>`;
+    }
+
+    // 7. Kiểm tra an toàn đăng bài
+    if (/chốt 4 lớp|xanh bkt/i.test(lbl)) {
+      const tokens = joined.split(/\s*[·|]\s*/).map((t) => t.trim()).filter(Boolean);
+      return `<div class="doc-brief-sec">
+        <div class="doc-brief-label">Kiểm tra an toàn trước khi sản xuất</div>
+        <div class="doc-brief-badges">
+          ${tokens.map((t) => `<span class="doc-brief-badge is-green">${esc(friendlySafetyLabel(t))}</span>`).join('')}
+        </div>
+      </div>`;
+    }
+
+    // Fallback for any other section / plain manual notes
+    const paras = sec.lines.flatMap((l) => splitLongParagraphs(l, 260));
+    return `<div class="doc-brief-sec">
+      ${lbl ? `<div class="doc-brief-label">${esc(lbl)}</div>` : ''}
+      <div class="doc-brief-body">
+        ${paras.map((p) => `<p>${esc(p)}</p>`).join('')}
+      </div>
+    </div>`;
+  };
+
+  const sectionsHtml = sections.map(renderSectionHtml).filter(Boolean).join('');
+  return `<div class="doc-brief">
+    ${
+      headKicker || headBadges.length
+        ? `<div class="doc-brief-head">
+            ${headKicker ? `<div class="doc-brief-kicker">${esc(headKicker)}</div>` : ''}
+            ${
+              headBadges.length
+                ? `<div class="doc-brief-badges">${headBadges
+                    .map((b) => `<span class="doc-brief-badge ${b.cls}">${esc(b.text)}</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+          </div>`
+        : ''
+    }
+    ${sectionsHtml}
+  </div>`;
 }
 
 function renderInlineZaloActionCard(card) {
@@ -1232,7 +1517,7 @@ function renderInlineZaloActionCard(card) {
       }
       ${
         stg === 2
-          ? `<button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-rq-enqueue="${esc(card.recordId)}" data-rq-fallback="1" ${canControlRenderQueue() ? '' : 'disabled'}>Quay Video</button>`
+          ? `<button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-rq-enqueue="${esc(card.recordId)}" data-rq-fallback="1" ${canControlRenderQueue() ? '' : 'disabled'}>Sản xuất Video</button>`
           : ''
       }
       <button type="button" style="padding:5px 10px;font-size:12px" data-open-record="${esc(card.recordId)}">Chi tiết</button>
@@ -1274,7 +1559,7 @@ function renderZaloWorkspace(opts = {}) {
     const lastTxt = last
       ? /^\s*\[BÁO CÁO SỰ CỐ/i.test(String(last.text || ''))
         ? 'Cần Sếp xác nhận hướng xử lý sự cố'
-        : cleanHumanChatText(last.text)
+        : humanizeStaffChatText(cleanHumanChatText(last.text))
       : '';
     const preview = last ? `${last.by}: ${lastTxt}` : g.sub;
     const incSt = incForChan(g.key);
@@ -1472,7 +1757,7 @@ function renderZaloWorkspace(opts = {}) {
               ? 'Sếp ơi, em vừa kiểm tra xong — có chỗ này cần Sếp chốt giúp em:'
               : isIncCard
                 ? cleanHumanChatText(m.text)
-                : m.text;
+                : humanizeStaffChatText(m.text);
           return `<div class="zalo-bubble-row ${isHuman ? 'is-human' : 'is-ai'}">
             <span class="zalo-avatar ${isHuman ? 'hq' : m.staffKey === 'khang' ? 'tech' : ''}">${esc(avCode)}</span>
             <div class="zalo-bubble">
@@ -1875,32 +2160,23 @@ function renderRecordStageControls(r) {
   // Bước 2 (Stage 1: Cổng Người #1 — AI duyệt vòng 1 → Sếp chốt vòng cuối)
   if (stg === 1) {
     const canApprove1 = checkPermission('ceo');
+    const defaultPage1 = r.page || r.aiGateReview?.suggestedPage || '';
+    const defaultProducer1 = r.producer || r.aiGateReview?.suggestedProducer || producers[0] || 'Hạnh Biên kịch Việt';
     return `<div class="drawer-section gate-highlight">
       <h3>Cổng Duyệt #1 · AI Thẩm Định Vòng 1 → Sếp Chốt Ý Tưởng</h3>
       ${renderAiGateReviewBox(r, 1, 0, canApprove1)}
-      ${r.notes ? `<div class="note-box">${esc(r.notes)}</div>` : ''}
+      ${r.notes ? renderStructuredNotesDoc(r.notes) : ''}
       ${!canApprove1 ? `<div class="note-box warn">Bước chốt cuối do <strong>Chủ tịch / Linh CEO / Vũ CTO</strong> bấm duyệt.</div>` : ''}
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
-        <div class="field-grid-2">
-          ${pageDatalistField('page', 'Page nhận phim', r.page || r.aiGateReview?.suggestedPage || '')}
-          ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
-        </div>
-        <label class="field-label"><span>Ghi chú dặn dò cho đội quay (hoặc lý do nếu trả lại)</span>
+        <input type="hidden" name="page" value="${esc(defaultPage1)}">
+        <input type="hidden" name="producer" value="${esc(defaultProducer1)}">
+        <input type="hidden" name="scriptMode" value="${esc(r.scriptMode || 'antigravity_ai')}">
+        ${selectKvField('filmDuration', 'Độ dài tập phim', FILM_DURATION_OPTS, r.filmDuration || 'short_6')}
+        <label class="field-label"><span>Ghi chú dặn dò cho tổ sản xuất (hoặc lý do nếu trả lại)</span>
           <textarea name="feedback" rows="2" placeholder="VD: Làm căng hơn cảnh mở đầu, không để thoại dài dòng...">${esc(r.feedback || '')}</textarea>
         </label>
-        <details class="drawer-disclosure">
-          <summary><span>Tùy chỉnh nâng cao (Người phụ trách · Chế độ đạo diễn)</span><span>▾</span></summary>
-          <div class="field-grid-2">
-            <label class="field-label"><span>Giao đầu mối sản xuất</span>
-              <select name="producer">
-                ${producers.map((p) => `<option ${sameName(p, r.producer || r.aiGateReview?.suggestedProducer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
-              </select>
-            </label>
-            ${selectKvField('scriptMode', 'Chế độ Đạo diễn', SCRIPT_MODE_OPTS, r.scriptMode || 'antigravity_ai')}
-          </div>
-        </details>
         <div class="action-row">
-          <button type="submit" name="action" value="forward" class="gate-cta" ${canApprove1 ? '' : 'disabled'}>Duyệt Ý Tưởng &amp; Đưa Vào Xưởng Quay →</button>
+          <button type="submit" name="action" value="forward" class="gate-cta" ${canApprove1 ? '' : 'disabled'}>Duyệt Ý Tưởng &amp; Đưa Vào Sản Xuất →</button>
           <button type="submit" name="action" value="back" ${canApprove1 ? '' : 'disabled'}>Trả lại viết thêm</button>
         </div>
       </form>
@@ -1926,8 +2202,8 @@ function renderRecordStageControls(r) {
         <div class="fc-bar-track" style="margin-bottom:8px"><div id="drawerRenderBarFill" class="fc-bar-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div></div>
         <div id="drawerRenderMsg" style="margin-bottom:10px;color:var(--text-muted)">${esc(jobMsg)}</div>
         <div class="action-row">
-          <button type="button" class="primary" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="0" ${canRender ? '' : 'disabled'}>Bắt đầu Quay Video</button>
-          <button type="button" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender ? '' : 'disabled'}>Tự viết kịch bản &amp; Quay</button>
+          <button type="button" class="primary" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="0" ${canRender ? '' : 'disabled'}>Bắt đầu Sản xuất Video</button>
+          <button type="button" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender ? '' : 'disabled'}>Tự viết kịch bản &amp; Sản xuất</button>
           ${
             activeJob?.status === 'queued'
               ? `<button type="button" class="danger" data-rq-cancel="${esc(activeJob.jobId)}" ${canRender ? '' : 'disabled'}>Hủy chờ</button>`
@@ -2158,43 +2434,16 @@ function renderDrawer() {
     }
     const stIdx = stationIndexForRecord(r);
     const st = STATIONS[stIdx];
-    headEl.innerHTML = `<div class="drawer-kicker">${esc(r.id)} · ${esc(st.stepLabel)}</div>
-      <h2 class="drawer-title">${esc(r.title)}</h2>
-      <p class="drawer-sub">Đang phụ trách: <strong>${esc(ownerDisplayName(r))}</strong> · Thị trường: ${esc(r.market || 'Việt Nam')}${r.page ? ` · Page: ${esc(r.page)}` : ''}</p>`;
-
-    const comments = r.comments || [];
-    const history = (r.history || []).slice().reverse();
+    headEl.innerHTML = `<div class="drawer-kicker">${esc(st.stepLabel)} · ${esc(r.market || 'Việt Nam')}</div>
+      <h2 class="drawer-title">${esc(cleanIdeaTitle(r.title))}</h2>
+      <p class="drawer-sub">Đang phụ trách: <strong>${esc(ownerDisplayName(r))}</strong>${r.page ? ` · Page: ${esc(r.page)}` : ''}</p>`;
 
     bodyEl.innerHTML = `
       ${renderRecordFlowStepper(r)}
       ${r.returned && r.feedback ? `<div class="note-box warn"><strong>Yêu cầu sửa lại:</strong> ${esc(r.feedback)}</div>` : ''}
       ${renderRecordVideoSection(r)}
       ${renderRecordStageControls(r)}
-      <details class="drawer-disclosure" ${comments.length ? 'open' : ''}>
-        <summary><span>Trao đổi nhanh trên tập phim (${comments.length})</span><span>▾</span></summary>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          ${
-            comments.length
-              ? `<div class="chat-feed">${comments
-                  .map(
-                    (c) =>
-                      `<div class="chat-msg"><strong>${esc(c.by)}:</strong> ${esc(c.text)}<small>${esc(fmt(c.t))}</small></div>`
-                  )
-                  .join('')}</div>`
-              : '<p style="font-size:12px;color:var(--text-dim)">Chưa có ghi chú trao đổi.</p>'
-          }
-          <form id="recCommentForm" data-id="${esc(r.id)}" class="chat-form">
-            <input name="text" aria-label="Ghi chú trao đổi trên tập phim" placeholder="Nhắn nhanh ghi chú cho ekip trên tập này…" required>
-            <button type="submit">Gửi</button>
-          </form>
-        </div>
-      </details>
-      <details class="drawer-disclosure">
-        <summary><span>Lịch sử chuyển trạm (${history.length})</span><span>▾</span></summary>
-        <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted)">
-          ${history.map((h) => `<div>• ${esc(h.msg)} · ${esc(fmt(h.t))}</div>`).join('')}
-        </div>
-      </details>
+      ${Number(r.stage || 0) >= 2 && r.notes ? `<details class="drawer-disclosure" open><summary><span>Nội dung ý tưởng &amp; kịch bản gốc</span><span>▾</span></summary>${renderStructuredNotesDoc(r.notes)}</details>` : ''}
     `;
     return;
   }
@@ -3301,7 +3550,7 @@ document.addEventListener('click', async (e) => {
         await api('film-trigger', { id: recId, mode: allowFb ? 'fallback' : 'auto' });
       }
       await sync();
-      toast('Đã đưa tập phim vào Hàng đợi Quay Video trên Máy Chủ.');
+      toast('Đã đưa tập phim vào hàng đợi Sản xuất Video trên Máy Chủ.');
     } catch (err) {
       toast('Lỗi xếp hàng quay: ' + err.message, { sticky: true });
     } finally {
