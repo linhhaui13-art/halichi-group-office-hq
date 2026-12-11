@@ -108,16 +108,16 @@ const STATIONS = [
     idx: 1,
     stepLabel: 'Trạm 2',
     title: 'Sản Xuất 5 Khâu',
-    sub: 'Kịch bản → 180° → DNA → Quay → Hậu kỳ',
+    sub: 'Kịch bản → Chia cảnh → Tạo hình → Sản xuất → Dựng phim',
     room: 2,
     isHumanGate: false,
     staffKeys: ['hanh', 'khoi', 'vu', 'nhi', 'tuan', 'chi'],
     substeps: [
-      '1. Kịch bản 5 nhịp',
-      '2. Shotlist 20 cảnh 180°',
-      '3. DNA & Keyframe',
-      '4. Quay AI Muse',
-      '5. Dựng -14 LUFS & SRT',
+      '1. Viết kịch bản',
+      '2. Chia cảnh quay',
+      '3. Tạo hình nhân vật',
+      '4. Sản xuất video & giọng',
+      '5. Dựng phim hoàn chỉnh',
     ],
   },
   {
@@ -348,6 +348,24 @@ function isCompletedFilm(r) {
   return Number(r.stage) === 6 && Boolean(r.decision);
 }
 
+function isHiddenInProductionStation(r) {
+  if (!r || Number(r.stage) !== 2) return false;
+  // Returned from Station 3 (QA error) MUST reappear in Station 2
+  if (r.returned) return false;
+  const st = String(r.autoJobStatus || '').toLowerCase();
+  const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
+  const isActivelyRunningOrQueued =
+    st === 'running' ||
+    st === 'queued' ||
+    rqJobs.some((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
+  if (isActivelyRunningOrQueued) return false;
+  // Hide videos already finished producing or parked idle at final step 5/5
+  if (st === 'done') return true;
+  if (Number(r.autoJobPct || 0) >= 100 && Boolean(r.draft)) return true;
+  if (effectiveSubstep(r) >= 4) return true;
+  return false;
+}
+
 function needsHumanApproval(r) {
   if (isExcludedRecord(r) || isCompletedFilm(r)) return false;
   const stg = Number(r.stage || 0);
@@ -481,7 +499,9 @@ function ownerDisplayName(r) {
 }
 
 function staffHoldingRecords(staffKey) {
-  return cleanFilmRecords().filter((r) => !isCompletedFilm(r) && activeStaffKeyForRecord(r) === staffKey);
+  return cleanFilmRecords().filter(
+    (r) => !isCompletedFilm(r) && !isHiddenInProductionStation(r) && activeStaffKeyForRecord(r) === staffKey
+  );
 }
 
 function cleanFilmRecords() {
@@ -1647,7 +1667,9 @@ function renderZaloWorkspace(opts = {}) {
 
   const allFilms = cleanFilmRecords();
   const urgentFilms = allFilms.filter(needsHumanApproval);
-  const runningFilms = allFilms.filter((r) => !isCompletedFilm(r) && !needsHumanApproval(r));
+  const runningFilms = allFilms.filter(
+    (r) => !isCompletedFilm(r) && !needsHumanApproval(r) && !isHiddenInProductionStation(r)
+  );
 
   // 1. Left Column: Zalo Contact & Group Directory (incidents route ONLY to Room 6 · Khang KT)
   const incForChan = (chKey) => {
@@ -1942,11 +1964,11 @@ function renderCardBodyMeta(r, stationIdx) {
     const renderLine =
       jobSt === 'running' || matchedJob?.status === 'running'
         ? `<div class="fc-progress-box">
-            <div>Đang quay/dựng tự động: <strong>${pct}%</strong></div>
+            <div>Đang sản xuất video: <strong>${pct}%</strong></div>
             <div class="fc-bar-track"><div class="fc-bar-fill" style="width:${Math.max(5, Math.min(100, pct))}%"></div></div>
           </div>`
         : jobSt === 'queued' || matchedJob?.status === 'queued'
-          ? `<div class="fc-progress-box">Đang xếp hàng chờ quay${matchedJob?.position ? ` (#${matchedJob.position})` : ''}</div>`
+          ? `<div class="fc-progress-box">Đang xếp hàng chờ sản xuất${matchedJob?.position ? ` (#${matchedJob.position})` : ''}</div>`
           : '';
     return `<div class="fc-page">Khâu ${sub + 1}/5 · ${esc(stepName)}</div>
       <div class="step-meter-5" aria-hidden="true">${bars}</div>
@@ -1983,15 +2005,14 @@ function renderFilmCard(r, stationIdx) {
   if (humanWait) {
     return `<div class="film-card needs-human ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-jump-record-chat="${esc(r.id)}" role="button" tabindex="0" style="cursor:pointer">
       <div class="fc-top">
-        <span>${esc(r.id)}</span>
+        <span>${esc(r.page || (isUs ? 'Phim Mỹ' : 'Phim Việt'))}</span>
         <span class="fc-badges">
           ${r.returned ? '<span class="badge ret">Trả sửa</span>' : ''}
           <span class="badge gate">Chờ duyệt</span>
           <span class="badge ${isUs ? 'us' : 'vn'}">${isUs ? 'US' : 'VN'}</span>
         </span>
       </div>
-      <div class="fc-title">${esc(r.title || 'Tập phim chưa đặt tên')}</div>
-      ${r.page ? `<div class="fc-page">Page: <strong>${esc(r.page)}</strong></div>` : ''}
+      <div class="fc-title">${esc(cleanIdeaTitle(r.title || 'Tập phim chưa đặt tên'))}</div>
       ${renderCardBodyMeta(r, stationIdx)}
       <div class="fc-foot" style="gap:6px">
         <span class="fc-owner">${esc(ownerDisplayName(r))}</span>
@@ -2005,15 +2026,14 @@ function renderFilmCard(r, stationIdx) {
 
   return `<button type="button" class="film-card ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-open-record="${esc(r.id)}">
     <div class="fc-top">
-      <span>${esc(r.id)}</span>
+      <span>${esc(r.page || (isUs ? 'Phim Mỹ' : 'Phim Việt'))}</span>
       <span class="fc-badges">
         ${r.returned ? '<span class="badge ret">Trả sửa</span>' : ''}
         ${isCompletedFilm(r) ? '<span class="badge done">Hoàn tất</span>' : ''}
         <span class="badge ${isUs ? 'us' : 'vn'}">${isUs ? 'US' : 'VN'}</span>
       </span>
     </div>
-    <div class="fc-title">${esc(r.title || 'Tập phim chưa đặt tên')}</div>
-    ${r.page ? `<div class="fc-page">Page: <strong>${esc(r.page)}</strong></div>` : ''}
+    <div class="fc-title">${esc(cleanIdeaTitle(r.title || 'Tập phim chưa đặt tên'))}</div>
     ${renderCardBodyMeta(r, stationIdx)}
     <div class="fc-foot">
       <span class="fc-owner">${esc(ownerDisplayName(r))}</span>
@@ -2028,7 +2048,11 @@ function renderPipelineBoard() {
   const visible = filteredBoardRecords();
 
   boardEl.innerHTML = STATIONS.map((st) => {
-    const colRecs = visible.filter((r) => stationIndexForRecord(r) === st.idx);
+    const colRecs = visible.filter((r) => {
+      if (stationIndexForRecord(r) !== st.idx) return false;
+      if (st.idx === 1 && pipeFilter !== 'done' && isHiddenInProductionStation(r)) return false;
+      return true;
+    });
     const urgentCnt = colRecs.filter(needsHumanApproval).length;
 
     const chipsHtml = st.staffKeys
@@ -2052,8 +2076,8 @@ function renderPipelineBoard() {
           </div>`
         : st.idx === 1
           ? `<div class="station-quick-bar">
-              <button type="button" data-ai-run-room="0" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
-              <button type="button" data-open-staff="linh:0">Bộ đàm</button>
+              <button type="button" data-ai-run-room="2" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
+              <button type="button" data-open-staff="hanh:2">Bộ đàm</button>
             </div>`
           : `<div class="station-quick-bar">
               <button type="button" data-ai-run-room="${st.room}" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm ${st.idx + 1}</button>
