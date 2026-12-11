@@ -396,7 +396,7 @@ async function jumpToRecordChat(recId) {
         Number(m.actionCard?.stage ?? -1) === Number(rec.stage || 0)
     );
     if (!hasReview) {
-      toast(`Đang gọi nhân sự AI gửi nhận xét cho [${recId}] vào nhóm chat…`);
+      toast(`Đang gọi nhân sự AI gửi nhận xét cho "${cleanIdeaTitle(rec.title)}" vào nhóm chat…`);
       try {
         await api('review-to-chat', { id: recId });
         _lastZaloStreamSig = '';
@@ -1093,6 +1093,15 @@ function resolveChannelMeta(chKey) {
   return ZALO_GROUP_CHANNELS[0];
 }
 
+function cleanIdeaTitle(rawTitle) {
+  let s = String(rawTitle || '').trim();
+  if (s.includes('|')) {
+    const parts = s.split('|').map((p) => p.trim()).filter(Boolean);
+    if (parts.length) s = parts[parts.length - 1];
+  }
+  return s || 'Ý tưởng phim mới';
+}
+
 function cleanHumanChatText(raw) {
   let s = String(raw || '');
   s = s.replace(/\(chi tiết nhật ký:[\s\S]*?\)\.?/gi, '');
@@ -1177,7 +1186,7 @@ function renderInlineZaloActionCard(card) {
   const liveRec = cleanFilmRecords().find((r) => r.id === card.recordId);
   const stg = liveRec ? Number(liveRec.stage || 0) : Number(card.stage || 0);
   const sub = liveRec ? effectiveSubstep(liveRec) : Number(card.substep || 0);
-  const title = liveRec?.title || card.title || card.recordId;
+  const title = cleanIdeaTitle(liveRec?.title || card.title || card.recordId);
   const page = liveRec?.page || card.page || '';
   const draftUrl = safeUrl(liveRec?.draft || card.draft || '');
   const hasMp4 = draftUrl && draftUrl !== '#' && (/\.mp4(\?|$)/i.test(draftUrl) || draftUrl.includes('/video-chinh.mp4'));
@@ -1192,7 +1201,7 @@ function renderInlineZaloActionCard(card) {
 
   return `<div class="zalo-action-card ${waitingGate ? 'needs-gate' : ''}" data-card-rec="${esc(card.recordId)}">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px">
-      <strong>[${esc(card.recordId)}] ${esc(page ? '· ' + page : '')}</strong>
+      <strong style="color:#94a3b8">${esc(page || 'Ý tưởng phim')}</strong>
       <span class="badge ${waitingGate ? 'gate' : 'vn'}">${esc(liveRec?.decision ? 'Đã chốt: ' + liveRec.decision : waitingGate ? 'Chờ Sếp chốt' : 'Đã chuyển bước tiếp')}</span>
     </div>
     <div style="font-weight:700;font-size:13px">${esc(title)}</div>
@@ -1368,10 +1377,10 @@ function renderZaloWorkspace(opts = {}) {
               .map(
                 (r) => `<div class="mini-list-row" style="align-items:flex-start;flex-direction:column;gap:5px">
                   <div style="width:100%;display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted)">
-                    <span>${esc(r.id)} · ${esc(STATIONS[stationIndexForRecord(r)].stepLabel)}</span>
+                    <span>${esc(r.page || STATIONS[stationIndexForRecord(r)].stepLabel)}</span>
                     <span class="badge gate">Chờ chốt</span>
                   </div>
-                  <strong style="font-size:12.5px">${esc(r.title)}</strong>
+                  <strong style="font-size:12.5px">${esc(cleanIdeaTitle(r.title))}</strong>
                   <div class="action-row" style="width:100%;flex-wrap:wrap">
                     <button type="button" class="primary" style="padding:4px 8px;font-size:11.5px" data-jump-record-chat="${esc(r.id)}">Đọc nhận xét &amp; Duyệt →</button>
                     <button type="button" style="padding:4px 8px;font-size:11.5px" data-open-record="${esc(r.id)}">Chi tiết</button>
@@ -3109,13 +3118,15 @@ document.addEventListener('click', async (e) => {
   }
   if (d.zaloQuickReject) {
     const recId = d.zaloQuickReject;
-    if (!confirm(`Loại bỏ ý tưởng ${recId} khỏi danh sách chờ duyệt?`)) return;
+    const recObj = cleanFilmRecords().find((x) => x.id === recId);
+    const ideaName = cleanIdeaTitle(recObj?.title || recId);
+    if (!confirm(`Loại bỏ ý tưởng "${ideaName}" khỏi danh sách chờ duyệt?`)) return;
     b.disabled = true;
     try {
       await api('write', { id: recId, action: 'delete' });
       _lastZaloStreamSig = '';
       await sync();
-      toast(`Đã loại bỏ ý tưởng ${recId}.`);
+      toast(`Đã loại bỏ ý tưởng "${ideaName}".`);
     } catch (err) {
       toast(err.message, { sticky: true });
     } finally {
@@ -3125,7 +3136,9 @@ document.addEventListener('click', async (e) => {
   }
   if (d.zaloQuickReturn) {
     const recId = d.zaloQuickReturn;
-    const reason = prompt(`Nhập lý do trả sửa tập ${recId} về Xưởng Sản Xuất:`);
+    const recObj = cleanFilmRecords().find((x) => x.id === recId);
+    const ideaName = cleanIdeaTitle(recObj?.title || recId);
+    const reason = prompt(`Nhập lý do trả sửa tập "${ideaName}" về Xưởng Sản Xuất:`);
     if (!reason || !reason.trim()) return;
     b.disabled = true;
     try {
@@ -3136,7 +3149,7 @@ document.addEventListener('click', async (e) => {
       });
       _lastZaloStreamSig = '';
       await sync();
-      toast(`Đã trả sửa ${recId} về Xưởng Sản Xuất.`);
+      toast(`Đã trả sửa tập "${ideaName}" về Xưởng Sản Xuất.`);
     } catch (err) {
       toast(err.message, { sticky: true });
     } finally {
@@ -3146,12 +3159,14 @@ document.addEventListener('click', async (e) => {
   }
   if (d.zaloDec72h && d.decVal) {
     const recId = d.zaloDec72h;
+    const recObj = cleanFilmRecords().find((x) => x.id === recId);
+    const ideaName = cleanIdeaTitle(recObj?.title || recId);
     b.disabled = true;
     try {
       await api('decision', { id: recId, decision: d.decVal, conclusion: `Chốt trực tiếp trong nhóm chat: ${d.decVal}` });
       _lastZaloStreamSig = '';
       await sync();
-      toast(`Đã chốt 72h cho ${recId}: ${d.decVal}.`);
+      toast(`Đã chốt 72h cho "${ideaName}": ${d.decVal}.`);
     } catch (err) {
       toast(err.message, { sticky: true });
     } finally {
@@ -3172,10 +3187,12 @@ document.addEventListener('click', async (e) => {
       });
       _lastZaloStreamSig = '';
       await sync();
+      const recObj = cleanFilmRecords().find((x) => x.id === recId);
+      const ideaName = cleanIdeaTitle(recObj?.title || recId);
       if (res?.toolResult?.executed === false) {
         toast(res?.replies?.[0]?.text || 'Chưa đủ quyền duyệt cổng này.', { sticky: true });
       } else {
-        toast(`Đã duyệt ${recId} sang trạm kế tiếp.`);
+        toast(`Đã duyệt "${ideaName}" sang trạm kế tiếp.`);
       }
     } catch (err) {
       toast(err.message, { sticky: true });

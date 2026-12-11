@@ -40,6 +40,15 @@ def _pick_reviewer_for_stage(record: dict, stage: int) -> str:
     return "thao"
 
 
+def _clean_idea_title(raw_title: str) -> str:
+    txt = str(raw_title or "").strip()
+    if "|" in txt:
+        parts = [p.strip() for p in txt.split("|") if p.strip()]
+        if parts:
+            txt = parts[-1]
+    return txt or "Ý tưởng phim mới"
+
+
 def _strip_md(txt: str) -> str:
     s = str(txt or "").replace("**", "").replace("__", "").replace("`", "")
     return " ".join(s.split()).strip()
@@ -197,16 +206,17 @@ async def publish_station_review_to_chat(office_app, record_id: str, force: bool
         f_recs[f_idx]["aiGateReview"] = base_rev
         rec = f_recs[f_idx]
 
+    idea_name = _clean_idea_title(str(rec.get("title") or ""))
     if stg <= 1:
-        opener = f"Sếp ơi, em vừa đọc và lọc lại ý tưởng Muse mới quét về — gửi Sếp nhận xét để chốt nhanh nhé:\n{ai_comment}"
+        opener = f"Sếp ơi, em vừa đọc và lọc lại ý tưởng \"{idea_name}\" — gửi Sếp nhận xét để chốt nhanh nhé:\n{ai_comment}"
     elif stg == 3:
-        opener = f"Sếp ơi, em và An vừa kiểm duyệt xong tập này — gửi Sếp xem video và chốt cho đăng nhé:\n{ai_comment}"
+        opener = f"Sếp ơi, em và An vừa kiểm duyệt xong tập \"{idea_name}\" — gửi Sếp xem video và chốt cho đăng nhé:\n{ai_comment}"
     elif stg == 4:
-        opener = f"Sếp ơi, tập này đã sang khâu lên sóng — em báo lịch dự kiến để Sếp nắm:\n{ai_comment}"
+        opener = f"Sếp ơi, tập \"{idea_name}\" đã sang khâu lên sóng — em báo lịch dự kiến để Sếp nắm:\n{ai_comment}"
     elif stg >= 5:
-        opener = f"Sếp ơi, đã có kết quả đo 72h — em gửi phân tích để Sếp chốt hướng làm tập tiếp nhé:\n{ai_comment}"
+        opener = f"Sếp ơi, tập \"{idea_name}\" đã có kết quả đo 72h — em gửi phân tích để Sếp chốt hướng làm tập tiếp nhé:\n{ai_comment}"
     else:
-        opener = f"Sếp ơi, em cập nhật tiến độ tập này ngay tại nhóm xưởng:\n{ai_comment}"
+        opener = f"Sếp ơi, em cập nhật tiến độ tập \"{idea_name}\" ngay tại nhóm xưởng:\n{ai_comment}"
 
     card = build_record_action_card(rec)
     card["aiReviewText"] = ai_comment
