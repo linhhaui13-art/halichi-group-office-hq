@@ -569,52 +569,73 @@ async def run_fleet_episode_shoot(
     toggle_muse_studio_accounts(tool_dir, all_ids, 0, muse_port)
     await asyncio.sleep(1.2)
 
+    blocked_acc_ids: set[int] = set()
     try:
-        # STAGE 1: Parallel Keyframes across ALL accounts x 3 tabs/account
-        pending_kfs = [j for j in kf_jobs if not Path(j["out_png"]).is_file()]
-        if pending_kfs:
+        # STAGE 1: Parallel Keyframes across ALL healthy accounts x 3 tabs/account (with dead-profile auto-failover!)
+        for kf_wave in range(4):
+            pending_kfs = [j for j in kf_jobs if not Path(j["out_png"]).is_file()]
+            if not pending_kfs:
+                break
+            healthy_kf_accs = [a for a in accounts if a.account_id not in blocked_acc_ids]
+            if not healthy_kf_accs:
+                raise RuntimeError("Không còn tài khoản Muse khả dụng nào trên Máy Chủ để vẽ Keyframes.")
             if progress_cb:
-                progress_cb(1, 18, f"Chặng 1/3 · Mở {len(accounts)*max_tabs_per_account} tab song song vẽ {len(pending_kfs)} Keyframes...")
-            buckets: dict[int, list[dict[str, Any]]] = {i: [] for i in range(len(accounts))}
+                progress_cb(
+                    1,
+                    18 + kf_wave * 6,
+                    f"Chặng 1/3 · Mở {len(healthy_kf_accs)*max_tabs_per_account} tab song song vẽ {len(pending_kfs)} Keyframes...",
+                )
+            buckets: dict[int, list[dict[str, Any]]] = {i: [] for i in range(len(healthy_kf_accs))}
             for idx, jb in enumerate(pending_kfs):
-                buckets[idx % len(accounts)].append(jb)
+                buckets[idx % len(healthy_kf_accs)].append(jb)
 
             async def _kf_worker(acc_idx: int) -> None:
                 items = buckets[acc_idx]
                 if not items:
                     return
-                sl = accounts[acc_idx]
-                async with MuseAccountMultiTabSession(sl.profile_dir, max_parallel_tabs=max_tabs_per_account, account_label=sl.name) as sess:
-                    await asyncio.gather(
-                        *(
-                            sess.generate_image_on_isolated_tab(
-                                ref_pngs=[Path(r) for r in jb["refs"] if Path(r).is_file()],
-                                prompt_en=jb["prompt"],
-                                out_png=Path(jb["out_png"]),
-                                label=jb["label"],
-                            )
-                            for jb in items
+                sl = healthy_kf_accs[acc_idx]
+                try:
+                    async with MuseAccountMultiTabSession(sl.profile_dir, max_parallel_tabs=max_tabs_per_account, account_label=sl.name) as sess:
+                        res_list = await asyncio.gather(
+                            *(
+                                sess.generate_image_on_isolated_tab(
+                                    ref_pngs=[Path(r) for r in jb["refs"] if Path(r).is_file()],
+                                    prompt_en=jb["prompt"],
+                                    out_png=Path(jb["out_png"]),
+                                    label=jb["label"],
+                                )
+                                for jb in items
+                            ),
+                            return_exceptions=True,
                         )
-                    )
+                        if all(isinstance(x, Exception) for x in res_list):
+                            print(f"[KF-Failover] Account {sl.name} failed all KF tabs ({res_list[0]}) -> marking offline!", flush=True)
+                            blocked_acc_ids.add(sl.account_id)
+                except Exception as acc_exc:
+                    print(f"[KF-Failover] Account {sl.name} profile unavailable ({acc_exc}) -> marking offline!", flush=True)
+                    blocked_acc_ids.add(sl.account_id)
 
-            await asyncio.gather(*(_kf_worker(i) for i in range(len(accounts))))
+            await asyncio.gather(*(_kf_worker(i) for i in range(len(healthy_kf_accs))))
 
-        # STAGE 2: Same-Thread Character Video Threads with Automatic Failover for region-locked accounts
+        still_missing_kfs = [j["label"] for j in kf_jobs if not Path(j["out_png"]).is_file()]
+        if still_missing_kfs:
+            raise RuntimeError(f"Chưa vẽ đủ các Keyframe: {still_missing_kfs}")
+
+        # STAGE 2: Same-Thread Character Video Threads with Automatic Failover for region-locked or logged-out accounts
         active_chars = [ck for ck, jobs in by_char_video_jobs.items() if jobs]
         if progress_cb:
             progress_cb(2, 48, f"Chặng 2/3 · Quay song song {len(active_chars)} đoạn chat giữ giọng nhân vật...")
 
         gate = WeSpeakerVoiceGate(ffmpeg_exe)
-        blocked_acc_ids: set[int] = set()
         completed_reports: dict[str, Any] = {}
         remaining_chars = list(active_chars)
 
-        for wave_round in range(3):
+        for wave_round in range(4):
             if not remaining_chars:
                 break
             healthy_accs = [a for a in accounts if a.account_id not in blocked_acc_ids]
             if not healthy_accs:
-                raise RuntimeError("Tất cả tài khoản Muse trên máy đều báo giới hạn vùng không tạo được video.")
+                raise RuntimeError("Tất cả tài khoản Muse trên máy đều không khả dụng cho tạo video.")
 
             chars_by_acc: dict[int, list[str]] = {}
             slot_by_acc: dict[int, MuseAccountSlot] = {}
@@ -625,29 +646,31 @@ async def run_fleet_episode_shoot(
 
             async def _run_acc_video_group(aid: int) -> list[tuple[str, dict[str, Any] | None]]:
                 sl = slot_by_acc[aid]
-                out_list: list[tuple[str, dict[str, Any] | None]] = []
-                async with MuseAccountMultiTabSession(sl.profile_dir, max_parallel_tabs=max_tabs_per_account, account_label=sl.name) as sess:
-                    async def _safe_char(ck: str) -> tuple[str, dict[str, Any] | None]:
-                        pending_scenes = [j for j in by_char_video_jobs[ck] if not (Path(j["out_mp4"]).is_file() and Path(j["out_mp4"]).stat().st_size > 300_000)]
-                        if not pending_scenes:
-                            return ck, {"char_key": ck, "scenes": {}}
-                        try:
-                            rep = await sess.run_character_episode_thread(
-                                char_key=ck,
-                                scene_jobs=pending_scenes,
-                                voice_gate=gate,
-                                min_turn_similarity=0.65,
-                                max_attempts_per_scene=2,
-                            )
-                            return ck, rep
-                        except AccountVideoUnavailableError as e:
-                            print(f"[Auto-Failover] {e} -> marking account {aid} image-only & rerouting {ck}!", flush=True)
-                            blocked_acc_ids.add(aid)
-                            return ck, None
+                try:
+                    async with MuseAccountMultiTabSession(sl.profile_dir, max_parallel_tabs=max_tabs_per_account, account_label=sl.name) as sess:
+                        async def _safe_char(ck: str) -> tuple[str, dict[str, Any] | None]:
+                            pending_scenes = [j for j in by_char_video_jobs[ck] if not (Path(j["out_mp4"]).is_file() and Path(j["out_mp4"]).stat().st_size > 300_000)]
+                            if not pending_scenes:
+                                return ck, {"char_key": ck, "scenes": {}}
+                            try:
+                                rep = await sess.run_character_episode_thread(
+                                    char_key=ck,
+                                    scene_jobs=pending_scenes,
+                                    voice_gate=gate,
+                                    min_turn_similarity=0.65,
+                                    max_attempts_per_scene=2,
+                                )
+                                return ck, rep
+                            except Exception as e:
+                                print(f"[Vid-Failover] {sl.name} ({ck}): {e} -> rerouting {ck}!", flush=True)
+                                blocked_acc_ids.add(aid)
+                                return ck, None
 
-                    res = await asyncio.gather(*(_safe_char(ck) for ck in chars_by_acc[aid]))
-                    out_list.extend(res)
-                return out_list
+                        return list(await asyncio.gather(*(_safe_char(ck) for ck in chars_by_acc[aid])))
+                except Exception as prof_exc:
+                    print(f"[Vid-Failover] Profile {sl.name} failed ({prof_exc}) -> rerouting {chars_by_acc[aid]}!", flush=True)
+                    blocked_acc_ids.add(aid)
+                    return [(ck, None) for ck in chars_by_acc[aid]]
 
             groups = await asyncio.gather(*(_run_acc_video_group(aid) for aid in chars_by_acc))
             next_remaining: list[str] = []
