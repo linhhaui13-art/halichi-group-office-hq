@@ -1,20 +1,30 @@
 # language: Python 3.11, file: backend/launch_halichi_app.py, target: Windows 11
-"""Silent Desktop App Launcher for HALICHI STUDIO (opens Chrome/Edge standalone app window like Zalo PC)."""
+"""Silent Desktop App Launcher for HALICHI STUDIO (runs from pure-ASCII %LOCALAPPDATA%\\HalichiStudio)."""
 from __future__ import annotations
 
 import ctypes
 import json
 import os
 import subprocess
-import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-HQ_ROOT = Path(__file__).resolve().parent.parent
-CLIENT_CFG = HQ_ROOT / "config.client.json"
-APP_PROFILE_DIR = HQ_ROOT / "data" / "halichi_app_profile"
+
+def _resolve_hq_root() -> Path:
+    here = Path(__file__).resolve().parent
+    cfg_file = here / "launcher_config.json"
+    if cfg_file.is_file():
+        try:
+            d = json.loads(cfg_file.read_text(encoding="utf-8"))
+            p = Path(str(d.get("hqRoot") or ""))
+            if p.is_dir():
+                return p
+        except Exception:
+            pass
+    return here.parent
 
 
 def _msgbox(title: str, text: str, flags: int = 0x30) -> None:
@@ -44,17 +54,16 @@ def _is_url_reachable(base_url: str, timeout: float = 3.0) -> bool:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status < 500
     except urllib.error.HTTPError as exc:
-        # 401/403 still means the server IS online and responding!
         return exc.code in (401, 403)
     except Exception:
         return False
 
 
-def _resolve_target_url() -> tuple[str, str, bool]:
-    """Returns (base_url, full_app_url, is_client_mode)."""
-    if CLIENT_CFG.is_file():
+def _resolve_target_url(hq_root: Path) -> tuple[str, str, bool]:
+    client_cfg = hq_root / "config.client.json"
+    if client_cfg.is_file():
         try:
-            cfg = json.loads(CLIENT_CFG.read_text(encoding="utf-8"))
+            cfg = json.loads(client_cfg.read_text(encoding="utf-8"))
             base_url = str(cfg.get("remoteServerUrl") or "").strip().rstrip("/")
             pin = str(cfg.get("rolePin") or "").strip()
             if base_url:
@@ -66,7 +75,10 @@ def _resolve_target_url() -> tuple[str, str, bool]:
 
 
 def main() -> None:
-    base_url, full_url, is_client = _resolve_target_url()
+    hq_root = _resolve_hq_root()
+    base_url, full_url, is_client = _resolve_target_url(hq_root)
+    local_app = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    app_profile_dir = local_app / "HalichiStudio" / "app_profile"
 
     if is_client:
         if not _is_url_reachable(base_url, timeout=3.0):
@@ -83,11 +95,11 @@ def main() -> None:
             return
     else:
         if not _is_url_reachable(base_url, timeout=1.5):
-            bat = HQ_ROOT / "Chay-May-Chu-Trung-Tam.bat"
+            bat = hq_root / "Chay-May-Chu-Trung-Tam.bat"
             if bat.is_file():
                 subprocess.Popen(
                     ["cmd.exe", "/c", str(bat), "--background"],
-                    cwd=str(HQ_ROOT),
+                    cwd=str(hq_root),
                     creationflags=0x08000000,
                 )
                 for _ in range(12):
@@ -97,11 +109,11 @@ def main() -> None:
 
     browser = _find_browser_exe()
     if browser:
-        APP_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        app_profile_dir.mkdir(parents=True, exist_ok=True)
         cmd = [
             browser,
             f"--app={full_url}",
-            f"--user-data-dir={str(APP_PROFILE_DIR)}",
+            f"--user-data-dir={str(app_profile_dir)}",
             "--window-size=1440,900",
             "--no-first-run",
             "--no-default-browser-check",
