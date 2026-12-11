@@ -16,6 +16,7 @@ import time
 import unicodedata
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from PIL import Image
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -683,6 +684,229 @@ def build_video_prompt(scene: dict, char_by_key: dict) -> str:
     )
 
 
+def run_same_thread_multitab_pipeline(rec_id: str, rec: dict, plan: dict, tool_dir: str, work_dir: str, bgm_path: str) -> None:
+    import asyncio
+    from core.cinematic_camera import build_post_camera_motion_vf
+    from core.muse_same_thread_director import run_fleet_episode_shoot
+    from core.voiceprint_gate import build_8band_formant_eq_filter, compute_voiceprint
+
+    producer_name = rec.get("producer") or "Hành"
+    kf_dir = os.path.join(work_dir, "keyframes")
+    raw_dir = os.path.join(work_dir, "raw_clips")
+    merged_dir = os.path.join(work_dir, "merged_clips")
+    for d in (kf_dir, raw_dir, merged_dir):
+        os.makedirs(d, exist_ok=True)
+
+    characters = plan.get("characters") or []
+    scenes = sorted(plan.get("scenes") or [], key=lambda x: int(x["idx"]))
+    char_by_key = {c["key"]: c for c in characters}
+    max_tabs = int(plan.get("max_tabs_per_account") or 3)
+    muse_port = resolve_muse_port(tool_dir)
+
+    kf_jobs = []
+    by_char_video: dict[str, list[dict]] = {c["key"]: [] for c in characters}
+    for sc in scenes:
+        s_no = int(sc["idx"])
+        spk = sc["speaker"]
+        kf_out = os.path.join(kf_dir, f"Canh_{s_no:02d}_KF.png")
+        ref_paths = [
+            (r if os.path.isabs(r) else os.path.join(HQ_DIR, r))
+            for r in (sc.get("ref_files") or [])
+        ]
+        kf_jobs.append(
+            {
+                "scene": s_no,
+                "refs": ref_paths,
+                "prompt": sc["kf_prompt"],
+                "out_png": kf_out,
+                "label": f"S{s_no:02d}-KF",
+            }
+        )
+        by_char_video.setdefault(spk, []).append(
+            {
+                "scene": s_no,
+                "keyframe": kf_out,
+                "out_mp4": os.path.join(raw_dir, f"Canh_{s_no:02d}_Raw.mp4"),
+                "prompt_first_turn": sc["video_prompt_first"],
+                "prompt_continuation": sc["video_prompt_cont"],
+            }
+        )
+
+    asyncio.run(
+        run_fleet_episode_shoot(
+            tool_dir=Path(tool_dir),
+            ffmpeg_exe=FFMPEG,
+            kf_jobs=kf_jobs,
+            by_char_video_jobs=by_char_video,
+            max_tabs_per_account=max_tabs,
+            muse_port=muse_port,
+            progress_cb=lambda sub, pct, msg: report_progress(rec_id, sub, pct, msg),
+        )
+    )
+
+    report_progress(rec_id, 3, 88, "Chặng 3/3 · Đang dựng hậu kỳ 1080x1920 Native 1.0x + Cận cảnh 100mm + 6 Chuyển động máy...")
+    wm = None
+    try:
+        from faster_whisper import WhisperModel
+        wm = WhisperModel("base", device="cpu", compute_type="int8")
+    except Exception:
+        wm = None
+
+    s02_vp_json = os.path.join(HQ_DIR, "data", "series_refs", "s02", "s02_voiceprints.json")
+    anchor_specs: dict[str, dict | None] = {}
+    if os.path.isfile(s02_vp_json):
+        try:
+            with open(s02_vp_json, "r", encoding="utf-8") as vf:
+                anchor_specs = json.load(vf)
+        except Exception:
+            anchor_specs = {}
+
+    trimmed_files = []
+    srt_rows = []
+    cur_ts = 0.0
+
+    for sc in scenes:
+        s_idx = int(sc["idx"])
+        spk = sc["speaker"]
+        dlg = sc["dialogue"]
+        raw_mp4 = os.path.join(raw_dir, f"Canh_{s_idx:02d}_Raw.mp4")
+        out_trim = os.path.join(merged_dir, f"Canh_{s_idx:02d}_Trim.mp4")
+        if spk not in anchor_specs or not anchor_specs[spk]:
+            anchor_specs[spk] = compute_voiceprint(FFMPEG, raw_mp4)
+
+        hold = 1.45 if s_idx == len(scenes) else 0.18
+        words = []
+        if wm is not None:
+            try:
+                segs, _ = wm.transcribe(raw_mp4, language="vi", word_timestamps=True, vad_filter=False)
+                words = [w for sg in segs for w in (sg.words or []) if w.word and w.word.strip()]
+            except Exception:
+                words = []
+
+        _, fb_s, fb_c, fb_e = find_speech_window(raw_mp4)
+        if words:
+            t_s = max(0.0, min(words[0].start - 0.12, 0.35)) if s_idx == 1 else max(0.0, words[0].start - 0.10)
+            t_e = min(9.95, words[-1].end + hold)
+        else:
+            t_s = 0.15 if s_idx == 1 else max(0.0, fb_s - 0.08)
+            t_e = min(9.95, fb_e + hold)
+        if t_e <= t_s + 1.4:
+            t_s, t_e = 0.30, 6.10
+        span = round(t_e - t_s, 3)
+
+        cur_prof = compute_voiceprint(FFMPEG, raw_mp4)
+        eq_f = build_8band_formant_eq_filter(cur_prof, anchor_specs.get(spk))
+        af_chain = f"highpass=f=80,{eq_f},dynaudnorm=f=150:g=9" if eq_f else "highpass=f=80,dynaudnorm=f=150:g=9"
+        cam_mv = sc.get("camera_move") or "SLOW_PUSH_IN"
+        cu_box = sc.get("emotional_cu_box")
+
+        if cu_box and len(cu_box) == 3:
+            c1_mv = sc.get("clause1_move") or "SUBTLE_TRUCK_LEFT"
+            x0_n, y0_n, sz_n = float(cu_box[0]), float(cu_box[1]), float(cu_box[2])
+            c1_wc = len(dlg.split(",", 1)[0].split())
+            if len(words) >= c1_wc + 2:
+                rel_comma = round(max(0.9, min(span - 0.9, 0.5 * (words[c1_wc - 1].end + words[c1_wc].start) - t_s)), 3)
+            else:
+                rel_comma = round(max(0.9, min(span - 0.9, (fb_c - t_s) if fb_c > t_s + 0.8 else span * 0.48)), 3)
+            c2_dur = max(0.8, round(span - rel_comma, 3))
+            vf_c1 = build_post_camera_motion_vf(c1_mv, rel_comma, "9:16")
+            vf_c2 = f"crop=w=iw*{sz_n:.4f}:h=ih*{sz_n:.4f}:x=iw*{x0_n:.4f}:y=ih*{y0_n:.4f}:exact=1,scale=1080:1920:flags=lanczos,{build_post_camera_motion_vf('SLOW_PUSH_IN', c2_dur, '9:16')},cas=0.30"
+            fade_tail = f",fade=t=out:st={max(0.3, span - 0.80):.3f}:d=0.80" if s_idx == len(scenes) else ""
+            fc = (
+                f"[0:v]trim=start={t_s:.3f}:end={t_e:.3f},setpts=PTS-STARTPTS,fps=30,split=2[v1][v2];"
+                f"[v1]trim=start=0:end={rel_comma:.3f},setpts=PTS-STARTPTS,{vf_c1}[vc1];"
+                f"[v2]trim=start={rel_comma:.3f}:end={span:.3f},setpts=PTS-STARTPTS,{vf_c2}[vc2];"
+                f"[vc1][vc2]concat=n=2:v=1:a=0{fade_tail},format=yuv420p[vout];"
+                f"[0:a]atrim=start={t_s:.3f}:end={t_e:.3f},asetpts=PTS-STARTPTS,{af_chain},aformat=channel_layouts=stereo[aout]"
+            )
+            subprocess.run(
+                [FFMPEG, "-y", "-v", "error", "-i", raw_mp4, "-filter_complex", fc, "-map", "[vout]", "-map", "[aout]",
+                 "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", out_trim],
+                check=True,
+            )
+        else:
+            fade1 = f",fade=t=out:st={max(0.2, span - 0.20):.3f}:d=0.20" if s_idx == 1 else ""
+            vf = f"fps=30,{build_post_camera_motion_vf(cam_mv, span, '9:16')}{fade1},format=yuv420p"
+            subprocess.run(
+                [FFMPEG, "-y", "-v", "error", "-ss", f"{t_s:.3f}", "-to", f"{t_e:.3f}", "-i", raw_mp4, "-vf", vf, "-af", af_chain,
+                 "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", out_trim],
+                check=True,
+            )
+
+        trimmed_files.append(out_trim)
+        srt_rows.append((s_idx, format_srt_ts(cur_ts + 0.05), format_srt_ts(cur_ts + max(0.5, span - (1.25 if s_idx == len(scenes) else 0.12))), dlg))
+        cur_ts += span
+
+    concat_txt = os.path.join(merged_dir, "concat_clean.txt")
+    with open(concat_txt, "w", encoding="utf-8") as cf:
+        for p in trimmed_files:
+            cf.write(f"file '{Path(p).resolve().as_posix()}'\n")
+    nobgm_mp4 = os.path.join(merged_dir, "nobgm_clean.mp4")
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", nobgm_mp4], check=True)
+
+    page_slug = resolve_page_slug(rec.get("page") or "vn-rap-phim-hao-mon", rec.get("market") or "Việt Nam")
+    cho_duyet_dir, _ = ensure_page_folders(page_slug)
+    date_prefix = datetime.now().strftime("%Y-%m-%d")
+    topic_slug = slugify_vi((rec.get("title") or "tap-phim").split("|")[-1])[:42]
+    item_folder_name = f"{date_prefix}_{rec_id}_{topic_slug}"
+    item_out_dir = os.path.join(cho_duyet_dir, item_folder_name)
+    os.makedirs(item_out_dir, exist_ok=True)
+
+    final_video_path = os.path.join(item_out_dir, "video-chinh.mp4")
+    if os.path.exists(bgm_path):
+        subprocess.run(
+            [
+                FFMPEG, "-y", "-v", "error", "-i", nobgm_mp4, "-stream_loop", "-1", "-i", bgm_path,
+                "-filter_complex",
+                f"[0:a]asplit=2[v][sc];"
+                f"[1:a]atrim=0:{cur_ts:.3f},volume=0.13,afade=t=in:d=1.2,afade=t=out:st={max(0.5, cur_ts-1.5):.3f}:d=1.5[b];"
+                f"[b][sc]sidechaincompress=threshold=0.03:ratio=5:attack=35:release=320[bd];"
+                f"[v][bd]amix=inputs=2:duration=first:dropout_transition=0,loudnorm=I=-14:TP=-1.5:LRA=9[aout]",
+                "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                final_video_path,
+            ],
+            check=True,
+        )
+    else:
+        shutil.copy2(nobgm_mp4, final_video_path)
+
+    first_kf = os.path.join(kf_dir, "Canh_01_KF.png")
+    final_thumb_path = os.path.join(item_out_dir, "anh-bia.png")
+    if os.path.isfile(first_kf):
+        Image.open(first_kf).convert("RGB").save(final_thumb_path, "PNG")
+
+    final_srt_path = os.path.join(item_out_dir, "phu-de.srt")
+    with open(final_srt_path, "w", encoding="utf-8") as f_srt:
+        for s_no, st_ts, et_ts, txt in srt_rows:
+            f_srt.write(f"{s_no}\n{st_ts} --> {et_ts}\n{txt}\n\n")
+
+    caption_text = (plan.get("caption") or rec.get("caption") or f"{rec.get('title')} — Cái kết xứng đáng!").strip()
+    with open(os.path.join(item_out_dir, "caption.txt"), "w", encoding="utf-8") as f_cap:
+        f_cap.write(caption_text + "\n")
+
+    shutil.rmtree(work_dir, ignore_errors=True)
+    media_base = f"/media/pages/{page_slug}/cho-duyet/{item_folder_name}"
+    script_summary = "\n".join(f"Cảnh {int(s['idx']):02d} ({s['speaker']}): {s['dialogue']}" for s in scenes)
+    post_office_json(
+        "/api/film-complete",
+        {
+            "id": rec_id,
+            "pageSlug": page_slug,
+            "itemFolder": item_folder_name,
+            "draft": f"{media_base}/video-chinh.mp4",
+            "subs": f"{media_base}/phu-de.srt",
+            "thumb": f"{media_base}/anh-bia.png",
+            "muse": f"same-thread-multitab ({max_tabs} tabs/acc)",
+            "script": script_summary,
+            "caption": caption_text,
+            "rights": f"Sản xuất tự động Đa Luồng Giữ Giọng Cùng Đoạn Chat ({len(scenes)} cảnh · {cur_ts:.1f}s)",
+            "durationSec": round(cur_ts, 1),
+        },
+    )
+    set_producer_seat_mode(producer_name, "auto")
+    print(f"[DONE SAME-THREAD MULTITAB] {rec_id} -> {final_video_path} ({cur_ts:.1f}s)", flush=True)
+
+
 def run_pipeline(rec_id: str, allow_fallback: bool = False):
     state = get_office_state()
     records = state.get("records") or []
@@ -726,6 +950,9 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
     merged_dir = os.path.join(work_dir, "merged_clips")
     for d in (work_dir, kf_dir, raw_dir, merged_dir):
         os.makedirs(d, exist_ok=True)
+
+    if isinstance(plan, dict) and plan.get("engine") == "same_thread_multitab":
+        return run_same_thread_multitab_pipeline(rec_id, rec, plan, tool_dir, work_dir, bgm_path)
 
     report_progress(rec_id, 0, 8, "Khởi động Xưởng Sản Xuất Phim Việt (cổng 28790) & bật 5 tài khoản Muse...")
     configure_workers(tool_dir, db_path)
