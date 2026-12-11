@@ -380,6 +380,13 @@ class MuseAccountMultiTabSession:
                 ):
                     raise AccountVideoUnavailableError(f"[{self.account_label}] Account cannot generate video: {last_txt[:160]}")
                 if not stop_vis and cur_msgs > before_msgs and (
+                    "couldn't generate" in low_txt
+                    or "could not generate" in low_txt
+                    or "can't generate" in low_txt
+                    or "unable to generate" in low_txt
+                ):
+                    raise RuntimeError(f"[{self.account_label}:{label}] Prompt soft-refused by Muse: {last_txt[:160]}")
+                if not stop_vis and cur_msgs > before_msgs and (
                     cur_cards > before_cards or "Video duration:" in last_txt or "0:10" in last_txt or "0:0" in last_txt
                 ):
                     done_ready = True
@@ -503,10 +510,20 @@ class MuseAccountMultiTabSession:
                 for att in range(1, max_attempts_per_scene + 1):
                     is_initial_msg = (turn_idx == 0 and att == 1)
                     prm = prompt_first if is_initial_msg else prompt_cont
+                    if att > 1:
+                        prm = prm.replace("bank slip", "folded paper note").replace("audit sheet", "paper sheet")
                     cand_mp4 = dst_mp4.with_name(f"{dst_mp4.stem}_att{att}.mp4")
-                    await self.generate_video_turn_on_tab(
-                        page, kf_png, prm, cand_mp4, label=f"{char_key}-S{s_no:02d}-A{att}"
-                    )
+                    try:
+                        await self.generate_video_turn_on_tab(
+                            page, kf_png, prm, cand_mp4, label=f"{char_key}-S{s_no:02d}-A{att}"
+                        )
+                    except AccountVideoUnavailableError:
+                        raise
+                    except Exception as turn_err:
+                        print(f"  [Warn {char_key} S{s_no:02d} Try {att}] {turn_err}", flush=True)
+                        if att == max_attempts_per_scene and best_cand is None:
+                            raise
+                        continue
                     emb = voice_gate.extract_embedding(cand_mp4)
                     target_emb = ep_anchor_emb if ep_anchor_emb is not None else series_emb
                     sim = voice_gate.similarity(target_emb, emb) if target_emb is not None else 1.0
