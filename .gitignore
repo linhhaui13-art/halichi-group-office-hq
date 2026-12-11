@@ -24,6 +24,7 @@ bo-nho/rieng/*/nhap-dang-lam.json
 data/muse_chrome/
 data/muse_skills/*.zip
 data/watchlist_radar.local.json
+data/halichi_app_profile/
 
 # Local-only Antigravity plugins (Superpowers)
 .agents/plugins/superpowers/
