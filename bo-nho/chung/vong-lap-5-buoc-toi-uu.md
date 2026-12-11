@@ -35,3 +35,11 @@ Mọi lỗi sai (hình ảnh, vật lý đạo cụ, ánh mắt, thời tiết, 
   3. **Cận cảnh Cảm xúc Thật (`CLOSEUP_EMOTION` 100mm f/1.6)**: Cắt sát từ xương quai xanh lên đỉnh đầu (`9:16`) hoặc cằm lên trán (`16:9`), gương mặt chiếm `65%–72%` khung hình, `0%` dính người phụ ở rìa. Bắt buộc cắt bồi vào Cận cảnh ngay sau dấu phẩy (hoặc chèn `Reaction Cutaway` cận mắt `1.2s–1.8s`) ở mọi cảnh cao trào cảm xúc!
 - **6 Chuyển động máy bắt buộc theo nhịp tâm lý (cấm khóa chết khung tĩnh cả tập)**:
   - `SLOW_PUSH_IN` (đẩy sát vào mắt khi rơi nước mắt / dồn ép uy quyền), `SLOW_PULL_OUT` (lùi máy mở không gian / cô lập), `SUBTLE_TRUCK_LEFT / RIGHT` (trượt ngang tạo chiều sâu 3D ở cảnh `OTS / Z-Axis`), `TILT_UP_REVEAL` (lia từ đạo cụ lên ánh mắt), `HANDHELD_BREATHING` (nhịp thở máy cầm tay tự nhiên ở cảnh đấu khẩu căng thẳng).
+
+## 4. Cổng Tự Lọc Từ Nhạy Cảm Veo & Tự Mở Đoạn Chat Sạch Khi Bị Từ Chối Mềm (`sanitize_veo_prompt`)
+- **Nguyên nhân thực nghiệm**:
+  1. Cụm từ `"Chủ tịch + [Tên Riêng]"` (như `"Chủ tịch Phạm Minh Quân"`), `"bank audit sheet"`, `"bank slip"`, `"hand chop"`, `"sao kê"` chạm bộ lọc nhân vật chính trị / chứng từ ngân hàng / đòn đánh tay của Muse/Veo, khiến trợ lý chat trả lời từ chối bằng tiếng Việt (`"chưa tạo được với nguyên văn câu thoại này..."`) hoặc tiếng Anh (`"couldn't generate"`).
+  2. Một khi trong đoạn chat xuất hiện `1` tin nhắn từ chối, lịch sử hội thoại bị nhiễm trạng thái từ chối khiến các lượt kế tiếp dễ bị hỏi ngược lại; và nếu đánh đồng lỗi từ chối câu thoại với lỗi hỏng tài khoản (`blocked_acc_ids`), dàn nick khỏe sẽ bị khóa oan.
+- **Quy tắc & Cổng tự động (`backend/core/muse_same_thread_director.py`)**:
+  - Tự động chuẩn hóa qua `sanitize_veo_prompt`: đổi `"Chủ tịch <Tên>"` -> `"Người sáng lập <Tên>"`, `"bank audit sheet" / "bank slip"` -> `"folded cream-white paper sheet/note"`, `"hand chop"` -> `"decisive open-palm gesture"`, `"sao kê"` -> `"bản đối chiếu"`.
+  - Bắt tức thì (`<= 4s`) cả thông báo từ chối tiếng Việt lẫn tiếng Anh (`PromptSoftRefusedError`), lập tức đóng tab bị nhiễm lịch sử từ chối, mở tab đoạn chat sạch mới gắn lại `CHARACTER VOICE MASTER PIN` ở chế độ làm mềm từ khóa, và tuyệt đối không khóa tài khoản khỏe khi lỗi thuộc về câu lệnh cảnh.

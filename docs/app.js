@@ -424,11 +424,15 @@ function effectiveSubstep(r) {
     return Math.min(3, Math.max(manual >= 0 ? manual : 0, auto));
   }
   if (stg === 2) {
+    const pctNow = Number(r.autoJobPct || 0);
+    const isRunningNow = r.autoJobStatus === 'running';
     let auto = 0;
-    if (r.draft && r.caption && r.rights) auto = 4;
-    else if (r.draft) auto = 3;
-    else if (r.thumb) auto = 2;
-    else if (r.filmPlan || r.script) auto = 1;
+    if (r.draft && !isRunningNow) auto = 4;
+    else if (pctNow >= 85) auto = 4;
+    else if (pctNow >= 45 || r.draft) auto = 3;
+    else if (pctNow >= 12 || r.thumb) auto = 2;
+    else if (pctNow >= 5 || r.filmPlan || r.script) auto = 1;
+    if (isRunningNow && pctNow > 0) return auto;
     return Math.min(4, Math.max(manual >= 0 ? manual : 0, auto));
   }
   if (stg === 3) {
@@ -524,24 +528,134 @@ function isDrawerBusyWithInputOrVideo() {
   return false;
 }
 
+const STAGE2_FLOW_STEPS = [
+  { short: 'Kịch bản', desc: 'Viết truyện & 5 nhịp thoại' },
+  { short: 'Chia 20 cảnh', desc: 'Khóa góc máy trục 180°' },
+  { short: 'Khung hình gốc', desc: 'Khóa mặt & vẽ ảnh mở cảnh' },
+  { short: 'Quay & Giọng', desc: 'Quay AI giữ giọng nhân vật' },
+  { short: 'Dựng thành phẩm', desc: 'Nhạc nền, cắt cận & phụ đề' },
+];
+
+function computeStage2FlowState(r, activeJob) {
+  const isQueued = activeJob?.status === 'queued';
+  const isRunning = activeJob?.status === 'running' || r.autoJobStatus === 'running';
+  const isError = !isRunning && !isQueued && r.autoJobStatus === 'error';
+  const hasDraft = Boolean(r.draft) && !isRunning;
+  const hasPlanOrScript = Boolean(r.filmPlan || (r.script && String(r.script).trim()));
+  const rawPct = Number(r.autoJobPct || 0);
+  const pct = hasDraft
+    ? 100
+    : rawPct > 0
+      ? Math.max(4, Math.min(100, rawPct))
+      : hasPlanOrScript
+        ? 20
+        : 6;
+
+  const activeIdx = hasDraft ? 4 : effectiveSubstep(r);
+  const allDone = hasDraft;
+  const railPct = allDone ? 100 : Math.min(100, Math.max(0, activeIdx * 25 + (isRunning ? 10 : 0)));
+  const curStep = STAGE2_FLOW_STEPS[activeIdx] || STAGE2_FLOW_STEPS[0];
+
+  let stateTone = 'idle';
+  let badgeText = 'Sẵn sàng chạy dây chuyền';
+  if (isRunning) {
+    stateTone = 'running';
+    badgeText = 'Đang chạy dây chuyền tự động';
+  } else if (isQueued) {
+    stateTone = 'queued';
+    badgeText = `Đang xếp hàng chờ #${activeJob.position || 1}`;
+  } else if (isError) {
+    stateTone = 'error';
+    badgeText = 'Tạm dừng — bấm chạy tiếp để nối lại';
+  } else if (allDone) {
+    stateTone = 'done';
+    badgeText = 'Đã hoàn tất cả 5 khâu sản xuất';
+  }
+
+  let btnLabel = hasPlanOrScript ? '▶ Bắt đầu Quay & Dựng Phim' : '✨ Tự viết kịch bản & Quay Phim';
+  if (isRunning) btnLabel = '● Máy Chủ đang quay dựng tự động…';
+  else if (isQueued) btnLabel = `⏳ Đang chờ tới lượt (#${activeJob.position || 1})…`;
+  else if (isError) btnLabel = '↻ Chạy tiếp từ khâu đang dở';
+  else if (allDone) btnLabel = '↻ Quay & Dựng lại bản mới';
+
+  const stepHeadline = allDone
+    ? 'Hoàn tất 5/5 khâu · Bản phim đã sẵn sàng gửi duyệt'
+    : `Khâu ${activeIdx + 1}/5 · ${curStep.short} — ${curStep.desc}`;
+
+  const defaultMsg = hasDraft
+    ? 'Đã xuất xong video và phụ đề chuẩn. Bạn có thể xem trước hoặc gửi sang Trạm Duyệt Phim.'
+    : hasPlanOrScript
+      ? 'Đã có kịch bản phân cảnh — bấm nút bên dưới để Máy Chủ tự động vẽ ảnh, quay giữ giọng và dựng phim.'
+      : 'Bấm 1 chạm để hệ thống tự lên kịch bản 20 cảnh, vẽ khung hình, quay AI và dựng thành phẩm.';
+
+  return {
+    isQueued,
+    isRunning,
+    isError,
+    allDone,
+    pct,
+    rawPct,
+    activeIdx,
+    railPct,
+    stateTone,
+    badgeText,
+    stepHeadline,
+    btnLabel,
+    jobMsg: r.autoJobMsg || defaultMsg,
+  };
+}
+
 function patchOpenRecordProgressInPlace() {
   if (!drawerState.open || drawerState.mode !== 'record' || !drawerState.recordId) return;
   const r = cleanFilmRecords().find((x) => x.id === drawerState.recordId);
   if (!r || Number(r.stage) !== 2) return;
   const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
   const activeJob = rqJobs.find((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
-  const pct = Number(r.autoJobPct || 0);
+  const st = computeStage2FlowState(r, activeJob);
+
+  const cardEl = $('#drawerStage2FlowCard');
+  if (cardEl) {
+    cardEl.dataset.tone = st.stateTone;
+    cardEl.classList.toggle('is-flowing', st.isRunning);
+  }
+  const badgeEl = $('#drawerS2LiveBadgeText');
+  if (badgeEl) badgeEl.textContent = st.badgeText;
+  const headEl = $('#drawerS2StepHeadline');
+  if (headEl) headEl.textContent = st.stepHeadline;
   const statusEl = $('#drawerRenderStatusLabel');
-  const fillEl = $('#drawerRenderBarFill');
-  const msgEl = $('#drawerRenderMsg');
   if (statusEl) {
-    statusEl.textContent = activeJob?.status === 'queued' ? `Chờ lượt #${activeJob.position || 1}` : `${pct}%`;
+    statusEl.textContent = st.isQueued ? `Chờ #${activeJob.position || 1}` : `${st.rawPct > 0 || st.allDone ? st.pct : 0}%`;
   }
+  const railEl = $('#drawerS2RailFill');
+  if (railEl) railEl.style.width = `${st.railPct}%`;
+  const fillEl = $('#drawerRenderBarFill');
   if (fillEl) {
-    fillEl.style.width = `${Math.max(4, Math.min(100, pct))}%`;
+    fillEl.style.width = `${st.pct}%`;
+    fillEl.classList.toggle('is-flowing', st.isRunning);
   }
-  if (msgEl && r.autoJobMsg) {
-    msgEl.textContent = r.autoJobMsg;
+  const msgEl = $('#drawerRenderMsg');
+  if (msgEl) msgEl.textContent = st.jobMsg;
+
+  document.querySelectorAll('#drawerStage2FlowCard [data-s2-step-idx]').forEach((nodeEl) => {
+    const idx = Number(nodeEl.getAttribute('data-s2-step-idx'));
+    const isDone = st.allDone || idx < st.activeIdx;
+    const isCur = !st.allDone && idx === st.activeIdx;
+    nodeEl.classList.toggle('is-done', isDone);
+    nodeEl.classList.toggle('is-active', isCur);
+    nodeEl.classList.toggle('is-pending', !isDone && !isCur);
+    const numEl = nodeEl.querySelector('.s2-node-dot');
+    if (numEl) numEl.textContent = isDone ? '✓' : String(idx + 1);
+  });
+  document.querySelectorAll('#drawerStage2FlowCard [data-s2-arrow-idx]').forEach((arrEl) => {
+    const idx = Number(arrEl.getAttribute('data-s2-arrow-idx'));
+    arrEl.classList.toggle('is-passed', st.allDone || idx < st.activeIdx);
+    arrEl.classList.toggle('is-streaming', st.isRunning && idx === Math.max(0, st.activeIdx - 1));
+  });
+
+  const btnEl = $('#drawerRenderPrimaryBtn');
+  if (btnEl) {
+    btnEl.textContent = st.btnLabel;
+    btnEl.disabled = !canControlRenderQueue() || st.isRunning || st.isQueued;
   }
 }
 
@@ -2183,29 +2297,60 @@ function renderRecordStageControls(r) {
     </div>`;
   }
 
-  // Bước 3 (Stage 2: Xưởng Sản Xuất 5 Khâu)
+  // Bước 3 (Stage 2: Xưởng Sản Xuất 5 Khâu — Bảng Dây Chuyền Động Hợp Nhất)
   if (stg === 2) {
     const canRender = canControlRenderQueue();
     const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
     const activeJob = rqJobs.find((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
-    const pct = Number(r.autoJobPct || 0);
-    const jobMsg = r.autoJobMsg || 'Sẵn sàng bấm quay tự động trên Máy Chủ.';
+    const st = computeStage2FlowState(r, activeJob);
+
+    const flowNodesHtml = STAGE2_FLOW_STEPS.map((step, idx) => {
+      const isDone = st.allDone || idx < st.activeIdx;
+      const isCur = !st.allDone && idx === st.activeIdx;
+      const stateCls = isDone ? 'is-done' : isCur ? 'is-active' : 'is-pending';
+      const arrowCls =
+        st.allDone || idx < st.activeIdx
+          ? 'is-passed'
+          : st.isRunning && idx === Math.max(0, st.activeIdx - 1)
+            ? 'is-streaming'
+            : '';
+      const arrowHtml =
+        idx < STAGE2_FLOW_STEPS.length - 1
+          ? `<span class="s2-flow-arrow ${arrowCls}" data-s2-arrow-idx="${idx}" aria-hidden="true"><i>›</i><i>›</i></span>`
+          : '';
+      return `<button type="button" class="s2-node ${stateCls}" data-s2-step-idx="${idx}" data-set-substep="${esc(r.id)}" data-sval="${idx}" data-sname="${esc(`${idx + 1}. ${step.short}`)}" title="${esc(step.desc)}" ${canEditStation && !st.isRunning ? '' : 'disabled'}>
+          <span class="s2-node-ring"><span class="s2-node-dot">${isDone ? '✓' : idx + 1}</span></span>
+          <span class="s2-node-title">${esc(step.short)}</span>
+          <span class="s2-node-sub">${esc(step.desc)}</span>
+        </button>${arrowHtml}`;
+    }).join('');
 
     return `<div class="drawer-section">
       <h3>Tiến độ Quay &amp; Dựng Phim Tự Động</h3>
-      ${substepBar}
-      <div class="note-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <strong>Máy Chủ Quay Phim</strong>
-          <span id="drawerRenderStatusLabel" style="font-weight:700;color:var(--accent-emerald-bright)">${activeJob?.status === 'queued' ? `Đang xếp hàng chờ #${activeJob.position || 1}` : `${pct}%`}</span>
+      <div id="drawerStage2FlowCard" class="s2-pipeline-card ${st.isRunning ? 'is-flowing' : ''}" data-tone="${esc(st.stateTone)}">
+        <div class="s2-head">
+          <div class="s2-head-left">
+            <div class="s2-live-pill"><span class="s2-beacon"></span><span id="drawerS2LiveBadgeText">${esc(st.badgeText)}</span></div>
+            <div id="drawerS2StepHeadline" class="s2-step-headline">${esc(st.stepHeadline)}</div>
+          </div>
+          <div id="drawerRenderStatusLabel" class="s2-pct-badge">${st.isQueued ? `Chờ #${activeJob.position || 1}` : `${st.rawPct > 0 || st.allDone ? st.pct : 0}%`}</div>
         </div>
-        <div class="fc-bar-track" style="margin-bottom:8px"><div id="drawerRenderBarFill" class="fc-bar-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div></div>
-        <div id="drawerRenderMsg" style="margin-bottom:10px;color:var(--text-muted)">${esc(jobMsg)}</div>
-        <div class="action-row">
-          <button type="button" class="primary" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="0" ${canRender ? '' : 'disabled'}>Bắt đầu Sản xuất Video</button>
-          <button type="button" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender ? '' : 'disabled'}>Tự viết kịch bản &amp; Sản xuất</button>
+
+        <div class="s2-track-wrap">
+          <div class="s2-rail-bg"><div id="drawerS2RailFill" class="s2-rail-fill" style="width:${st.railPct}%"></div></div>
+          <div class="s2-nodes-row">${flowNodesHtml}</div>
+        </div>
+
+        <div class="s2-meter-track">
+          <div id="drawerRenderBarFill" class="s2-meter-fill ${st.isRunning ? 'is-flowing' : ''}" style="width:${st.pct}%"></div>
+        </div>
+
+        <div id="drawerRenderMsg" class="s2-msg-strip">${esc(st.jobMsg)}</div>
+
+        <div class="action-row s2-cta-row">
+          <button type="button" id="drawerRenderPrimaryBtn" class="primary s2-smart-btn" data-rq-enqueue="${esc(r.id)}" data-rq-fallback="1" ${canRender && !st.isRunning && !st.isQueued ? '' : 'disabled'}>${esc(st.btnLabel)}</button>
           ${
-            activeJob?.status === 'queued'
+            st.isQueued && activeJob
               ? `<button type="button" class="danger" data-rq-cancel="${esc(activeJob.jobId)}" ${canRender ? '' : 'disabled'}>Hủy chờ</button>`
               : ''
           }
