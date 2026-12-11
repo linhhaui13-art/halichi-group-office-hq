@@ -367,6 +367,55 @@ function stationIndexForRecord(r) {
   return 4; // stage 5 & 6 both sit in Station 5 (72h & Series)
 }
 
+function chatRoomForRecord(r) {
+  const stg = Number(r?.stage || 0);
+  if (stg <= 1) return '1';
+  if (stg === 2) return '2';
+  if (stg === 3) return '3';
+  if (stg === 4) return '4';
+  return '5';
+}
+
+async function jumpToRecordChat(recId) {
+  const rec = cleanFilmRecords().find((r) => r.id === recId);
+  const rm = rec ? chatRoomForRecord(rec) : '1';
+  if (drawerState.open) closeDrawer();
+  activeMainView = 'zalo';
+  activeZaloChannel = rm;
+  _lastZaloStreamSig = '';
+  renderTopbar();
+  renderZaloWorkspace();
+
+  // If no AI review card exists yet in this room for this record at its current stage, ask the team AI to post it now
+  if (rec && !staticHostMode) {
+    const msgs = roomChats[rm] || [];
+    const hasReview = msgs.some(
+      (m) =>
+        m.actionCard?.kind === 'record_card' &&
+        m.actionCard?.recordId === recId &&
+        Number(m.actionCard?.stage ?? -1) === Number(rec.stage || 0)
+    );
+    if (!hasReview) {
+      toast(`Đang gọi nhân sự AI gửi nhận xét cho [${recId}] vào nhóm chat…`);
+      try {
+        await api('review-to-chat', { id: recId });
+        _lastZaloStreamSig = '';
+        await sync({ background: true });
+      } catch {}
+    }
+  }
+  setTimeout(() => {
+    const cardEl = document.querySelector(`.zalo-action-card[data-card-rec="${CSS.escape(String(recId))}"]`);
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      cardEl.style.boxShadow = '0 0 0 2px #38bdf8';
+      setTimeout(() => {
+        cardEl.style.boxShadow = '';
+      }, 2400);
+    }
+  }, 180);
+}
+
 function effectiveSubstep(r) {
   const stg = Number(r.stage || 0);
   const manual = Number(r.substep ?? -1);
@@ -1138,18 +1187,38 @@ function renderInlineZaloActionCard(card) {
     (stg === 3 && checkPermission('reviewer')) ||
     (stg === 6 && !liveRec?.decision && checkPermission('ceo'));
 
-  return `<div class="zalo-action-card ${waitingGate ? 'needs-gate' : ''}">
+  const approveLbl = stg === 1 ? 'Duyệt vào xưởng ✓' : stg === 3 ? 'Duyệt cho đăng ✓' : 'Duyệt ngay ✓';
+  const showSummary = card.summary && !card.aiReviewText;
+
+  return `<div class="zalo-action-card ${waitingGate ? 'needs-gate' : ''}" data-card-rec="${esc(card.recordId)}">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px">
       <strong>[${esc(card.recordId)}] ${esc(page ? '· ' + page : '')}</strong>
-      <span class="badge ${waitingGate ? 'gate' : 'vn'}">${esc(liveRec?.decision ? 'Đã chốt: ' + liveRec.decision : card.stageLabel || 'Trạm ' + (stg + 1))}</span>
+      <span class="badge ${waitingGate ? 'gate' : 'vn'}">${esc(liveRec?.decision ? 'Đã chốt: ' + liveRec.decision : waitingGate ? 'Chờ Sếp chốt' : 'Đã chuyển bước tiếp')}</span>
     </div>
     <div style="font-weight:700;font-size:13px">${esc(title)}</div>
-    ${card.summary ? `<div style="font-size:12px;color:var(--text-muted);white-space:pre-wrap">${esc(card.summary)}</div>` : ''}
+    ${showSummary ? `<div style="font-size:12px;color:var(--text-muted);white-space:pre-wrap">${esc(cleanHumanChatText(card.summary).slice(0, 220))}</div>` : ''}
     ${hasMp4 ? `<video controls playsinline preload="metadata" src="${esc(draftUrl)}"></video>` : ''}
-    <div class="action-row" style="margin-top:4px">
+    <div class="action-row" style="margin-top:4px;flex-wrap:wrap;gap:6px">
       ${
         waitingGate && stg in { 1: 1, 3: 1 }
-          ? `<button type="button" class="gate-cta" style="padding:5px 10px;font-size:12px" data-zalo-quick-approve="${esc(card.recordId)}" ${canApproveHere ? '' : 'disabled'}>Duyệt ngay ✓</button>`
+          ? `<button type="button" class="gate-cta" style="padding:5px 10px;font-size:12px" data-zalo-quick-approve="${esc(card.recordId)}" ${canApproveHere ? '' : 'disabled'}>${approveLbl}</button>`
+          : ''
+      }
+      ${
+        waitingGate && stg === 1
+          ? `<button type="button" class="danger" style="padding:5px 10px;font-size:12px" data-zalo-quick-reject="${esc(card.recordId)}" ${canApproveHere ? '' : 'disabled'}>Loại bỏ</button>`
+          : ''
+      }
+      ${
+        waitingGate && stg === 3
+          ? `<button type="button" class="danger" style="padding:5px 10px;font-size:12px" data-zalo-quick-return="${esc(card.recordId)}" ${canApproveHere ? '' : 'disabled'}>Trả sửa</button>`
+          : ''
+      }
+      ${
+        waitingGate && stg === 6
+          ? `<button type="button" class="gate-cta" style="padding:5px 9px;font-size:11.5px" data-zalo-dec72h="${esc(card.recordId)}" data-dec-val="Làm tiếp" ${canApproveHere ? '' : 'disabled'}>Làm tiếp Tập sau</button>
+             <button type="button" style="padding:5px 9px;font-size:11.5px" data-zalo-dec72h="${esc(card.recordId)}" data-dec-val="Đổi góc" ${canApproveHere ? '' : 'disabled'}>Đổi góc</button>
+             <button type="button" class="danger" style="padding:5px 9px;font-size:11.5px" data-zalo-dec72h="${esc(card.recordId)}" data-dec-val="Dừng" ${canApproveHere ? '' : 'disabled'}>Dừng</button>`
           : ''
       }
       ${
@@ -1157,7 +1226,7 @@ function renderInlineZaloActionCard(card) {
           ? `<button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-rq-enqueue="${esc(card.recordId)}" data-rq-fallback="1" ${canControlRenderQueue() ? '' : 'disabled'}>Quay Video</button>`
           : ''
       }
-      <button type="button" style="padding:5px 10px;font-size:12px" data-open-record="${esc(card.recordId)}">Mở chi tiết / Sửa →</button>
+      <button type="button" style="padding:5px 10px;font-size:12px" data-open-record="${esc(card.recordId)}">Chi tiết</button>
     </div>
   </div>`;
 }
@@ -1201,15 +1270,18 @@ function renderZaloWorkspace(opts = {}) {
     const preview = last ? `${last.by}: ${lastTxt}` : g.sub;
     const incSt = incForChan(g.key);
     const statusCls = incSt.awaiting > 0 ? 'has-inc-awaiting' : incSt.healing > 0 ? 'has-inc-healing' : '';
+    const roomGateCnt = ['1', '3', '5'].includes(g.key)
+      ? urgentFilms.filter((r) => chatRoomForRecord(r) === g.key).length
+      : 0;
     const incBadge =
       incSt.awaiting > 0
         ? `<span class="inc-badge-red" title="Có ${incSt.awaiting} sự cố chờ Sếp xác nhận">${incSt.awaiting}</span>`
         : incSt.healing > 0
           ? `<span class="inc-dot-amber" title="AI đang tự hội ý & sơ cứu nội bộ"></span>`
-          : incSt.resolved > 0
-            ? `<span class="inc-badge-green" title="Đã tự khắc phục sự cố">✓</span>`
-            : g.isHq && urgentFilms.length
-              ? `<span class="seg-badge urgent">${urgentFilms.length}</span>`
+          : roomGateCnt > 0
+            ? `<span class="seg-badge urgent" title="Có ${roomGateCnt} hồ sơ chờ Sếp xem nhận xét & duyệt tại nhóm này">${roomGateCnt}</span>`
+            : incSt.resolved > 0
+              ? `<span class="inc-badge-green" title="Đã tự khắc phục sự cố">✓</span>`
               : '';
     return `<button type="button" class="zalo-chan-btn ${activeZaloChannel === g.key ? 'active' : ''} ${statusCls}" data-zalo-chan="${esc(g.key)}">
       <span class="zalo-avatar ${g.isHq ? 'hq' : g.isTech ? 'tech' : ''}">${esc(g.code)}</span>
@@ -1300,13 +1372,9 @@ function renderZaloWorkspace(opts = {}) {
                     <span class="badge gate">Chờ chốt</span>
                   </div>
                   <strong style="font-size:12.5px">${esc(r.title)}</strong>
-                  <div class="action-row" style="width:100%">
-                    ${
-                      Number(r.stage) in { 1: 1, 3: 1 }
-                        ? `<button type="button" class="gate-cta" style="padding:4px 8px;font-size:11.5px" data-zalo-quick-approve="${esc(r.id)}">Duyệt</button>`
-                        : ''
-                    }
-                    <button type="button" style="padding:4px 8px;font-size:11.5px" data-open-record="${esc(r.id)}">Xem chi tiết</button>
+                  <div class="action-row" style="width:100%;flex-wrap:wrap">
+                    <button type="button" class="primary" style="padding:4px 8px;font-size:11.5px" data-jump-record-chat="${esc(r.id)}">Đọc nhận xét &amp; Duyệt →</button>
+                    <button type="button" style="padding:4px 8px;font-size:11.5px" data-open-record="${esc(r.id)}">Chi tiết</button>
                   </div>
                 </div>`
               )
@@ -1502,14 +1570,36 @@ function renderFilmCard(r, stationIdx) {
   const isSelected = drawerState.open && drawerState.mode === 'record' && drawerState.recordId === r.id;
   const humanWait = needsHumanApproval(r);
   const isUs = r.market === 'Nước ngoài';
-  const ctaTxt = humanWait ? 'Duyệt ngay →' : isCompletedFilm(r) ? 'Xem lại' : 'Chi tiết →';
+  const ctaTxt = humanWait ? 'Vào Chat duyệt →' : isCompletedFilm(r) ? 'Xem lại' : 'Chi tiết →';
 
-  return `<button type="button" class="film-card ${humanWait ? 'needs-human' : ''} ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-open-record="${esc(r.id)}">
+  if (humanWait) {
+    return `<div class="film-card needs-human ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-jump-record-chat="${esc(r.id)}" role="button" tabindex="0" style="cursor:pointer">
+      <div class="fc-top">
+        <span>${esc(r.id)}</span>
+        <span class="fc-badges">
+          ${r.returned ? '<span class="badge ret">Trả sửa</span>' : ''}
+          <span class="badge gate">Chờ duyệt</span>
+          <span class="badge ${isUs ? 'us' : 'vn'}">${isUs ? 'US' : 'VN'}</span>
+        </span>
+      </div>
+      <div class="fc-title">${esc(r.title || 'Tập phim chưa đặt tên')}</div>
+      ${r.page ? `<div class="fc-page">Page: <strong>${esc(r.page)}</strong></div>` : ''}
+      ${renderCardBodyMeta(r, stationIdx)}
+      <div class="fc-foot" style="gap:6px">
+        <span class="fc-owner">${esc(ownerDisplayName(r))}</span>
+        <span style="display:inline-flex;align-items:center;gap:5px">
+          <button type="button" data-open-record="${esc(r.id)}" style="padding:2px 7px;font-size:11px;border-radius:6px">Chi tiết</button>
+          <span class="fc-cta-pill">${ctaTxt}</span>
+        </span>
+      </div>
+    </div>`;
+  }
+
+  return `<button type="button" class="film-card ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-open-record="${esc(r.id)}">
     <div class="fc-top">
       <span>${esc(r.id)}</span>
       <span class="fc-badges">
         ${r.returned ? '<span class="badge ret">Trả sửa</span>' : ''}
-        ${humanWait ? '<span class="badge gate">Cần duyệt</span>' : ''}
         ${isCompletedFilm(r) ? '<span class="badge done">Hoàn tất</span>' : ''}
         <span class="badge ${isUs ? 'us' : 'vn'}">${isUs ? 'US' : 'VN'}</span>
       </span>
@@ -2980,7 +3070,7 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  const b = e.target.closest('button');
+  const b = e.target.closest('button, [data-jump-record-chat]');
   if (!b) return;
   const d = b.dataset;
 
@@ -3010,6 +3100,62 @@ document.addEventListener('click', async (e) => {
       try {
         inp.setSelectionRange(pos, pos);
       } catch {}
+    }
+    return;
+  }
+  if (d.jumpRecordChat) {
+    jumpToRecordChat(d.jumpRecordChat);
+    return;
+  }
+  if (d.zaloQuickReject) {
+    const recId = d.zaloQuickReject;
+    if (!confirm(`Loại bỏ ý tưởng ${recId} khỏi danh sách chờ duyệt?`)) return;
+    b.disabled = true;
+    try {
+      await api('write', { id: recId, action: 'delete' });
+      _lastZaloStreamSig = '';
+      await sync();
+      toast(`Đã loại bỏ ý tưởng ${recId}.`);
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.zaloQuickReturn) {
+    const recId = d.zaloQuickReturn;
+    const reason = prompt(`Nhập lý do trả sửa tập ${recId} về Xưởng Sản Xuất:`);
+    if (!reason || !reason.trim()) return;
+    b.disabled = true;
+    try {
+      await api('chat/send', {
+        channel: activeZaloChannel,
+        text: `trả sửa ${recId}: ${reason.trim()}`,
+        senderDisplay: currentProfile.name,
+      });
+      _lastZaloStreamSig = '';
+      await sync();
+      toast(`Đã trả sửa ${recId} về Xưởng Sản Xuất.`);
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.zaloDec72h && d.decVal) {
+    const recId = d.zaloDec72h;
+    b.disabled = true;
+    try {
+      await api('decision', { id: recId, decision: d.decVal, conclusion: `Chốt trực tiếp trong nhóm chat: ${d.decVal}` });
+      _lastZaloStreamSig = '';
+      await sync();
+      toast(`Đã chốt 72h cho ${recId}: ${d.decVal}.`);
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
     }
     return;
   }

@@ -55,6 +55,7 @@ from core.room_bus import (
 from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
 from core.telegram_bridge import TelegramOfficeBridge
 from core.incident_healer import IncidentHealer
+from core.station_review_hub import publish_station_review_to_chat
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
@@ -1144,6 +1145,18 @@ class VirtualOfficeApp:
             existing_incident_id=linked_incident_id,
         )
 
+    async def handle_review_to_chat(self, request: web.Request) -> web.Response:
+        h_role = self._resolve_request_human_role(request)
+        if h_role == "viewer":
+            return web.Response(text="Khách xem không có quyền gọi nhân sự AI nhận xét.", status=403)
+        body = await request.json() if request.can_read_body else {}
+        rec_id = str(body.get("id") or "").strip()
+        force = bool(body.get("force", False))
+        if not rec_id:
+            return web.json_response({"ok": False, "error": "Thiếu mã hồ sơ (id)."}, status=400)
+        res = await publish_station_review_to_chat(self, rec_id, force=force)
+        return web.json_response(res, status=200 if res.get("ok") else 400)
+
     async def handle_incidents_get(self, request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "incidents": self.healer.list_incidents()})
 
@@ -1644,6 +1657,7 @@ class VirtualOfficeApp:
             },
         )
         asyncio.create_task(self.telegram.notify_record_gate(target, "stage_3"))
+        asyncio.create_task(publish_station_review_to_chat(self, rec_id))
         asyncio.create_task(self._trigger_gate2_qa_bg())
         return web.json_response({"ok": True, "id": rec_id, "stage": 3})
 
@@ -2111,6 +2125,7 @@ class VirtualOfficeApp:
             new_stg = int(patched.get("stage", -1))
             if action == "forward" and new_stg in (1, 3, 6):
                 asyncio.create_task(self.telegram.notify_record_gate(patched, f"stage_{new_stg}"))
+                asyncio.create_task(publish_station_review_to_chat(self, str(patched["id"])))
                 if new_stg == 3:
                     asyncio.create_task(self._trigger_gate2_qa_bg())
             elif action == "back" and cur_stage == 3:
@@ -3788,6 +3803,7 @@ class VirtualOfficeApp:
         app.router.add_get("/api/state", self.handle_state)
         app.router.add_get("/api/ai-staff/profiles", self.handle_profiles)
         app.router.add_post("/api/ai-staff/run", self.handle_ai_staff_run)
+        app.router.add_post("/api/review-to-chat", self.handle_review_to_chat)
         app.router.add_get("/api/incidents", self.handle_incidents_get)
         app.router.add_post("/api/incidents/report", self.handle_incidents_report)
         app.router.add_post("/api/incidents/action", self.handle_incidents_action)
