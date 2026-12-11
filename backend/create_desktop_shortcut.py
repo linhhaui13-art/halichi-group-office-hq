@@ -11,7 +11,9 @@ from pathlib import Path
 
 HQ_ROOT = Path(__file__).resolve().parent.parent
 ICO_SRC = HQ_ROOT / "public" / "halichi-icon.ico"
+PNG_SRC = HQ_ROOT / "public" / "halichi-icon.png"
 LAUNCHER_SRC = HQ_ROOT / "backend" / "launch_halichi_app.py"
+TRAY_SRC = HQ_ROOT / "backend" / "halichi_tray_notifier.py"
 
 
 def _find_pythonw() -> str:
@@ -43,12 +45,18 @@ def install_local_bundle() -> tuple[Path, Path]:
             pass
 
     dst_ico = bundle_dir / "halichi-icon.ico"
+    dst_png = bundle_dir / "halichi-icon.png"
     dst_py = bundle_dir / "launch_halichi_app.py"
+    dst_tray = bundle_dir / "halichi_tray_notifier.py"
     dst_cfg = bundle_dir / "launcher_config.json"
 
     if ICO_SRC.is_file():
         shutil.copy2(ICO_SRC, dst_ico)
+    if PNG_SRC.is_file():
+        shutil.copy2(PNG_SRC, dst_png)
     shutil.copy2(LAUNCHER_SRC, dst_py)
+    if TRAY_SRC.is_file():
+        shutil.copy2(TRAY_SRC, dst_tray)
     dst_cfg.write_text(
         json.dumps({"hqRoot": str(HQ_ROOT)}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -82,6 +90,21 @@ foreach ($lnkPath in $targets) {
     }
     $sc.Save()
     Write-Output $lnkPath
+}
+# Auto-start silent System Tray Notifier with Windows (Telegram/Zalo style taskbar alerts)
+$startupDir = [Environment]::GetFolderPath('Startup')
+$trayLnk = Join-Path $startupDir 'HALICHI STUDIO Notifier.lnk'
+$trayPy = Join-Path $env:HALICHI_BUNDLE 'halichi_tray_notifier.py'
+if (Test-Path $trayPy) {
+    if (Test-Path $trayLnk) { Remove-Item -Force $trayLnk -ErrorAction SilentlyContinue }
+    $tsc = $WshShell.CreateShortcut($trayLnk)
+    $tsc.TargetPath = $env:HALICHI_PYW
+    $tsc.Arguments = '"' + $trayPy + '"'
+    $tsc.WorkingDirectory = $env:HALICHI_BUNDLE
+    $tsc.Description = 'HALICHI STUDIO - Thong bao tren thanh cong cu Windows'
+    if (Test-Path $env:HALICHI_ICO) { $tsc.IconLocation = $env:HALICHI_ICO + ',0' }
+    $tsc.Save()
+    Write-Output $trayLnk
 }
 # Refresh Windows Explorer icon cache so custom logo renders immediately
 Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue

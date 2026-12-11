@@ -235,8 +235,9 @@ window.halichiHumanRole = 'local_console';
 window.halichiIsRootArchitect = true;
 
 let isRootArchitect = true;
+const _urlInitChannel = new URLSearchParams(window.location.search).get('channel') || '';
 let activeMainView = 'zalo'; // 'zalo' | 'board'
-let activeZaloChannel = 'hq';
+let activeZaloChannel = _urlInitChannel || 'hq';
 let zaloDraftText = '';
 let ctoDiagnostics = null;
 let guideManualCache = null;
@@ -1069,32 +1070,9 @@ function playZaloChime(kind = 'awaiting') {
 }
 
 function showIncidentPopup(inc) {
+  // Desktop notifications now appear natively above the Windows taskbar via HALICHI Tray Notifier (Telegram/Zalo style).
   const el = $('#zaloIncidentPopup');
-  if (!el || !inc) return;
-  if (alertMode === 'silent') return;
-  if (alertMode === 'awaiting_only' && inc.status !== 'awaiting_human') return;
-  const isWait = inc.status === 'awaiting_human';
-  const chTarget = '6';
-  el.className = `zalo-inc-popup ${isWait ? '' : 'is-healing'}`;
-  el.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <span class="inc-status-pill ${isWait ? 'is-awaiting' : 'is-healing'}">${isWait ? '🔔 Cần Sếp xác nhận' : '⚙️ AI đang tự sơ cứu'}</span>
-      <button type="button" data-dismiss-inc-popup="1" style="padding:2px 7px;font-size:12px">×</button>
-    </div>
-    <div style="font-size:13px;font-weight:700;color:#f8fafc">${esc(inc.assignedName || 'Khang Kỹ Thuật')} · ${esc(inc.sourceName || '')}</div>
-    <div style="font-size:12px;color:#cbd5e1;line-height:1.45">${esc(cleanHumanChatText(inc.problem || ''))}</div>
-    <div style="font-size:11.5px;color:#94a3b8;line-height:1.4"><strong>Nguyên nhân:</strong> ${esc(cleanHumanChatText(inc.rootCause || ''))}</div>
-    <div class="action-row" style="margin-top:2px">
-      <button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-jump-inc-chan="${esc(chTarget)}">Mở ô chat xử lý ngay →</button>
-    </div>
-  `;
-  el.hidden = false;
-  clearTimeout(showIncidentPopup._t);
-  if (!isWait) {
-    showIncidentPopup._t = setTimeout(() => {
-      el.hidden = true;
-    }, 9000);
-  }
+  if (el) el.hidden = true;
 }
 
 window.halichiOnRadarProgress = (data) => {
@@ -1157,24 +1135,7 @@ window.halichiOnIncidentUpdate = (data) => {
 
 window.halichiOnScriptReviewReady = (data) => {
   if (!data) return;
-  playZaloChime('awaiting');
-  const el = $('#zaloIncidentPopup');
-  if (el && alertMode !== 'silent') {
-    el.className = 'zalo-inc-popup is-script';
-    el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <span class="s4-status-pill is-unpub">📝 Cần Sếp duyệt kịch bản</span>
-        <button type="button" data-dismiss-inc-popup="1" style="padding:2px 7px;font-size:12px">×</button>
-      </div>
-      <div style="font-size:13px;font-weight:700;color:#f8fafc">${esc(data.staffName || 'Hạnh Biên kịch Việt')} vừa viết xong kịch bản</div>
-      <div style="font-size:12.5px;color:#fde68a;font-weight:600">«${esc(cleanIdeaTitle(data.title || 'Tập phim mới'))}»${data.sceneCount ? ` (${data.sceneCount} cảnh thoại)` : ''}</div>
-      <div style="font-size:11.5px;color:#cbd5e1">Bấm mở phòng chat Tổ Sản Xuất để xem và duyệt cho chạy sản xuất video ngay.</div>
-      <div class="action-row" style="margin-top:2px">
-        <button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-jump-inc-chan="2">Mở ô chat duyệt ngay →</button>
-      </div>
-    `;
-    el.hidden = false;
-  }
+  // Native Windows taskbar notification handles the popup; here we refresh room badges & chat live
   sync({ background: true }).catch(() => {});
 };
 
@@ -2726,7 +2687,7 @@ function renderRecordStageControls(r) {
             Via: <strong>${esc(matchedProf.viaName)}</strong> · Muse: <strong>${esc(matchedProf.museAccount)}</strong> · Thiết bị: ${esc(matchedProf.deviceLabel || 'Chuẩn riêng')}
           </div>
           <div class="action-row" style="flex-wrap:wrap">
-            <button type="button" class="primary" data-s4-launch="${esc(matchedProf.id)}:both" ${canEdit4 ? '' : 'disabled'}>🌐 Mở trình duyệt riêng (Via &amp; Muse)</button>
+            <button type="button" class="primary" data-s4-autoconnect="${esc(matchedProf.id)}" ${canEdit4 ? '' : 'disabled'}>🌐 Mở hồ sơ &amp; AI tự kết nối</button>
             <button type="button" data-open-s4-profiles="1">Quản lý tất cả hồ sơ</button>
           </div>
         </div>`
@@ -3076,30 +3037,34 @@ function renderDrawer() {
     return;
   }
 
-  // MODE 4B: STATION 4 PROFILE MANAGER (1 VIA - 1 MUSE - 1 PAGE, ISOLATED CHROME + 2 SHIELDS)
+  // MODE 4B: STATION 4 PROFILE MANAGER (1 VIA - 1 MUSE - 1 PAGE, 1-CLICK OPEN & AI AUTO-CONNECT)
   if (drawerState.mode === 'station4_profiles') {
     const canManage4 = (window.halichiHumanRole || 'local_console') !== 'viewer';
-    const presets = station4Meta.devicePresets?.length
-      ? station4Meta.devicePresets
-      : [
-          { id: 'win11_chrome_134', label: 'Windows 11 · Chrome 134' },
-          { id: 'mac_sonoma_chrome_134', label: 'macOS Sonoma · Chrome 134' },
-          { id: 'win10_chrome_133', label: 'Windows 10 · Chrome 133' },
-          { id: 'mac_sequoia_chrome_133', label: 'macOS Sequoia · Chrome 133' },
-        ];
-    const editing = station4EditId ? station4Profiles.find((p) => p.id === station4EditId) || null : null;
-    const defPage = editing ? editing.pageName : station4PrefillPage || '';
-    const defPreset = editing ? editing.devicePresetId : presets[station4Profiles.length % presets.length]?.id || '';
+    const defPage = station4PrefillPage || '';
 
     const viaLabel = (st) =>
-      st === 'logged_in' ? '✓ Đã đăng nhập' : st === 'checkpoint' ? '⚠ Cần kiểm tra lại' : 'Chưa đăng nhập';
+      st === 'logged_in' ? '✓ Đã đăng nhập' : st === 'checkpoint' ? '⚠ Cần kiểm tra lại' : '⏳ Chưa đăng nhập';
     const viaCls = (st) => (st === 'logged_in' ? 'is-ok' : st === 'checkpoint' ? 'is-warn' : '');
-    const museLabel = (st) => (st === 'logged_in' ? '✓ Đã đăng nhập' : 'Chưa đăng nhập');
+    const museLabel = (st) => (st === 'logged_in' ? '✓ Đã đăng nhập' : '⏳ Chưa đăng nhập');
     const museCls = (st) => (st === 'logged_in' ? 'is-ok' : '');
 
-    headEl.innerHTML = `<div class="drawer-kicker">TRẠM 4 · QUẢN LÝ HỒ SƠ ĐĂNG BÀI</div>
+    headEl.innerHTML = `<div class="drawer-kicker">TRẠM 4 · HỒ SƠ ĐĂNG BÀI</div>
       <h2 class="drawer-title">Hồ Sơ 1 Via – 1 Tài Khoản Muse – 1 Page (${station4Profiles.length})</h2>
-      <p class="drawer-sub">Mỗi hồ sơ chạy trên một trình duyệt Chrome tách biệt hoàn toàn trên Máy Chủ Trung Tâm.</p>`;
+      <p class="drawer-sub">Chọn Page rồi bấm mở trình duyệt đăng nhập trực tiếp Via &amp; Muse — AI sẽ tự động gửi lệnh và bấm Kết nối trên Muse.</p>`;
+
+    const aiStatePill = (p) => {
+      const st = String(p.autoConnectState || '');
+      const msg = String(p.autoConnectMsg || '').trim();
+      if (!msg && !p.museConnected) return '';
+      const isOk = st === 'connected' || p.museConnected;
+      const isErr = st === 'error' || st === 'timeout';
+      const toneStyle = isOk
+        ? 'border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.12);color:#a7f3d0'
+        : isErr
+          ? 'border-color:rgba(244,63,94,0.45);background:rgba(244,63,94,0.12);color:#fecdd3'
+          : 'border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.12);color:#fde68a';
+      return `<div style="font-size:12px;padding:7px 10px;border-radius:8px;border:1px solid;${toneStyle}">🤖 ${esc(msg || 'Đã kết nối xong Via & Muse cho Page này.')}</div>`;
+    };
 
     const cardsHtml = station4Profiles.length
       ? `<div class="s4-profile-grid">
@@ -3111,100 +3076,46 @@ function renderDrawer() {
                     <strong style="font-size:14px">${esc(p.pageName)}</strong>
                     <span class="badge ${p.market === 'Nước ngoài' ? 'us' : 'vn'}">${p.market === 'Nước ngoài' ? 'US' : 'VN'}</span>
                   </div>
-                  <span class="s4-toggle-pill ${p.isRunning ? 'is-ok' : ''}">${p.isRunning ? '🟢 Trình duyệt đang mở trên Máy Chủ' : '⚪ Trình duyệt đang đóng'}</span>
+                  <span class="s4-toggle-pill ${p.isRunning ? 'is-ok' : ''}">${p.isRunning ? '🟢 Trình duyệt đang mở' : '⚪ Đang đóng'}</span>
                 </div>
-                <div class="s4-profile-rows">
-                  <div class="s4-acct-box">
-                    <div class="s4-acct-top">
-                      <strong>Via Facebook</strong>
-                      <button type="button" class="s4-toggle-pill ${viaCls(p.viaStatus)}" data-s4-toggle-via="${esc(p.id)}" title="Bấm để đổi trạng thái đăng nhập Via" ${canManage4 ? '' : 'disabled'}>${viaLabel(p.viaStatus)}</button>
-                    </div>
-                    <div style="color:#e2edf2;font-weight:600">${esc(p.viaName)}</div>
-                    ${p.viaUid ? `<div style="font-size:11.5px;color:var(--text-muted)">Tài khoản / Ghi chú: ${esc(p.viaUid)}</div>` : ''}
-                  </div>
-                  <div class="s4-acct-box">
-                    <div class="s4-acct-top">
-                      <strong>Tài khoản Muse</strong>
-                      <button type="button" class="s4-toggle-pill ${museCls(p.museStatus)}" data-s4-toggle-muse="${esc(p.id)}" title="Bấm để đổi trạng thái đăng nhập Muse" ${canManage4 ? '' : 'disabled'}>${museLabel(p.museStatus)}</button>
-                    </div>
-                    <div style="color:#e2edf2;font-weight:600">${esc(p.museAccount)}</div>
-                    <div style="font-size:11.5px;color:var(--text-muted)">Gắn cố định cùng hồ sơ trình duyệt này</div>
-                  </div>
-                </div>
+                ${aiStatePill(p)}
                 <div class="doc-brief-badges">
-                  ${p.shieldDevice !== false ? `<span class="doc-brief-badge is-green">🛡️ Đổi thông tin thiết bị (${esc(p.deviceLabel || 'Chuẩn riêng')})</span>` : '<span class="doc-brief-badge">Thiết bị mặc định</span>'}
-                  ${p.shieldWebrtc !== false ? '<span class="doc-brief-badge is-green">🛡️ Chặn rò rỉ mạng thật</span>' : ''}
-                  <span class="doc-brief-badge">🧩 Tiện ích Muse nạp sẵn</span>
+                  <button type="button" class="s4-toggle-pill ${viaCls(p.viaStatus)}" data-s4-toggle-via="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Via Facebook: ${viaLabel(p.viaStatus)}</button>
+                  <button type="button" class="s4-toggle-pill ${museCls(p.museStatus)}" data-s4-toggle-muse="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Muse: ${museLabel(p.museStatus)}</button>
+                  <span class="s4-toggle-pill ${p.museConnected ? 'is-ok' : ''}">Kết nối Muse: ${p.museConnected ? '✓ Đã kết nối' : '⏳ Chờ kết nối'}</span>
                 </div>
-                ${p.notes ? `<div style="font-size:12px;color:var(--text-muted)">Ghi chú: ${esc(p.notes)}</div>` : ''}
                 <div class="action-row" style="flex-wrap:wrap;margin-top:2px">
-                  <button type="button" class="primary" data-s4-launch="${esc(p.id)}:both" ${canManage4 ? '' : 'disabled'}>🌐 Mở đăng nhập Via &amp; Muse</button>
-                  <button type="button" data-s4-launch="${esc(p.id)}:facebook" ${canManage4 ? '' : 'disabled'}>Mở Facebook</button>
-                  <button type="button" data-s4-launch="${esc(p.id)}:muse" ${canManage4 ? '' : 'disabled'}>Mở Muse</button>
+                  <button type="button" class="primary" data-s4-autoconnect="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>🌐 Mở hồ sơ &amp; AI tự kết nối</button>
                   ${p.isRunning ? `<button type="button" class="danger" data-s4-close="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Đóng trình duyệt</button>` : ''}
-                  <button type="button" data-s4-edit="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Sửa</button>
                   <button type="button" class="danger" data-s4-del="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Xóa</button>
                 </div>
               </div>`
             )
             .join('')}
         </div>`
-      : '<div class="station-empty">Chưa có hồ sơ nào. Sếp thêm bộ <strong>1 Via – 1 Tài khoản Muse – 1 Page</strong> đầu tiên ở khung bên dưới nhé.</div>';
+      : '<div class="station-empty">Chưa có hồ sơ nào. Sếp chọn Page ở khung trên rồi bấm <strong>Mở Hồ Sơ</strong> để đăng nhập trực tiếp Via &amp; Muse nhé.</div>';
 
     bodyEl.innerHTML = `
+      <form id="s4QuickOpenForm" class="drawer-section" style="display:flex;flex-direction:column;gap:10px">
+        <h3>🌐 Mở hồ sơ mới để đăng nhập Via &amp; Muse trực tiếp</h3>
+        <div class="field-grid-2">
+          ${pageDatalistField('pageName', 'Chọn Page (1 Page = 1 trình duyệt riêng)', defPage)}
+          <label class="field-label"><span>Thị trường</span>
+            <select name="market">
+              <option value="Việt Nam" selected>Việt Nam (VN)</option>
+              <option value="Nước ngoài">Nước ngoài (US)</option>
+            </select>
+          </label>
+        </div>
+        <div class="action-row">
+          <button type="submit" class="gate-cta" style="flex:1" ${canManage4 ? '' : 'disabled'}>🌐 Mở Hồ Sơ (Đăng nhập Via &amp; Muse · AI tự kết nối)</button>
+        </div>
+      </form>
+
       <div class="drawer-section">
         <h3>Danh sách hồ sơ đang có (${station4Profiles.length})</h3>
         ${cardsHtml}
       </div>
-
-      <form id="s4ProfileForm" class="drawer-section" style="display:flex;flex-direction:column;gap:10px">
-        <input type="hidden" name="id" value="${esc(editing?.id || '')}">
-        <h3>${editing ? `Sửa hồ sơ Page: ${esc(editing.pageName)}` : '＋ Thêm hồ sơ mới (1 Via – 1 Tài khoản Muse – 1 Page)'}</h3>
-        <div class="field-grid-2">
-          ${pageDatalistField('pageName', 'Chọn Page phụ trách (1 Page = 1 Hồ sơ)', defPage)}
-          <label class="field-label"><span>Thị trường</span>
-            <select name="market">
-              <option value="Việt Nam" ${(editing?.market || 'Việt Nam') !== 'Nước ngoài' ? 'selected' : ''}>Việt Nam (VN)</option>
-              <option value="Nước ngoài" ${editing?.market === 'Nước ngoài' ? 'selected' : ''}>Nước ngoài (US)</option>
-            </select>
-          </label>
-        </div>
-        <div class="field-grid-2">
-          <label class="field-label"><span>Tên gợi nhớ Via Facebook</span>
-            <input name="viaName" value="${esc(editing?.viaName || '')}" placeholder="VD: Via Minh Anh 01" required>
-          </label>
-          <label class="field-label"><span>Tài khoản / Ghi chú đăng nhập Via (tùy chọn)</span>
-            <input name="viaUid" value="${esc(editing?.viaUid || '')}" placeholder="VD: email hoặc tên tài khoản để dễ nhớ">
-          </label>
-        </div>
-        <div class="field-grid-2">
-          <label class="field-label"><span>Tài khoản Muse đi kèm</span>
-            <input name="museAccount" value="${esc(editing?.museAccount || '')}" placeholder="VD: muse.haomon01@gmail.com" required>
-          </label>
-          <label class="field-label"><span>Thiết bị giả lập riêng cho hồ sơ này</span>
-            <select name="devicePresetId">
-              ${presets.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === defPreset ? 'selected' : ''}>${esc(pr.label)}</option>`).join('')}
-            </select>
-          </label>
-        </div>
-        <div class="field-grid-2">
-          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e2edf2;cursor:pointer">
-            <input type="checkbox" name="shieldDevice" ${editing ? (editing.shieldDevice !== false ? 'checked' : '') : 'checked'}>
-            <span>Bật lớp đổi thông tin thiết bị</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e2edf2;cursor:pointer">
-            <input type="checkbox" name="shieldWebrtc" ${editing ? (editing.shieldWebrtc !== false ? 'checked' : '') : 'checked'}>
-            <span>Bật lớp chặn rò rỉ mạng thật</span>
-          </label>
-        </div>
-        <label class="field-label"><span>Ghi chú thêm (tùy chọn)</span>
-          <input name="notes" value="${esc(editing?.notes || '')}" placeholder="VD: Khung giờ hay đăng, ghi chú riêng...">
-        </label>
-        <div class="action-row">
-          <button type="submit" class="primary" ${canManage4 ? '' : 'disabled'}>${editing ? 'Lưu cập nhật hồ sơ' : 'Lưu hồ sơ mới'}</button>
-          ${editing ? '<button type="button" data-s4-cancel-edit="1">Hủy sửa</button>' : ''}
-        </div>
-      </form>
     `;
     return;
   }
@@ -3969,6 +3880,23 @@ document.addEventListener('click', async (e) => {
     });
     return;
   }
+  if (d.s4Autoconnect) {
+    b.disabled = true;
+    try {
+      const res = await api('station4/profiles/open-and-connect', { id: d.s4Autoconnect });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      toast('Đã mở trình duyệt hồ sơ trên Máy Chủ — mời Sếp đăng nhập Via & Muse, AI đang canh để tự bấm Kết nối!');
+      if (drawerState.open && (drawerState.mode === 'station4_profiles' || drawerState.mode === 'record')) {
+        renderDrawer();
+      }
+      if (activeMainView === 'board') renderPipelineBoard();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
   if (d.s4Launch) {
     const [pid, mode] = String(d.s4Launch).split(':');
     b.disabled = true;
@@ -4483,6 +4411,32 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('submit', async (e) => {
   const f = e.target;
+
+  if (f.id === 's4QuickOpenForm') {
+    e.preventDefault();
+    const fd = new FormData(f);
+    const pageName = String(fd.get('pageName') || '').trim();
+    const market = String(fd.get('market') || 'Việt Nam').trim();
+    if (!pageName) {
+      toast('Vui lòng chọn Page trước khi mở hồ sơ.', { sticky: true });
+      return;
+    }
+    const submitBtn = f.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await api('station4/profiles/open-and-connect', { pageName, market });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      station4PrefillPage = '';
+      toast(`Đã mở trình duyệt riêng cho Page "${pageName}" trên Máy Chủ — mời Sếp đăng nhập Via & Muse, AI sẽ tự gửi lệnh và bấm Kết nối!`);
+      renderDrawer();
+      if (activeMainView === 'board') renderPipelineBoard();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+    return;
+  }
 
   if (f.id === 's4ProfileForm') {
     e.preventDefault();

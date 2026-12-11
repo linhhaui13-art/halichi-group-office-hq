@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -74,11 +75,35 @@ def _resolve_target_url(hq_root: Path) -> tuple[str, str, bool]:
     return "http://localhost:8787", "http://localhost:8787/", False
 
 
+def _ensure_tray_notifier_running(bundle_dir: Path) -> None:
+    notifier = bundle_dir / "halichi_tray_notifier.py"
+    if not notifier.is_file():
+        return
+    exe = Path(sys.executable)
+    pyw = exe.parent / "pythonw.exe"
+    runner = str(pyw if pyw.is_file() else exe)
+    try:
+        subprocess.Popen([runner, str(notifier)], creationflags=0x00000008 | 0x00000200, close_fds=True)
+    except Exception:
+        pass
+
+
 def main() -> None:
     hq_root = _resolve_hq_root()
     base_url, full_url, is_client = _resolve_target_url(hq_root)
+    channel = ""
+    if "--channel" in sys.argv:
+        idx = sys.argv.index("--channel")
+        if idx + 1 < len(sys.argv):
+            channel = str(sys.argv[idx + 1] or "").strip()
+    if channel:
+        sep = "&" if "?" in full_url else "?"
+        full_url = f"{full_url}{sep}channel={urllib.parse.quote(channel)}"
+
     local_app = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-    app_profile_dir = local_app / "HalichiStudio" / "app_profile"
+    bundle_dir = local_app / "HalichiStudio"
+    app_profile_dir = bundle_dir / "app_profile"
+    _ensure_tray_notifier_running(bundle_dir)
 
     if is_client:
         if not _is_url_reachable(base_url, timeout=3.0):

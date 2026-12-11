@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 import uuid
@@ -88,6 +89,19 @@ class Station4ProfileManager:
         self.runtime_ext_dir = os.path.join(self.runtime_root, "ext")
         self.runtime_profiles_dir = os.path.join(self.runtime_root, "profiles")
         self._running_procs: dict[str, subprocess.Popen] = {}
+        self._cdp_ports: dict[str, int] = {}
+
+    @staticmethod
+    def _pick_free_port() -> int:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+
+    def get_cdp_port(self, profile_id: str) -> int:
+        if not self._is_proc_running(profile_id):
+            self._cdp_ports.pop(profile_id, None)
+            return 0
+        return int(self._cdp_ports.get(profile_id) or 0)
 
     def _load_raw(self) -> list[dict]:
         if not os.path.isfile(self.store_path):
@@ -215,13 +229,8 @@ class Station4ProfileManager:
             raise ValueError("Vui lòng chọn hoặc nhập tên Page cho hồ sơ này.")
         page_slug = normalize_vi_slug(str(body.get("pageSlug") or page_name))
 
-        via_name = str(body.get("viaName") or "").strip()
-        if not via_name:
-            raise ValueError("Vui lòng nhập tên gợi nhớ cho Via Facebook.")
-
-        muse_account = str(body.get("museAccount") or "").strip()
-        if not muse_account:
-            raise ValueError("Vui lòng nhập tên hoặc email Tài khoản Muse đi kèm.")
+        via_name = str(body.get("viaName") or f"Via · {page_name}").strip()
+        muse_account = str(body.get("museAccount") or f"Muse · {page_name}").strip()
 
         profiles = self._load_raw()
         edit_id = str(body.get("id") or "").strip()
@@ -265,6 +274,9 @@ class Station4ProfileManager:
             "viaStatus": via_status,
             "museAccount": muse_account,
             "museStatus": muse_status,
+            "museConnected": bool(body.get("museConnected", (existing or {}).get("museConnected", False))),
+            "autoConnectState": str(body.get("autoConnectState") or (existing or {}).get("autoConnectState") or "idle"),
+            "autoConnectMsg": str(body.get("autoConnectMsg") or (existing or {}).get("autoConnectMsg") or ""),
             "devicePresetId": preset["id"],
             "deviceLabel": preset["label"],
             "userAgent": preset["ua"],
@@ -283,6 +295,45 @@ class Station4ProfileManager:
 
         self._save_raw(profiles)
         return self._enrich(record)
+
+    def quick_get_or_create_for_page(self, page_name: str, market: str = "Việt Nam") -> dict:
+        clean_page = str(page_name or "").strip()
+        if not clean_page:
+            raise ValueError("Vui lòng chọn Page trước khi mở hồ sơ.")
+        slug = normalize_vi_slug(clean_page)
+        profiles = self._load_raw()
+        for p in profiles:
+            if normalize_vi_slug(p.get("pageSlug") or p.get("pageName") or "") == slug:
+                return self._enrich(p)
+        return self.upsert_profile(
+            {
+                "pageName": clean_page,
+                "pageSlug": slug,
+                "market": market,
+                "viaName": f"Via · {clean_page}",
+                "museAccount": f"Muse · {clean_page}",
+                "shieldDevice": True,
+                "shieldWebrtc": True,
+            }
+        )
+
+    def patch_profile_runtime(self, profile_id: str, patch: dict) -> dict | None:
+        if not isinstance(patch, dict) or not patch:
+            return None
+        profiles = self._load_raw()
+        target = next((p for p in profiles if p.get("id") == profile_id), None)
+        if not target:
+            return None
+        allowed = {"viaStatus", "museStatus", "viaName", "museAccount", "museConnected", "autoConnectState", "autoConnectMsg"}
+        changed = False
+        for k, v in patch.items():
+            if k in allowed and target.get(k) != v:
+                target[k] = v
+                changed = True
+        if changed:
+            target["updatedAt"] = _utc_now()
+            self._save_raw(profiles)
+        return self._enrich(target)
 
     def update_login_status(self, profile_id: str, via_status: str | None = None, muse_status: str | None = None) -> dict:
         profiles = self._load_raw()
@@ -335,9 +386,28 @@ class Station4ProfileManager:
         else:
             urls = ["https://www.facebook.com/", "https://muse.ai/thread/new"]
 
+        cdp_port = self.get_cdp_port(profile_id)
+        if cdp_port > 0 and self._is_proc_running(profile_id):
+            # Already running with CDP open — keep live session cleanly
+            return {
+                "ok": True,
+                "alreadyRunning": True,
+                "cdpPort": cdp_port,
+                "profile": self._enrich(target),
+                "chromeLabel": chrome_label,
+                "loadedShields": {
+                    "deviceShield": want_dev and any("mod_dev_02" in d for d in ext_dirs),
+                    "webrtcShield": want_rtc and any("mod_net_03" in d for d in ext_dirs),
+                    "museExtension": any("mod_muse_00" in d for d in ext_dirs),
+                },
+                "mode": mode_norm,
+            }
+
+        cdp_port = self._pick_free_port()
         cmd = [
             chrome_exe,
             f"--user-data-dir={prof_dir}",
+            f"--remote-debugging-port={cdp_port}",
             "--lang=vi",
             "--no-first-run",
             "--no-default-browser-check",
@@ -367,14 +437,16 @@ class Station4ProfileManager:
             creationflags=creation_flags,
         )
         self._running_procs[profile_id] = proc
+        self._cdp_ports[profile_id] = cdp_port
         target["lastOpenedAt"] = _utc_now()
         target["updatedAt"] = target["lastOpenedAt"]
         self._save_raw(profiles)
 
-        # Give Chrome 0.3s to verify it didn't immediately crash
-        time.sleep(0.3)
+        # Give Chrome 0.4s to spin up CDP port
+        time.sleep(0.4)
         return {
             "ok": True,
+            "cdpPort": cdp_port,
             "profile": self._enrich(target),
             "chromeLabel": chrome_label,
             "loadedShields": {
@@ -386,6 +458,7 @@ class Station4ProfileManager:
         }
 
     def close_profile(self, profile_id: str) -> bool:
+        self._cdp_ports.pop(profile_id, None)
         proc = self._running_procs.pop(profile_id, None)
         if not proc:
             return False
