@@ -356,9 +356,9 @@ a:hover {
 
 .pipeline-board {
   height: 100%;
-  min-width: 1520px;
+  min-width: 1240px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(245px, 1fr));
+  grid-template-columns: repeat(5, minmax(240px, 1fr));
   gap: 12px;
 }
 

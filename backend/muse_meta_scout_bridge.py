@@ -801,6 +801,11 @@ def push_qualified_signals_to_office(
             f"Văn phòng ảo chưa chạy tại {OFFICE_API}. Hãy bật `Chay-Van-Phong-Ao.bat --auto` rồi chạy lại `--auto-push`."
         )
     token = str(state.get("sessionToken") or "").strip() or _fetch_office_token()
+    if token:
+        try:
+            _office_post("/api/session", {"actor": "linh"}, token=token)
+        except Exception:
+            pass
     existing_recs = state.get("records") or []
     existing_sources = {
         str(r.get("source") or "").strip().lower()
@@ -855,6 +860,29 @@ def push_qualified_signals_to_office(
             token=token,
         )
         rec_id = str(resp.get("id") or "")
+        # Auto-forward Stage 0 -> Stage 1 (Cần Sếp Duyệt Concept) immediately so it appears in Zalo right away
+        if rec_id:
+            try:
+                _office_post(
+                    "/api/write",
+                    {
+                        "id": rec_id,
+                        "action": "forward",
+                        "data": {
+                            "title": std_title,
+                            "market": meta["market_label"],
+                            "researcher": meta["staff_name"],
+                            "page": sig.get("target_page") or meta["default_page"],
+                            "source": src_url,
+                            "observed": sig.get("published_date") or _today_str(),
+                            "filmDuration": "short_6",
+                            "notes": brief_text,
+                        },
+                    },
+                    token=token,
+                )
+            except Exception:
+                pass
         sig["pushedRecordId"] = rec_id or "PUSHED"
         sig["pushedAt"] = _now_iso()
         changed = True

@@ -91,32 +91,22 @@ const ZALO_GROUP_CHANNELS = [
   { key: '6', code: 'KT', title: 'Phòng Kỹ Thuật · Khang AI', sub: 'Bác sĩ Hệ thống · Tự cứu & Sổ Vắc-xin', room: 6, isTech: true },
 ];
 
-// 6 Sequential Production Stations (Left -> Right)
+// 5 Sequential Production Stations (Merged Trend + Concept Approval into Station 1)
 const STATIONS = [
   {
     idx: 0,
-    stepLabel: 'Trạm 1',
-    title: 'Săn Xu Hướng',
-    sub: 'Bóc nguồn & lập 3 phương án Hook',
+    stepLabel: 'Trạm 1 · Cổng Người 1',
+    title: 'Săn Trend & Duyệt Ý Tưởng',
+    sub: 'Radar săn nguồn, lập 3 Hook & Sếp chốt trước khi quay',
     room: 1,
-    isHumanGate: false,
-    staffKeys: ['minh', 'van'],
-    substeps: ['1. Săn nguồn', '2. Bóc tín hiệu', '3. Góc nguyên gốc', '4. Trình CEO'],
+    isHumanGate: true,
+    gateNeed: 'ceo',
+    staffKeys: ['minh', 'van', 'linh'],
+    substeps: ['1. Săn nguồn', '2. Bóc tín hiệu', '3. Góc nguyên gốc', '4. Chờ Sếp chốt'],
   },
   {
     idx: 1,
-    stepLabel: 'Trạm 2 · Cổng Người 1',
-    title: 'Duyệt Concept',
-    sub: 'Chốt ý tưởng trước khi đưa vào xưởng',
-    room: 0,
-    isHumanGate: true,
-    gateNeed: 'ceo',
-    staffKeys: ['linh'],
-    substeps: [],
-  },
-  {
-    idx: 2,
-    stepLabel: 'Trạm 3',
+    stepLabel: 'Trạm 2',
     title: 'Sản Xuất 5 Khâu',
     sub: 'Kịch bản → 180° → DNA → Quay → Hậu kỳ',
     room: 2,
@@ -131,8 +121,8 @@ const STATIONS = [
     ],
   },
   {
-    idx: 3,
-    stepLabel: 'Trạm 4 · Cổng Người 2',
+    idx: 2,
+    stepLabel: 'Trạm 3 · Cổng Người 2',
     title: 'Kiểm Duyệt QA',
     sub: 'AI đo kỹ thuật → Người xem MP4 & duyệt',
     room: 3,
@@ -142,8 +132,8 @@ const STATIONS = [
     substeps: ['1. Kỹ thuật 9:16', '2. Phụ đề & Âm thanh', '3. Luật xanh BKT', '4. Chờ Người chốt'],
   },
   {
-    idx: 4,
-    stepLabel: 'Trạm 5',
+    idx: 3,
+    stepLabel: 'Trạm 4',
     title: 'Đăng Page Giờ Vàng',
     sub: 'Xuất gói san-sang-dang/ & lên sóng',
     room: 4,
@@ -152,8 +142,8 @@ const STATIONS = [
     substeps: ['1. Chọn Page', '2. Tối ưu Caption', '3. Xuất san-sang-dang/', '4. Đã lên sóng'],
   },
   {
-    idx: 5,
-    stepLabel: 'Trạm 6 · Cổng Người 3',
+    idx: 4,
+    stepLabel: 'Trạm 5 · Cổng Người 3',
     title: 'Số Liệu 72h & Series',
     sub: 'Đo 24h/72h & chốt mở tập kế tiếp',
     room: 5,
@@ -370,12 +360,11 @@ function needsHumanApproval(r) {
 
 function stationIndexForRecord(r) {
   const stg = Number(r.stage || 0);
-  if (stg <= 0) return 0;
-  if (stg === 1) return 1;
-  if (stg === 2) return 2;
-  if (stg === 3) return 3;
-  if (stg === 4) return 4;
-  return 5; // stage 5 & 6 both sit in Station 6 (72h & Series)
+  if (stg <= 1) return 0; // stage 0 & 1 merged into Station 1 (Săn Trend & Duyệt Ý Tưởng)
+  if (stg === 2) return 1;
+  if (stg === 3) return 2;
+  if (stg === 4) return 3;
+  return 4; // stage 5 & 6 both sit in Station 5 (72h & Series)
 }
 
 function effectiveSubstep(r) {
@@ -1298,7 +1287,7 @@ function renderZaloWorkspace(opts = {}) {
     <div class="pin-group ${urgentFilms.length ? 'urgent' : ''}">
       <div class="pin-group-head">
         <span>Cần Sếp Duyệt (${urgentFilms.length})</span>
-        <button type="button" class="link-btn" style="font-size:11.5px" data-main-view="board">Xem Bảng 6 Trạm →</button>
+        <button type="button" class="link-btn" style="font-size:11.5px" data-main-view="board">Xem Bảng 5 Trạm →</button>
       </div>
       ${
         urgentFilms.length
@@ -1344,7 +1333,7 @@ function renderZaloWorkspace(opts = {}) {
                 return `<button type="button" class="mini-list-row" style="width:100%;text-align:left" data-open-record="${esc(r.id)}">
                   <div style="min-width:0;flex:1">
                     <strong style="display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.title)}</strong>
-                    <small style="color:var(--text-muted);font-size:11px">Bước ${stI + 1}/6 · ${esc(stepMeta.short)}${esc(pctTag)} · ${esc(ownerDisplayName(r))}</small>
+                    <small style="color:var(--text-muted);font-size:11px">Bước ${stI + 1}/5 · ${esc(stepMeta.short)}${esc(pctTag)} · ${esc(ownerDisplayName(r))}</small>
                   </div>
                   <span style="font-size:11.5px;color:var(--accent-emerald-bright)">Mở →</span>
                 </button>`;
@@ -1458,16 +1447,15 @@ function renderCardBodyMeta(r, stationIdx) {
   const sub = effectiveSubstep(r);
 
   if (stationIdx === 0) {
+    if (stg === 1) {
+      return `<div class="fc-page" style="color:#fcd34d;font-weight:600">Chờ Sếp duyệt Concept → Vào xưởng</div>`;
+    }
     const stepName = STATIONS[0].substeps[sub] || '1. Săn nguồn';
     return `<div class="fc-page">${esc(stepName)} · ${r.source ? 'Đã gắn nguồn' : 'Chưa gắn nguồn'}</div>`;
   }
 
   if (stationIdx === 1) {
-    return `<div class="fc-page">Chờ Tổng Chỉ Huy chốt Concept &amp; giao xưởng</div>`;
-  }
-
-  if (stationIdx === 2) {
-    const stepName = STATIONS[2].substeps[sub] || '1. Kịch bản';
+    const stepName = STATIONS[1].substeps[sub] || '1. Kịch bản';
     const bars = [0, 1, 2, 3, 4]
       .map((i) => `<i class="${i < sub ? 'done' : i === sub ? 'cur' : ''}"></i>`)
       .join('');
@@ -1489,14 +1477,14 @@ function renderCardBodyMeta(r, stationIdx) {
       ${renderLine}`;
   }
 
-  if (stationIdx === 3) {
+  if (stationIdx === 2) {
     if (sub >= 3) {
       return `<div class="fc-page" style="color:#fcd34d;font-weight:600">AI đã đạt chuẩn · Chờ Người xem MP4 &amp; chốt</div>`;
     }
     return `<div class="fc-page">An &amp; Linh Cute AI đang đo kỹ thuật / BKT</div>`;
   }
 
-  if (stationIdx === 4) {
+  if (stationIdx === 3) {
     const schedTxt = r.scheduled ? `Giờ vàng: ${fmt(r.scheduled)}` : 'Đang đóng gói Giờ vàng';
     return `<div class="fc-page">${esc(schedTxt)} · Gói <code>san-sang-dang/</code></div>`;
   }
@@ -1650,8 +1638,7 @@ function renderRecordVideoSection(r) {
 }
 
 const FLOW_STEP_META = [
-  { short: 'Săn ý tưởng', goal: 'Tìm chủ đề & viết 3 kiểu mở màn 3 giây đầu', gate: false },
-  { short: 'Duyệt ý tưởng', goal: 'Sếp chốt ý tưởng trước khi quay', gate: true },
+  { short: 'Trend & Duyệt', goal: 'Radar săn chủ đề & Sếp chốt ý tưởng trước khi quay', gate: true },
   { short: 'Quay dựng', goal: 'AI tự viết thoại, quay 20 cảnh & ghép nhạc', gate: false },
   { short: 'Duyệt phim', goal: 'Xem video thành phẩm & chốt cho đăng', gate: true },
   { short: 'Đăng Page', goal: 'Lên lịch giờ vàng & đăng lên Facebook', gate: false },
