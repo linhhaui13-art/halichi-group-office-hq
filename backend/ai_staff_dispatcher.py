@@ -1107,7 +1107,7 @@ def run_producer(staff_key: str, state: dict, launch_muse: bool = True) -> list[
             mkt = str(r.get("market") or "Việt Nam")
             is_us = mkt == "Nước ngoài" or str(r.get("pageSlug") or "").startswith("us-")
             st_job = (r.get("autoJobStatus") or "").strip().lower()
-            if st_job == "running":
+            if st_job in ("running", "awaiting_script_approval", "writing_script"):
                 actions_done.append(
                     {
                         "staff": person_name,

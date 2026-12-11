@@ -215,6 +215,12 @@ let items = [];
 let pages = [];
 let roomChats = {};
 let incidents = [];
+let station4Profiles = [];
+let station4Meta = { chromeReady: true, chromeLabel: '', devicePresets: [], extensions: {} };
+let station4Filter = 'all'; // 'all' | 'unpublished' | 'published'
+let station4EditId = null;
+let station4PrefillPage = '';
+let _station4LoadedOnce = false;
 let radarLiveScan = null;
 let alertMode = localStorage.getItem('halichi_alert_mode') || 'awaiting_only'; // 'awaiting_only' | 'all' | 'silent'
 let _lastChimeAt = 0;
@@ -348,6 +354,52 @@ function isCompletedFilm(r) {
   return Number(r.stage) === 6 && Boolean(r.decision);
 }
 
+function isPublishedVideo(r) {
+  if (!r) return false;
+  const hasLink = Boolean(String(r.link || '').trim());
+  const hasActual = Boolean(String(r.actual || '').trim());
+  return hasLink || hasActual || Number(r.stage) >= 5;
+}
+
+function findStation4ProfileForPage(pageName, pageSlug = '') {
+  const norm = (v) =>
+    String(v || '')
+      .trim()
+      .toLocaleLowerCase('vi')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  const targetA = norm(pageName);
+  const targetB = norm(pageSlug);
+  if (!targetA && !targetB) return null;
+  return (
+    station4Profiles.find((p) => {
+      const pa = norm(p.pageName);
+      const pb = norm(p.pageSlug);
+      return (targetA && (pa === targetA || pb === targetA)) || (targetB && (pa === targetB || pb === targetB));
+    }) || null
+  );
+}
+
+async function loadStation4Profiles() {
+  if (staticHostMode) return;
+  try {
+    const res = await api('station4/profiles');
+    if (res && Array.isArray(res.profiles)) {
+      station4Profiles = res.profiles;
+      station4Meta = {
+        chromeReady: Boolean(res.chromeReady),
+        chromeLabel: res.chromeLabel || '',
+        devicePresets: Array.isArray(res.devicePresets) ? res.devicePresets : [],
+        extensions: res.extensions || {},
+      };
+      _station4LoadedOnce = true;
+    }
+  } catch {}
+}
+
 function isHiddenInProductionStation(r) {
   if (!r || Number(r.stage) !== 2) return false;
   // Returned from Station 3 (QA error) MUST reappear in Station 2
@@ -366,11 +418,32 @@ function isHiddenInProductionStation(r) {
   return false;
 }
 
+function needsScriptApproval(r) {
+  if (!r || isExcludedRecord(r) || Number(r.stage) !== 2) return false;
+  if (r.scriptApproved) return false;
+  const st = String(r.autoJobStatus || '').toLowerCase();
+  if (st === 'awaiting_script_approval' || st === 'script_ready') return true;
+  return false;
+}
+
+function isProducingInStation2(r) {
+  if (!r || Number(r.stage) !== 2) return false;
+  if (needsScriptApproval(r)) return false;
+  const st = String(r.autoJobStatus || '').toLowerCase();
+  const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
+  const active =
+    st === 'running' ||
+    st === 'queued' ||
+    rqJobs.some((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
+  return active || Boolean(r.scriptApproved) || st === 'writing_script';
+}
+
 function needsHumanApproval(r) {
   if (isExcludedRecord(r) || isCompletedFilm(r)) return false;
   const stg = Number(r.stage || 0);
   const sub = Number(r.substep || 0);
   if (stg === 1) return true; // Gate 1: Concept approval
+  if (needsScriptApproval(r)) return true; // Station 2: Script approval before production
   if (stg === 3 && sub >= 3) return true; // Gate 2: AI passed, waiting human video QA
   if (stg === 6 && !r.decision) return true; // Gate 3: 72h Series decision
   return false;
@@ -876,6 +949,14 @@ async function sync(opts = {}) {
       if (Array.isArray(st.pages)) pages = st.pages;
       if (st.roomChats) roomChats = st.roomChats;
       if (Array.isArray(st.incidents)) incidents = st.incidents;
+      if (!_station4LoadedOnce && !staticHostMode) {
+        loadStation4Profiles().then(() => {
+          if (activeMainView === 'board') renderPipelineBoard();
+          if (drawerState.open && (drawerState.mode === 'station4_profiles' || drawerState.mode === 'record')) {
+            renderDrawer();
+          }
+        });
+      }
       if (Array.isArray(st.accounts) && st.accounts.length) {
         accounts = st.accounts.some((a) => a.username === 'owner')
           ? st.accounts
@@ -1072,6 +1153,47 @@ window.halichiOnIncidentUpdate = (data) => {
   }
   renderTopbar();
   renderZaloWorkspace({ preserveComposer: true });
+};
+
+window.halichiOnScriptReviewReady = (data) => {
+  if (!data) return;
+  playZaloChime('awaiting');
+  const el = $('#zaloIncidentPopup');
+  if (el && alertMode !== 'silent') {
+    el.className = 'zalo-inc-popup is-script';
+    el.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span class="s4-status-pill is-unpub">📝 Cần Sếp duyệt kịch bản</span>
+        <button type="button" data-dismiss-inc-popup="1" style="padding:2px 7px;font-size:12px">×</button>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:#f8fafc">${esc(data.staffName || 'Hạnh Biên kịch Việt')} vừa viết xong kịch bản</div>
+      <div style="font-size:12.5px;color:#fde68a;font-weight:600">«${esc(cleanIdeaTitle(data.title || 'Tập phim mới'))}»${data.sceneCount ? ` (${data.sceneCount} cảnh thoại)` : ''}</div>
+      <div style="font-size:11.5px;color:#cbd5e1">Bấm mở phòng chat Tổ Sản Xuất để xem và duyệt cho chạy sản xuất video ngay.</div>
+      <div class="action-row" style="margin-top:2px">
+        <button type="button" class="primary" style="padding:5px 10px;font-size:12px" data-jump-inc-chan="2">Mở ô chat duyệt ngay →</button>
+      </div>
+    `;
+    el.hidden = false;
+  }
+  sync({ background: true }).catch(() => {});
+};
+
+window.halichiOnStation4Profiles = (data) => {
+  if (!data || !Array.isArray(data.profiles)) return;
+  station4Profiles = data.profiles;
+  if (typeof data.chromeReady === 'boolean') {
+    station4Meta = {
+      chromeReady: Boolean(data.chromeReady),
+      chromeLabel: data.chromeLabel || station4Meta.chromeLabel,
+      devicePresets: Array.isArray(data.devicePresets) ? data.devicePresets : station4Meta.devicePresets,
+      extensions: data.extensions || station4Meta.extensions,
+    };
+  }
+  _station4LoadedOnce = true;
+  if (activeMainView === 'board') renderPipelineBoard();
+  if (drawerState.open && (drawerState.mode === 'station4_profiles' || drawerState.mode === 'record')) {
+    if (!isDrawerBusyWithInputOrVideo()) renderDrawer();
+  }
 };
 
 window.halichiAppendLiveChat = (data) => {
@@ -1601,6 +1723,27 @@ function renderInlineZaloActionCard(card) {
       }
     </div>`;
   }
+  if (card.kind === 'script_review_card' && card.recordId) {
+    const liveRec = cleanFilmRecords().find((r) => r.id === card.recordId);
+    const title = cleanIdeaTitle(liveRec?.title || card.title || 'Tập phim mới');
+    const page = liveRec?.page || card.page || '';
+    const isWait = liveRec ? needsScriptApproval(liveRec) : true;
+    const isDone = liveRec && (liveRec.scriptApproved || Number(liveRec.stage) >= 3);
+    const canApprove = (window.halichiHumanRole || 'local_console') !== 'viewer';
+    const preview = String(card.scriptPreview || '').trim() || String(liveRec?.script || '').split('\n').slice(0, 4).join('\n');
+    return `<div class="zalo-action-card ${isWait ? 'needs-gate' : ''}" style="${isWait ? 'border-color:rgba(245,158,11,0.65)' : 'border-color:rgba(16,185,129,0.5)'}" data-card-rec="${esc(card.recordId)}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px">
+        <strong style="color:#94a3b8">${esc(page || 'Tổ Sản Xuất')}</strong>
+        <span class="s4-status-pill ${isWait ? 'is-unpub' : 'is-pub'}">${isWait ? '📝 Chờ Sếp duyệt kịch bản' : isDone ? '✓ Đã duyệt · Đang sản xuất' : 'Đang xử lý'}</span>
+      </div>
+      <div style="font-weight:700;font-size:13.5px">${esc(title)}</div>
+      ${preview ? `<div style="font-size:12px;color:#cbd5e1;white-space:pre-line;line-height:1.5;background:rgba(15,23,42,0.55);padding:8px 10px;border-radius:8px;border-left:3px solid rgba(245,158,11,0.55)">${esc(preview)}</div>` : ''}
+      <div class="action-row" style="margin-top:4px;flex-wrap:wrap;gap:6px">
+        ${isWait ? `<button type="button" class="primary" style="padding:5px 11px;font-size:12px" data-s2-approve-chat="${esc(card.recordId)}" ${canApprove ? '' : 'disabled'}>✓ Duyệt kịch bản &amp; Sản xuất ngay</button>` : ''}
+        <button type="button" style="padding:5px 10px;font-size:12px" data-open-record="${esc(card.recordId)}">${isWait ? 'Xem & Sửa kịch bản' : 'Xem tiến độ'}</button>
+      </div>
+    </div>`;
+  }
   if (!card.recordId) return '';
   const liveRec = cleanFilmRecords().find((r) => r.id === card.recordId);
   const stg = liveRec ? Number(liveRec.stage || 0) : Number(card.stage || 0);
@@ -1700,7 +1843,7 @@ function renderZaloWorkspace(opts = {}) {
     const preview = last ? `${last.by}: ${lastTxt}` : g.sub;
     const incSt = incForChan(g.key);
     const statusCls = incSt.awaiting > 0 ? 'has-inc-awaiting' : incSt.healing > 0 ? 'has-inc-healing' : '';
-    const roomGateCnt = ['1', '3', '5'].includes(g.key)
+    const roomGateCnt = ['1', '2', '3', '5'].includes(g.key)
       ? urgentFilms.filter((r) => chatRoomForRecord(r) === g.key).length
       : 0;
     const incBadge =
@@ -1865,6 +2008,7 @@ function renderZaloWorkspace(opts = {}) {
     </div>
     <div class="action-row">
       ${chMeta.room === 1 || chMeta.key === 'hq' ? `<button type="button" data-open-radar="vn" ${canOperateRoom(1) ? '' : 'disabled'}>Quét Radar</button>` : ''}
+      ${chMeta.room === 4 ? `<button type="button" data-open-s4-profiles="1">🔐 Hồ sơ Via &amp; Muse (${station4Profiles.length})</button>` : ''}
       ${chMeta.staffKey ? `<button type="button" class="primary" data-ai-run-person="${esc(chMeta.staffKey)}" ${canOperateRoom(chMeta.room) ? '' : 'disabled'}>Giao ${esc(STAFF_DIRECTORY[chMeta.staffKey]?.short || 'AI')} chạy việc</button>` : ''}
     </div>
   `;
@@ -1953,24 +2097,33 @@ function renderCardBodyMeta(r, stationIdx) {
   }
 
   if (stationIdx === 1) {
-    const stepName = STATIONS[1].substeps[sub] || '1. Kịch bản';
+    const stepName = STATIONS[1].substeps[sub] || '1. Viết kịch bản';
     const bars = [0, 1, 2, 3, 4]
       .map((i) => `<i class="${i < sub ? 'done' : i === sub ? 'cur' : ''}"></i>`)
       .join('');
-    const jobSt = r.autoJobStatus || 'idle';
+    const jobSt = String(r.autoJobStatus || 'idle').toLowerCase();
     const pct = Number(r.autoJobPct || 0);
     const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
     const matchedJob = rqJobs.find((j) => j.recordId === r.id && ['running', 'queued'].includes(j.status));
+    const waitScript = needsScriptApproval(r);
+    const statusPill = waitScript
+      ? `<div style="margin:2px 0 4px"><span class="s4-status-pill is-unpub">📝 Chờ Sếp duyệt kịch bản</span></div>`
+      : jobSt === 'writing_script'
+        ? `<div style="margin:2px 0 4px"><span class="s4-status-pill is-unpub">✍️ Biên kịch AI đang viết kịch bản...</span></div>`
+        : `<div style="margin:2px 0 4px"><span class="s4-status-pill is-pub">🎬 Đang sản xuất video</span></div>`;
     const renderLine =
-      jobSt === 'running' || matchedJob?.status === 'running'
-        ? `<div class="fc-progress-box">
-            <div>Đang sản xuất video: <strong>${pct}%</strong></div>
-            <div class="fc-bar-track"><div class="fc-bar-fill" style="width:${Math.max(5, Math.min(100, pct))}%"></div></div>
-          </div>`
-        : jobSt === 'queued' || matchedJob?.status === 'queued'
-          ? `<div class="fc-progress-box">Đang xếp hàng chờ sản xuất${matchedJob?.position ? ` (#${matchedJob.position})` : ''}</div>`
-          : '';
-    return `<div class="fc-page">Khâu ${sub + 1}/5 · ${esc(stepName)}</div>
+      waitScript
+        ? ''
+        : jobSt === 'running' || matchedJob?.status === 'running'
+          ? `<div class="fc-progress-box">
+              <div>Đang sản xuất video: <strong>${pct}%</strong></div>
+              <div class="fc-bar-track"><div class="fc-bar-fill" style="width:${Math.max(5, Math.min(100, pct))}%"></div></div>
+            </div>`
+          : jobSt === 'queued' || matchedJob?.status === 'queued'
+            ? `<div class="fc-progress-box">Đang xếp hàng chờ sản xuất${matchedJob?.position ? ` (#${matchedJob.position})` : ''}</div>`
+            : '';
+    return `${statusPill}
+      <div class="fc-page">Khâu ${sub + 1}/5 · ${esc(stepName)}</div>
       <div class="step-meter-5" aria-hidden="true">${bars}</div>
       ${renderLine}`;
   }
@@ -1983,8 +2136,23 @@ function renderCardBodyMeta(r, stationIdx) {
   }
 
   if (stationIdx === 3) {
-    const schedTxt = r.scheduled ? `Giờ vàng: ${fmt(r.scheduled)}` : 'Đang đóng gói Giờ vàng';
-    return `<div class="fc-page">${esc(schedTxt)} · Gói <code>san-sang-dang/</code></div>`;
+    const pub = isPublishedVideo(r);
+    const prof = findStation4ProfileForPage(r.page, r.pageSlug);
+    const timeLine = pub
+      ? r.actual
+        ? `Đã đăng lúc: ${fmt(r.actual)}`
+        : 'Đã xác nhận đăng lên Page'
+      : r.scheduled
+        ? `Giờ hẹn đăng: ${fmt(r.scheduled)}`
+        : 'Chưa hẹn giờ đăng';
+    const profLine = prof
+      ? `<div class="fc-page" style="color:#93c5fd">🔐 ${esc(prof.viaName)} · Muse: ${esc(prof.museAccount)}</div>`
+      : '';
+    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 4px">
+        <span class="s4-status-pill ${pub ? 'is-pub' : 'is-unpub'}">${pub ? '✓ Đã đăng' : '⏳ Chưa đăng'}</span>
+      </div>
+      <div class="fc-page">${esc(timeLine)}</div>
+      ${profLine}`;
   }
 
   if (stg === 6 && r.decision) {
@@ -1999,16 +2167,19 @@ function renderCardBodyMeta(r, stationIdx) {
 function renderFilmCard(r, stationIdx) {
   const isSelected = drawerState.open && drawerState.mode === 'record' && drawerState.recordId === r.id;
   const humanWait = needsHumanApproval(r);
+  const isScriptWait = stationIdx === 1 && needsScriptApproval(r);
+  const isProducing = stationIdx === 1 && !isScriptWait && isProducingInStation2(r);
+  const s2ToneCls = isScriptWait ? 'is-script-wait' : isProducing ? 'is-producing' : '';
   const isUs = r.market === 'Nước ngoài';
-  const ctaTxt = humanWait ? 'Vào Chat duyệt →' : isCompletedFilm(r) ? 'Xem lại' : 'Chi tiết →';
+  const ctaTxt = isScriptWait ? 'Duyệt kịch bản →' : humanWait ? 'Vào Chat duyệt →' : isCompletedFilm(r) ? 'Xem lại' : 'Chi tiết →';
 
   if (humanWait) {
-    return `<div class="film-card needs-human ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-jump-record-chat="${esc(r.id)}" role="button" tabindex="0" style="cursor:pointer">
+    return `<div class="film-card needs-human ${s2ToneCls} ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-jump-record-chat="${esc(r.id)}" role="button" tabindex="0" style="cursor:pointer">
       <div class="fc-top">
         <span>${esc(r.page || (isUs ? 'Phim Mỹ' : 'Phim Việt'))}</span>
         <span class="fc-badges">
           ${r.returned ? '<span class="badge ret">Trả sửa</span>' : ''}
-          <span class="badge gate">Chờ duyệt</span>
+          <span class="badge gate">${isScriptWait ? 'Duyệt kịch bản' : 'Chờ duyệt'}</span>
           <span class="badge ${isUs ? 'us' : 'vn'}">${isUs ? 'US' : 'VN'}</span>
         </span>
       </div>
@@ -2024,7 +2195,7 @@ function renderFilmCard(r, stationIdx) {
     </div>`;
   }
 
-  return `<button type="button" class="film-card ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-open-record="${esc(r.id)}">
+  return `<button type="button" class="film-card ${s2ToneCls} ${r.returned ? 'is-returned' : ''} ${isSelected ? 'is-selected' : ''}" data-open-record="${esc(r.id)}">
     <div class="fc-top">
       <span>${esc(r.page || (isUs ? 'Phim Mỹ' : 'Phim Việt'))}</span>
       <span class="fc-badges">
@@ -2048,11 +2219,26 @@ function renderPipelineBoard() {
   const visible = filteredBoardRecords();
 
   boardEl.innerHTML = STATIONS.map((st) => {
-    const colRecs = visible.filter((r) => {
-      if (stationIndexForRecord(r) !== st.idx) return false;
-      if (st.idx === 1 && pipeFilter !== 'done' && isHiddenInProductionStation(r)) return false;
-      return true;
-    });
+    let colRecs = [];
+    let s4FilterHtml = '';
+    if (st.idx === 3) {
+      const unpubRecs = visible.filter((r) => Number(r.stage) === 4 && !isPublishedVideo(r));
+      const pubRecs = visible.filter((r) => (Number(r.stage) === 4 && isPublishedVideo(r)) || Number(r.stage) >= 5);
+      if (station4Filter === 'unpublished') colRecs = unpubRecs;
+      else if (station4Filter === 'published') colRecs = pubRecs;
+      else colRecs = [...unpubRecs, ...pubRecs];
+      s4FilterHtml = `<div class="s4-filter-tabs">
+        <button type="button" class="s4-tab-btn ${station4Filter === 'all' ? 'active' : ''}" data-s4-filter="all">Tất cả (${unpubRecs.length + pubRecs.length})</button>
+        <button type="button" class="s4-tab-btn is-unpub ${station4Filter === 'unpublished' ? 'active' : ''}" data-s4-filter="unpublished">Chưa đăng (${unpubRecs.length})</button>
+        <button type="button" class="s4-tab-btn is-pub ${station4Filter === 'published' ? 'active' : ''}" data-s4-filter="published">Đã đăng (${pubRecs.length})</button>
+      </div>`;
+    } else {
+      colRecs = visible.filter((r) => {
+        if (stationIndexForRecord(r) !== st.idx) return false;
+        if (st.idx === 1 && pipeFilter !== 'done' && isHiddenInProductionStation(r)) return false;
+        return true;
+      });
+    }
     const urgentCnt = colRecs.filter(needsHumanApproval).length;
 
     const chipsHtml = st.staffKeys
@@ -2079,6 +2265,11 @@ function renderPipelineBoard() {
               <button type="button" data-ai-run-room="2" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
               <button type="button" data-open-staff="hanh:2">Bộ đàm</button>
             </div>`
+        : st.idx === 3
+          ? `<div class="station-quick-bar">
+              <button type="button" class="primary" data-open-s4-profiles="1">🔐 Hồ sơ Via &amp; Muse (${station4Profiles.length})</button>
+              <button type="button" data-ai-run-room="4" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 4</button>
+            </div>${s4FilterHtml}`
           : `<div class="station-quick-bar">
               <button type="button" data-ai-run-room="${st.room}" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm ${st.idx + 1}</button>
               <button type="button" data-open-staff="${esc(st.staffKeys[0])}:${st.room}">Bộ đàm</button>
@@ -2109,6 +2300,56 @@ function renderPipelineBoard() {
 // ============================================================================
 // RIGHT WORKSPACE DRAWER MODES
 // ============================================================================
+function station4LinkedPageField(fieldName, labelTxt, currentVal = '') {
+  const cleanPgs = cleanPagesList();
+  const seen = new Set();
+  const optList = [];
+
+  // 1. Prioritize pages linked with Station 4 Via & Muse profiles
+  (station4Profiles || []).forEach((p) => {
+    const nm = String(p.pageName || '').trim();
+    if (!nm) return;
+    const k = nm.toLocaleLowerCase('vi');
+    if (seen.has(k)) return;
+    seen.add(k);
+    optList.push({
+      val: nm,
+      label: `${nm} · Via: ${p.viaName} · Muse: ${p.museAccount}`,
+    });
+  });
+
+  // 2. Include remaining system pages not yet linked in Station 4
+  cleanPgs.forEach((pg) => {
+    const nm = String(pg.name || '').trim();
+    if (!nm) return;
+    const k = nm.toLocaleLowerCase('vi');
+    if (seen.has(k)) return;
+    seen.add(k);
+    optList.push({
+      val: nm,
+      label: `${nm} (chưa gắn Via Trạm 4)`,
+    });
+  });
+
+  const cur = String(currentVal || '').trim();
+  if (cur && !seen.has(cur.toLocaleLowerCase('vi'))) {
+    optList.unshift({ val: cur, label: `${cur} (chưa gắn Via Trạm 4)` });
+  }
+  const effectiveVal = cur || optList[0]?.val || 'VN Phim Gia Đình';
+
+  return `<label class="field-label">
+    <span style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>${esc(labelTxt)}</span>
+      <button type="button" class="link-btn" style="font-size:11.5px;padding:0" data-open-s4-profiles="1">🔐 Quản lý Page &amp; Via Trạm 4</button>
+    </span>
+    <select name="${esc(fieldName)}">
+      ${optList
+        .map((o) => `<option value="${esc(o.val)}" ${sameName(o.val, effectiveVal) ? 'selected' : ''}>${esc(o.label)}</option>`)
+        .join('')}
+    </select>
+  </label>`;
+}
+
 function pageDatalistField(fieldName, labelTxt, currentVal = '') {
   const cleanPgs = cleanPagesList();
   const defVal = currentVal || cleanPgs[0]?.name || 'VN Phim Gia Đình';
@@ -2349,8 +2590,44 @@ function renderRecordStageControls(r) {
         </button>${arrowHtml}`;
     }).join('');
 
-    return `<div class="drawer-section">
-      <h3>Tiến độ Quay &amp; Dựng Phim Tự Động</h3>
+    const waitScript = needsScriptApproval(r);
+    const isWritingScript = String(r.autoJobStatus || '').toLowerCase() === 'writing_script';
+    const canApproveScript = (window.halichiHumanRole || 'local_console') !== 'viewer';
+    const matchedS4 = findStation4ProfileForPage(r.page, r.pageSlug);
+
+    const scriptApprovalBlock = `
+      <form id="recordEditForm" data-id="${esc(r.id)}" class="s2-script-box ${waitScript ? 'is-waiting' : 'is-approved'}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong style="font-size:13.5px;color:#f8fafc">${waitScript ? '📝 Duyệt Kịch Bản Trước Khi Sản Xuất' : '📄 Kịch Bản & Page Đích'}</strong>
+          <span class="s4-status-pill ${waitScript ? 'is-unpub' : 'is-pub'}">${waitScript ? '⏳ Chờ Sếp duyệt kịch bản' : isWritingScript ? '✍️ Đang viết kịch bản...' : '✓ Đã duyệt kịch bản'}</span>
+        </div>
+        ${station4LinkedPageField('page', 'Page đích (tự động liên kết Via & Muse ở Trạm 4)', r.page)}
+        ${
+          matchedS4
+            ? `<div style="font-size:12px;color:#93c5fd">🔐 Đang gắn với <strong>${esc(matchedS4.viaName)}</strong> · Muse: <strong>${esc(matchedS4.museAccount)}</strong></div>`
+            : `<div style="font-size:12px;color:#94a3b8">Page này chưa gắn Via riêng ở Trạm 4 — Sếp có thể bấm "Quản lý Page &amp; Via Trạm 4" ở trên để tạo bất cứ lúc nào.</div>`
+        }
+        <label class="field-label"><span>Kịch bản lời thoại từng cảnh</span>
+          <textarea name="script" rows="7" style="line-height:1.6" placeholder="Cảnh 01 (Tên nhân vật): Lời thoại...">${esc(r.script || '')}</textarea>
+        </label>
+        <label class="field-label"><span>Lời bài đăng kèm theo (Caption)</span>
+          <textarea name="caption" rows="2">${esc(r.caption || '')}</textarea>
+        </label>
+        <input type="hidden" name="rights" value="${esc(r.rights || 'Tư liệu AI nguyên gốc 100% — xanh BKT')}">
+        <div class="action-row" style="flex-wrap:wrap">
+          ${
+            waitScript
+              ? `<button type="button" class="gate-cta" data-s2-approve-form="${esc(r.id)}" ${canApproveScript ? '' : 'disabled'}>✓ Duyệt Kịch Bản &amp; Sản Xuất Video →</button>
+                 <button type="submit" name="action" value="save" ${canApproveScript ? '' : 'disabled'}>Lưu chỉnh sửa</button>
+                 <button type="button" data-s2-rewrite-form="${esc(r.id)}" ${canApproveScript ? '' : 'disabled'}>Nhờ AI viết lại</button>`
+              : `<button type="submit" name="action" value="save" ${canRender ? '' : 'disabled'}>Lưu sửa kịch bản</button>
+                 <button type="button" data-s2-rewrite-form="${esc(r.id)}" ${canApproveScript ? '' : 'disabled'}>Nhờ AI viết lại</button>
+                 <button type="submit" name="action" value="forward" class="primary" ${canRender ? '' : 'disabled'}>Đã xong · Gửi sang Kiểm Duyệt →</button>`
+          }
+        </div>
+      </form>`;
+
+    const progressBlock = `
       <div id="drawerStage2FlowCard" class="s2-pipeline-card ${st.isRunning ? 'is-flowing' : ''}" data-tone="${esc(st.stateTone)}">
         <div class="s2-head">
           <div class="s2-head-left">
@@ -2379,42 +2656,11 @@ function renderRecordStageControls(r) {
               : ''
           }
         </div>
-      </div>
+      </div>`;
 
-      <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
-        <details class="drawer-disclosure">
-          <summary><span>Xem hoặc sửa kịch bản &amp; thông tin tệp phim</span><span>▾</span></summary>
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <div class="field-grid-2">
-              ${pageDatalistField('page', 'Page đích', r.page)}
-              <label class="field-label"><span>Đầu mối phụ trách</span>
-                <select name="producer">
-                  ${producers.map((p) => `<option ${sameName(p, r.producer) ? 'selected' : ''}>${esc(p)}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-            <label class="field-label"><span>Kịch bản lời thoại từng cảnh</span>
-              <textarea name="script" rows="5" placeholder="Cảnh 01 (Tên nhân vật): Lời thoại...">${esc(r.script || '')}</textarea>
-            </label>
-            <label class="field-label"><span>Lời bài đăng kèm theo (Caption)</span>
-              <textarea name="caption" rows="2">${esc(r.caption || '')}</textarea>
-            </label>
-            <div class="field-grid-2">
-              <label class="field-label"><span>Tệp Video (.mp4)</span>
-                <input name="draft" value="${esc(r.draft || '')}" placeholder="/media/.../video-chinh.mp4">
-              </label>
-              <label class="field-label"><span>Tệp Phụ đề (.srt)</span>
-                <input name="subs" value="${esc(r.subs || '')}" placeholder="/media/.../phu-de.srt">
-              </label>
-            </div>
-            <input type="hidden" name="rights" value="${esc(r.rights || 'Tư liệu AI nguyên gốc 100% — xanh BKT')}">
-          </div>
-        </details>
-        <div class="action-row">
-          <button type="submit" name="action" value="forward" class="primary" ${canRender ? '' : 'disabled'}>Đã xong · Gửi sang Duyệt Phim →</button>
-          <button type="submit" name="action" value="save" ${canRender ? '' : 'disabled'}>Lưu thay đổi</button>
-        </div>
-      </form>
+    return `<div class="drawer-section" style="display:flex;flex-direction:column;gap:14px">
+      <h3>${waitScript ? 'Duyệt Kịch Bản & Quy Trình Sản Xuất Video' : 'Quy Trình Sản Xuất Video Tự Động'}</h3>
+      ${waitScript ? scriptApprovalBlock + progressBlock : progressBlock + scriptApprovalBlock}
     </div>`;
   }
 
@@ -2467,10 +2713,36 @@ function renderRecordStageControls(r) {
   // Bước 5 (Stage 4: Đăng Page Giờ Vàng)
   if (stg === 4) {
     const canEdit4 = canOperateRoom(4);
-    const outboxPath =
-      window.HalichiBridge?.outboxHintForPage(r.pageSlug || r.page) ||
-      `01-pages/${r.pageSlug || 'ten-page'}/03-noi-dung/san-sang-dang/`;
+    const pub = isPublishedVideo(r);
+    const cleanPostUrl = safeUrl(r.link);
+    const matchedProf = findStation4ProfileForPage(r.page, r.pageSlug);
+    const profBoxHtml = matchedProf
+      ? `<div class="s4-profile-card ${matchedProf.isRunning ? 'is-running' : ''}" style="margin-bottom:4px">
+          <div class="s4-profile-head">
+            <strong style="font-size:12.5px">🔐 Hồ sơ đăng bài của Page này (1 Via – 1 Muse – 1 Page)</strong>
+            <span class="s4-toggle-pill ${matchedProf.isRunning ? 'is-ok' : ''}">${matchedProf.isRunning ? '🟢 Trình duyệt đang mở' : '⚪ Đang đóng'}</span>
+          </div>
+          <div style="font-size:12px;color:#cbd5e1">
+            Via: <strong>${esc(matchedProf.viaName)}</strong> · Muse: <strong>${esc(matchedProf.museAccount)}</strong> · Thiết bị: ${esc(matchedProf.deviceLabel || 'Chuẩn riêng')}
+          </div>
+          <div class="action-row" style="flex-wrap:wrap">
+            <button type="button" class="primary" data-s4-launch="${esc(matchedProf.id)}:both" ${canEdit4 ? '' : 'disabled'}>🌐 Mở trình duyệt riêng (Via &amp; Muse)</button>
+            <button type="button" data-open-s4-profiles="1">Quản lý tất cả hồ sơ</button>
+          </div>
+        </div>`
+      : `<div class="s4-shield-banner" style="margin-bottom:4px">
+          <div>Page <strong>${esc(r.page || 'này')}</strong> chưa gắn bộ hồ sơ <strong>1 Via – 1 Tài khoản Muse</strong> riêng.</div>
+          <div class="action-row">
+            <button type="button" class="primary" data-open-s4-profiles="${esc(r.page || '')}">＋ Tạo hồ sơ Via &amp; Muse cho Page này</button>
+          </div>
+        </div>`;
+
     return `<div class="drawer-section">
+      <div class="s4-banner ${pub ? 'is-pub' : 'is-unpub'}">
+        <span>${pub ? '✓ TRẠNG THÁI: ĐÃ ĐĂNG LÊN PAGE' : '⏳ TRẠNG THÁI: CHƯA ĐĂNG LÊN PAGE'}</span>
+        ${pub && cleanPostUrl && cleanPostUrl !== '#' ? `<a class="doc-brief-link" href="${esc(cleanPostUrl)}" target="_blank" rel="noopener noreferrer">↗ Xem bài đã đăng</a>` : ''}
+      </div>
+      ${profBoxHtml}
       <h3>Xếp Lịch Giờ Vàng &amp; Đăng Lên Fanpage</h3>
       <form id="recordEditForm" data-id="${esc(r.id)}" style="display:flex;flex-direction:column;gap:10px">
         <div class="field-grid-2">
@@ -2490,9 +2762,8 @@ function renderRecordStageControls(r) {
             <input type="datetime-local" name="actual" value="${esc(r.actual || '')}">
           </label>
         </div>
-        <div style="font-size:11.5px;color:var(--text-dim)">Thư mục lưu gói sạch chờ đăng: <code>${esc(outboxPath)}</code></div>
         <div class="action-row">
-          <button type="submit" name="action" value="forward" class="primary" ${canEdit4 ? '' : 'disabled'}>Xác Nhận Đã Đăng (Sang Bước 6 Đo Số Liệu) →</button>
+          <button type="submit" name="action" value="forward" class="primary" ${canEdit4 ? '' : 'disabled'}>Xác Nhận Đã Đăng (Sang Trạm 5 Đo Số Liệu) →</button>
           <button type="submit" name="action" value="save" ${canEdit4 ? '' : 'disabled'}>Lưu lịch &amp; lời đăng</button>
         </div>
       </form>
@@ -2591,7 +2862,7 @@ function renderDrawer() {
     return;
   }
   drawerEl.hidden = false;
-  drawerEl.classList.toggle('is-wide', drawerState.mode === 'guide');
+  drawerEl.classList.toggle('is-wide', drawerState.mode === 'guide' || drawerState.mode === 'station4_profiles');
   if (backdropEl) backdropEl.hidden = window.innerWidth > 960;
 
   // MODE 1: EPISODE DETAIL & HUMAN GATE ACTION
@@ -2799,6 +3070,149 @@ function renderDrawer() {
         </label>
         <div class="action-row">
           <button type="submit" class="primary" ${canAddPg ? '' : 'disabled'}>Lưu Page Mới</button>
+        </div>
+      </form>
+    `;
+    return;
+  }
+
+  // MODE 4B: STATION 4 PROFILE MANAGER (1 VIA - 1 MUSE - 1 PAGE, ISOLATED CHROME + 2 SHIELDS)
+  if (drawerState.mode === 'station4_profiles') {
+    const canManage4 = (window.halichiHumanRole || 'local_console') !== 'viewer';
+    const presets = station4Meta.devicePresets?.length
+      ? station4Meta.devicePresets
+      : [
+          { id: 'win11_chrome_134', label: 'Windows 11 · Chrome 134' },
+          { id: 'mac_sonoma_chrome_134', label: 'macOS Sonoma · Chrome 134' },
+          { id: 'win10_chrome_133', label: 'Windows 10 · Chrome 133' },
+          { id: 'mac_sequoia_chrome_133', label: 'macOS Sequoia · Chrome 133' },
+        ];
+    const editing = station4EditId ? station4Profiles.find((p) => p.id === station4EditId) || null : null;
+    const defPage = editing ? editing.pageName : station4PrefillPage || '';
+    const defPreset = editing ? editing.devicePresetId : presets[station4Profiles.length % presets.length]?.id || '';
+
+    const viaLabel = (st) =>
+      st === 'logged_in' ? '✓ Đã đăng nhập' : st === 'checkpoint' ? '⚠ Cần kiểm tra lại' : 'Chưa đăng nhập';
+    const viaCls = (st) => (st === 'logged_in' ? 'is-ok' : st === 'checkpoint' ? 'is-warn' : '');
+    const museLabel = (st) => (st === 'logged_in' ? '✓ Đã đăng nhập' : 'Chưa đăng nhập');
+    const museCls = (st) => (st === 'logged_in' ? 'is-ok' : '');
+
+    headEl.innerHTML = `<div class="drawer-kicker">TRẠM 4 · QUẢN LÝ HỒ SƠ ĐĂNG BÀI</div>
+      <h2 class="drawer-title">Hồ Sơ 1 Via – 1 Tài Khoản Muse – 1 Page (${station4Profiles.length})</h2>
+      <p class="drawer-sub">Mỗi hồ sơ chạy trên một trình duyệt Chrome tách biệt hoàn toàn trên Máy Chủ Trung Tâm.</p>`;
+
+    const cardsHtml = station4Profiles.length
+      ? `<div class="s4-profile-grid">
+          ${station4Profiles
+            .map(
+              (p) => `<div class="s4-profile-card ${p.isRunning ? 'is-running' : ''}">
+                <div class="s4-profile-head">
+                  <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                    <strong style="font-size:14px">${esc(p.pageName)}</strong>
+                    <span class="badge ${p.market === 'Nước ngoài' ? 'us' : 'vn'}">${p.market === 'Nước ngoài' ? 'US' : 'VN'}</span>
+                  </div>
+                  <span class="s4-toggle-pill ${p.isRunning ? 'is-ok' : ''}">${p.isRunning ? '🟢 Trình duyệt đang mở trên Máy Chủ' : '⚪ Trình duyệt đang đóng'}</span>
+                </div>
+                <div class="s4-profile-rows">
+                  <div class="s4-acct-box">
+                    <div class="s4-acct-top">
+                      <strong>Via Facebook</strong>
+                      <button type="button" class="s4-toggle-pill ${viaCls(p.viaStatus)}" data-s4-toggle-via="${esc(p.id)}" title="Bấm để đổi trạng thái đăng nhập Via" ${canManage4 ? '' : 'disabled'}>${viaLabel(p.viaStatus)}</button>
+                    </div>
+                    <div style="color:#e2edf2;font-weight:600">${esc(p.viaName)}</div>
+                    ${p.viaUid ? `<div style="font-size:11.5px;color:var(--text-muted)">Tài khoản / Ghi chú: ${esc(p.viaUid)}</div>` : ''}
+                  </div>
+                  <div class="s4-acct-box">
+                    <div class="s4-acct-top">
+                      <strong>Tài khoản Muse</strong>
+                      <button type="button" class="s4-toggle-pill ${museCls(p.museStatus)}" data-s4-toggle-muse="${esc(p.id)}" title="Bấm để đổi trạng thái đăng nhập Muse" ${canManage4 ? '' : 'disabled'}>${museLabel(p.museStatus)}</button>
+                    </div>
+                    <div style="color:#e2edf2;font-weight:600">${esc(p.museAccount)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted)">Gắn cố định cùng hồ sơ trình duyệt này</div>
+                  </div>
+                </div>
+                <div class="doc-brief-badges">
+                  ${p.shieldDevice !== false ? `<span class="doc-brief-badge is-green">🛡️ Đổi thông tin thiết bị (${esc(p.deviceLabel || 'Chuẩn riêng')})</span>` : '<span class="doc-brief-badge">Thiết bị mặc định</span>'}
+                  ${p.shieldWebrtc !== false ? '<span class="doc-brief-badge is-green">🛡️ Chặn rò rỉ mạng thật</span>' : ''}
+                  <span class="doc-brief-badge">🧩 Tiện ích Muse nạp sẵn</span>
+                </div>
+                ${p.notes ? `<div style="font-size:12px;color:var(--text-muted)">Ghi chú: ${esc(p.notes)}</div>` : ''}
+                <div class="action-row" style="flex-wrap:wrap;margin-top:2px">
+                  <button type="button" class="primary" data-s4-launch="${esc(p.id)}:both" ${canManage4 ? '' : 'disabled'}>🌐 Mở đăng nhập Via &amp; Muse</button>
+                  <button type="button" data-s4-launch="${esc(p.id)}:facebook" ${canManage4 ? '' : 'disabled'}>Mở Facebook</button>
+                  <button type="button" data-s4-launch="${esc(p.id)}:muse" ${canManage4 ? '' : 'disabled'}>Mở Muse</button>
+                  ${p.isRunning ? `<button type="button" class="danger" data-s4-close="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Đóng trình duyệt</button>` : ''}
+                  <button type="button" data-s4-edit="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Sửa</button>
+                  <button type="button" class="danger" data-s4-del="${esc(p.id)}" ${canManage4 ? '' : 'disabled'}>Xóa</button>
+                </div>
+              </div>`
+            )
+            .join('')}
+        </div>`
+      : '<div class="station-empty">Chưa có hồ sơ nào. Sếp thêm bộ <strong>1 Via – 1 Tài khoản Muse – 1 Page</strong> đầu tiên ở khung bên dưới nhé.</div>';
+
+    bodyEl.innerHTML = `
+      <div class="s4-shield-banner">
+        <strong>🛡️ 2 lớp bảo vệ đang tích hợp tự động cho từng trình duyệt hồ sơ trên Máy Chủ:</strong>
+        <div class="doc-brief-badges">
+          <span class="doc-brief-badge is-green">1. Đổi thông tin thiết bị riêng cho từng hồ sơ</span>
+          <span class="doc-brief-badge is-green">2. Chặn rò rỉ địa chỉ mạng thật</span>
+          <span class="doc-brief-badge">Trình duyệt: ${esc(station4Meta.chromeLabel || 'Google Chrome riêng biệt')}</span>
+        </div>
+        <div style="font-size:12px;color:#94a3b8">Mỗi hồ sơ lưu bộ nhớ đăng nhập ở thư mục riêng biệt hoàn toàn — không bao giờ dính chéo tài khoản giữa các Page. Sau khi đăng nhập xong trên cửa sổ Chrome của Máy Chủ, Sếp bấm vào nhãn trạng thái để đánh dấu <strong>Đã đăng nhập</strong>.</div>
+      </div>
+
+      <div class="drawer-section">
+        <h3>Danh sách hồ sơ đang có (${station4Profiles.length})</h3>
+        ${cardsHtml}
+      </div>
+
+      <form id="s4ProfileForm" class="drawer-section" style="display:flex;flex-direction:column;gap:10px">
+        <input type="hidden" name="id" value="${esc(editing?.id || '')}">
+        <h3>${editing ? `Sửa hồ sơ Page: ${esc(editing.pageName)}` : '＋ Thêm hồ sơ mới (1 Via – 1 Tài khoản Muse – 1 Page)'}</h3>
+        <div class="field-grid-2">
+          ${pageDatalistField('pageName', 'Chọn Page phụ trách (1 Page = 1 Hồ sơ)', defPage)}
+          <label class="field-label"><span>Thị trường</span>
+            <select name="market">
+              <option value="Việt Nam" ${(editing?.market || 'Việt Nam') !== 'Nước ngoài' ? 'selected' : ''}>Việt Nam (VN)</option>
+              <option value="Nước ngoài" ${editing?.market === 'Nước ngoài' ? 'selected' : ''}>Nước ngoài (US)</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label class="field-label"><span>Tên gợi nhớ Via Facebook</span>
+            <input name="viaName" value="${esc(editing?.viaName || '')}" placeholder="VD: Via Minh Anh 01" required>
+          </label>
+          <label class="field-label"><span>Tài khoản / Ghi chú đăng nhập Via (tùy chọn)</span>
+            <input name="viaUid" value="${esc(editing?.viaUid || '')}" placeholder="VD: email hoặc tên tài khoản để dễ nhớ">
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label class="field-label"><span>Tài khoản Muse đi kèm</span>
+            <input name="museAccount" value="${esc(editing?.museAccount || '')}" placeholder="VD: muse.haomon01@gmail.com" required>
+          </label>
+          <label class="field-label"><span>Thiết bị giả lập riêng cho hồ sơ này</span>
+            <select name="devicePresetId">
+              ${presets.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === defPreset ? 'selected' : ''}>${esc(pr.label)}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e2edf2;cursor:pointer">
+            <input type="checkbox" name="shieldDevice" ${editing ? (editing.shieldDevice !== false ? 'checked' : '') : 'checked'}>
+            <span>Bật lớp đổi thông tin thiết bị</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e2edf2;cursor:pointer">
+            <input type="checkbox" name="shieldWebrtc" ${editing ? (editing.shieldWebrtc !== false ? 'checked' : '') : 'checked'}>
+            <span>Bật lớp chặn rò rỉ mạng thật</span>
+          </label>
+        </div>
+        <label class="field-label"><span>Ghi chú thêm (tùy chọn)</span>
+          <input name="notes" value="${esc(editing?.notes || '')}" placeholder="VD: Khung giờ hay đăng, ghi chú riêng...">
+        </label>
+        <div class="action-row">
+          <button type="submit" class="primary" ${canManage4 ? '' : 'disabled'}>${editing ? 'Lưu cập nhật hồ sơ' : 'Lưu hồ sơ mới'}</button>
+          ${editing ? '<button type="button" data-s4-cancel-edit="1">Hủy sửa</button>' : ''}
         </div>
       </form>
     `;
@@ -3510,6 +3924,148 @@ document.addEventListener('click', async (e) => {
     renderApp();
     return;
   }
+  if (d.s4Filter) {
+    station4Filter = d.s4Filter;
+    renderPipelineBoard();
+    return;
+  }
+  if (d.s2ApproveChat || d.s2ApproveForm) {
+    const recId = d.s2ApproveChat || d.s2ApproveForm;
+    b.disabled = true;
+    try {
+      const payload = { id: recId, startProduction: true };
+      if (d.s2ApproveForm) {
+        const fEl = $('#recordEditForm');
+        if (fEl) {
+          const fd = new FormData(fEl);
+          payload.page = String(fd.get('page') || '').trim();
+          payload.script = String(fd.get('script') || '');
+          payload.caption = String(fd.get('caption') || '');
+        }
+      }
+      await api('script-approve', payload);
+      drawerDirty = false;
+      toast('Đã duyệt kịch bản và bắt đầu sản xuất video trên Máy Chủ!');
+      await sync();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.s2RewriteForm) {
+    const recId = d.s2RewriteForm;
+    const note = prompt('Sếp muốn biên kịch AI sửa lại điểm nào trong kịch bản? (Có thể để trống để AI viết mới hay hơn):', '');
+    if (note === null) return;
+    b.disabled = true;
+    try {
+      await api('script-rewrite', { id: recId, feedback: note });
+      toast('Đã giao Biên kịch AI viết lại kịch bản — xong sẽ báo Sếp ngay!');
+      await sync();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.openS4Profiles !== undefined) {
+    station4EditId = null;
+    station4PrefillPage = d.openS4Profiles && d.openS4Profiles !== '1' ? d.openS4Profiles : '';
+    openDrawer({ mode: 'station4_profiles' });
+    loadStation4Profiles().then(() => {
+      if (drawerState.open && drawerState.mode === 'station4_profiles') renderDrawer();
+    });
+    return;
+  }
+  if (d.s4Launch) {
+    const [pid, mode] = String(d.s4Launch).split(':');
+    b.disabled = true;
+    try {
+      const res = await api('station4/profiles/launch', { id: pid, mode: mode || 'both' });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      toast(`Đã mở trình duyệt riêng cho hồ sơ trên Máy Chủ (đã bật đủ 2 lớp bảo vệ + Muse).`);
+      if (drawerState.open && (drawerState.mode === 'station4_profiles' || drawerState.mode === 'record')) {
+        renderDrawer();
+      }
+      if (activeMainView === 'board') renderPipelineBoard();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.s4Close) {
+    b.disabled = true;
+    try {
+      const res = await api('station4/profiles/close', { id: d.s4Close });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      toast('Đã đóng cửa sổ trình duyệt của hồ sơ trên Máy Chủ.');
+      if (drawerState.open && drawerState.mode === 'station4_profiles') renderDrawer();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    } finally {
+      b.disabled = false;
+    }
+    return;
+  }
+  if (d.s4ToggleVia) {
+    const cur = station4Profiles.find((p) => p.id === d.s4ToggleVia);
+    if (!cur) return;
+    const order = ['not_logged_in', 'logged_in', 'checkpoint'];
+    const next = order[(order.indexOf(cur.viaStatus || 'not_logged_in') + 1) % order.length];
+    try {
+      const res = await api('station4/profiles/status', { id: cur.id, viaStatus: next });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      renderDrawer();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    }
+    return;
+  }
+  if (d.s4ToggleMuse) {
+    const cur = station4Profiles.find((p) => p.id === d.s4ToggleMuse);
+    if (!cur) return;
+    const next = cur.museStatus === 'logged_in' ? 'not_logged_in' : 'logged_in';
+    try {
+      const res = await api('station4/profiles/status', { id: cur.id, museStatus: next });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      renderDrawer();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    }
+    return;
+  }
+  if (d.s4Edit) {
+    station4EditId = d.s4Edit;
+    station4PrefillPage = '';
+    renderDrawer();
+    const formEl = $('#s4ProfileForm');
+    if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  if (d.s4CancelEdit) {
+    station4EditId = null;
+    renderDrawer();
+    return;
+  }
+  if (d.s4Del) {
+    const cur = station4Profiles.find((p) => p.id === d.s4Del);
+    if (!confirm(`Xóa hồ sơ Via & Muse của Page "${cur?.pageName || ''}" khỏi danh sách?`)) return;
+    try {
+      const res = await api('station4/profiles/delete', { id: d.s4Del });
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      if (station4EditId === d.s4Del) station4EditId = null;
+      toast('Đã xóa hồ sơ khỏi Trạm 4.');
+      renderDrawer();
+      if (activeMainView === 'board') renderPipelineBoard();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    }
+    return;
+  }
   if (d.zaloChan) {
     activeZaloChannel = d.zaloChan;
     _lastZaloStreamSig = '';
@@ -3854,10 +4410,11 @@ document.addEventListener('click', async (e) => {
   if (d.jumpIncChan) {
     const pop = $('#zaloIncidentPopup');
     if (pop) pop.hidden = true;
+    if (drawerState.open) closeDrawer();
     activeMainView = 'zalo';
     activeZaloChannel = String(d.jumpIncChan);
-    renderTopbar();
-    renderZaloWorkspace();
+    _lastZaloStreamSig = '';
+    renderApp();
     return;
   }
   if (d.incAct && d.incId) {
@@ -3936,6 +4493,35 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('submit', async (e) => {
   const f = e.target;
+
+  if (f.id === 's4ProfileForm') {
+    e.preventDefault();
+    const fd = new FormData(f);
+    const payload = {
+      id: String(fd.get('id') || '').trim(),
+      pageName: String(fd.get('pageName') || '').trim(),
+      market: String(fd.get('market') || 'Việt Nam').trim(),
+      viaName: String(fd.get('viaName') || '').trim(),
+      viaUid: String(fd.get('viaUid') || '').trim(),
+      museAccount: String(fd.get('museAccount') || '').trim(),
+      devicePresetId: String(fd.get('devicePresetId') || '').trim(),
+      shieldDevice: fd.get('shieldDevice') !== null,
+      shieldWebrtc: fd.get('shieldWebrtc') !== null,
+      notes: String(fd.get('notes') || '').trim(),
+    };
+    try {
+      const res = await api('station4/profiles', payload);
+      if (Array.isArray(res.profiles)) station4Profiles = res.profiles;
+      station4EditId = null;
+      station4PrefillPage = '';
+      toast(payload.id ? 'Đã cập nhật hồ sơ Trạm 4!' : 'Đã thêm hồ sơ 1 Via – 1 Muse – 1 Page thành công!');
+      renderDrawer();
+      if (activeMainView === 'board') renderPipelineBoard();
+    } catch (err) {
+      toast(err.message, { sticky: true });
+    }
+    return;
+  }
 
   if (f.id === 'radarWatchlistForm') {
     e.preventDefault();

@@ -183,6 +183,14 @@
             if (typeof window.halichiOnIncidentUpdate === 'function') {
               window.halichiOnIncidentUpdate(msg.data);
             }
+          } else if (msg.type === 'station4_profiles_updated' && msg.data) {
+            if (typeof window.halichiOnStation4Profiles === 'function') {
+              window.halichiOnStation4Profiles(msg.data);
+            }
+          } else if (msg.type === 'script_review_ready' && msg.data) {
+            if (typeof window.halichiOnScriptReviewReady === 'function') {
+              window.halichiOnScriptReviewReady(msg.data);
+            }
           } else if (msg.type === 'staff_handoff' && msg.data) {
             handleHandoffPulse(msg.data);
           } else if (

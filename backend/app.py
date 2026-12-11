@@ -56,6 +56,7 @@ from core.tunnel_manager import CloudflareTunnelManager, is_loopback_host
 from core.telegram_bridge import TelegramOfficeBridge
 from core.incident_healer import IncidentHealer
 from core.station_review_hub import publish_station_review_to_chat
+from core.station4_profiles import Station4ProfileManager
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
@@ -356,6 +357,7 @@ class VirtualOfficeApp:
         self.sessions: dict[str, dict] = self.db.load_recent_sessions(512)
         self.javis_chat = JavisChatHub(self)
         self.healer = IncidentHealer(self)
+        self.station4_profiles = Station4ProfileManager(ROOT_DIR)
         self._incident_tg_task: asyncio.Task | None = None
         self._radar_live_status: dict = {
             "running": False,
@@ -1966,6 +1968,7 @@ class VirtualOfficeApp:
         learned_doc = None
         no_muse = bool(body.get("noMuse"))
         force_auto_render = bool(body.get("forceAutoRender", False)) and sess_role in ("human_ceo", "human_cto", "local_console")
+        should_draft_script = False
 
         if action == "substep":
             step_label = str(data.get("stepName") or "Bước tiếp theo")
@@ -1999,10 +2002,12 @@ class VirtualOfficeApp:
                 elif cur_stage == 1:
                     patched["substep"] = 0
                     patched["autoJobPct"] = 5
-                    patched["autoJobStatus"] = "relay_queued"
-                    patched["autoJobMsg"] = "📝 Đang soạn Kịch bản & Phân cảnh 5 trạm Phòng 2 (chờ Máy Con 2 rà thoại trước khi quay)..."
+                    patched["scriptApproved"] = False
+                    patched["autoJobStatus"] = "writing_script"
+                    patched["autoJobMsg"] = "Biên kịch AI đang viết kịch bản lời thoại để gửi Sếp duyệt..."
                     relay_no_muse = not force_auto_render
-                    should_launch_worker = not no_muse and os.environ.get("HALICHI_DISABLE_MUSE") != "1"
+                    should_draft_script = True
+                    should_launch_worker = False
                     log_msg = f"CEO duyệt Cổng 1 → Giao Phòng 2 ({patched.get('producer')}) soạn kịch bản & rà thoại (Page: {patched.get('page')})"
                 elif cur_stage == 2:
                     vers = list(patched.get("versions") or [])
@@ -2119,6 +2124,8 @@ class VirtualOfficeApp:
 
         if should_launch_worker:
             asyncio.create_task(self._trigger_room2_relay_bg(no_muse=relay_no_muse))
+        if should_draft_script:
+            asyncio.create_task(self._draft_script_for_review_bg(str(patched["id"])))
 
         await self.broadcast("state_updated", {"id": patched["id"], "action": action, "stage": patched.get("stage")})
         if patched.get("kind") == "key":
@@ -3720,6 +3727,294 @@ class VirtualOfficeApp:
         await self.broadcast("telegram_updated", st)
         return web.json_response(st)
 
+    async def _draft_script_for_review_bg(self, rec_id: str) -> None:
+        """Authors the screenplay via Hanh (VN) / Khoi (US), parks record in Script Review, and notifies owner like Zalo."""
+        try:
+            state = self.db.load_state_dict()
+            recs = list(state.get("records") or [])
+            idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+            if idx < 0:
+                return
+            rec = recs[idx]
+            if int(rec.get("stage", -1)) != 2:
+                return
+
+            mkt = str(rec.get("market") or "Việt Nam")
+            is_us = mkt == "Nước ngoài" or str(rec.get("pageSlug") or "").startswith("us-")
+            staff_key = "khoi" if is_us else "hanh"
+            staff_name = STAFF_LABELS.get(staff_key, "Hạnh Biên kịch Việt")
+
+            def _build_plan_sync():
+                import ai_staff_dispatcher as asd
+
+                meta = asd.STAFF_REGISTRY[staff_key]
+                return asd._author_or_rework_plan(rec, staff_key, meta, state)
+
+            plan, _eng = await asyncio.to_thread(_build_plan_sync)
+            scenes = list((plan or {}).get("scenes") or [])
+            script_lines = "\n".join(
+                f"Cảnh {int(s.get('idx') or i + 1):02d} ({s.get('speaker') or 'Nhân vật'}): {s.get('dialogue') or ''}"
+                for i, s in enumerate(scenes)
+            )
+            caption_txt = str((plan or {}).get("caption") or rec.get("caption") or "").strip()
+
+            # Reload fresh state to avoid clobbering concurrent updates
+            fresh = self.db.load_state_dict()
+            f_recs = list(fresh.get("records") or [])
+            f_idx = next((i for i, r in enumerate(f_recs) if r.get("id") == rec_id), -1)
+            if f_idx < 0:
+                return
+            target = dict(f_recs[f_idx])
+            now_iso = utc_now_iso()
+            clean_title = str(target.get("title") or "Tập phim mới").split("|")[-1].strip() or str(target.get("title") or "Tập phim mới")
+
+            target["filmPlan"] = plan
+            if script_lines:
+                target["script"] = script_lines
+            if caption_txt:
+                target["caption"] = caption_txt
+            target["producer"] = staff_name
+            target["substep"] = 0
+            target["scriptApproved"] = False
+            target["autoJobStatus"] = "awaiting_script_approval"
+            target["autoJobPct"] = 20
+            target["autoJobMsg"] = "Đã viết xong kịch bản — đang chờ Sếp xem và duyệt trước khi sản xuất video."
+            hist = list(target.get("history") or [])
+            hist.append({"t": now_iso, "msg": f"{staff_name} hoàn tất kịch bản ({len(scenes)} cảnh) gửi Sếp duyệt"})
+            target["history"] = hist
+            target["rev"] = int(target.get("rev") or 1) + 1
+            f_recs[f_idx] = target
+            fresh["records"] = f_recs
+
+            preview_lines = "\n".join(script_lines.splitlines()[:4]) if script_lines else ""
+            chat_txt = (
+                f"Sếp ơi, em vừa viết xong kịch bản cho tập \"{clean_title}\" ({len(scenes)} cảnh thoại) rồi ạ.\n"
+                f"Sếp xem qua rồi bấm duyệt giúp em để tổ sản xuất bắt tay làm video nhé!"
+            )
+            action_card = {
+                "kind": "script_review_card",
+                "recordId": rec_id,
+                "title": clean_title,
+                "page": str(target.get("page") or ""),
+                "sceneCount": len(scenes),
+                "scriptPreview": preview_lines,
+                "stage": 2,
+            }
+            msg_obj = {
+                "id": "m-" + uuid.uuid4().hex[:8],
+                "channel": "2",
+                "by": staff_name,
+                "staffKey": staff_key,
+                "text": chat_txt,
+                "t": now_iso,
+                "aiGenerated": True,
+                "actionCard": action_card,
+            }
+            chats = fresh.setdefault("roomChats", {})
+            rm_list = list(chats.get("2") or [])
+            rm_list.append(msg_obj)
+            chats["2"] = rm_list[-80:]
+            self.db.save_state_dict(fresh)
+
+            await self.broadcast("state_updated", {"id": rec_id, "event": "script_ready_for_review", "stage": 2})
+            await self.broadcast(
+                "room_chat",
+                {
+                    "id": msg_obj["id"],
+                    "room": "2",
+                    "channel": "2",
+                    "by": staff_name,
+                    "staffKey": staff_key,
+                    "seatId": STAFF_SEAT_ID.get(staff_key, ""),
+                    "text": chat_txt,
+                    "t": now_iso,
+                    "aiGenerated": True,
+                    "actionCard": action_card,
+                },
+            )
+            await self.broadcast(
+                "script_review_ready",
+                {
+                    "recordId": rec_id,
+                    "title": clean_title,
+                    "staffName": staff_name,
+                    "staffKey": staff_key,
+                    "room": "2",
+                    "sceneCount": len(scenes),
+                    "t": now_iso,
+                },
+            )
+        except Exception as exc:
+            print(f"[ScriptDraftBG] error for {rec_id}: {exc}", flush=True)
+
+    async def handle_script_approve(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được duyệt kịch bản."}, status=403)
+        body = await request.json()
+        rec_id = str(body.get("id") or "").strip()
+        start_prod = bool(body.get("startProduction", True))
+        state = self.db.load_state_dict()
+        recs = list(state.get("records") or [])
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if idx < 0:
+            return web.json_response({"ok": False, "error": "Không tìm thấy tập phim cần duyệt kịch bản."}, status=404)
+        target = dict(recs[idx])
+        if body.get("script") is not None:
+            target["script"] = str(body["script"])
+        if body.get("caption") is not None:
+            target["caption"] = str(body["caption"])
+        if body.get("page"):
+            pg_name = str(body["page"]).strip()
+            target["page"] = pg_name
+            slug = resolve_film_page_slug(pg_name, str(target.get("market") or "Việt Nam"))
+            if slug:
+                target["pageSlug"] = slug
+
+        now_iso = utc_now_iso()
+        clean_title = str(target.get("title") or "Tập phim").split("|")[-1].strip() or str(target.get("title") or "Tập phim")
+        target["scriptApproved"] = True
+        target["scriptApprovedAt"] = now_iso
+        target["returned"] = False
+        if int(target.get("substep") or 0) < 1:
+            target["substep"] = 1
+        if start_prod:
+            target["autoJobStatus"] = "queued"
+            target["autoJobPct"] = 25
+            target["autoJobMsg"] = "Sếp đã duyệt kịch bản — đang đưa vào dây chuyền sản xuất video..."
+        else:
+            target["autoJobStatus"] = "script_approved"
+            target["autoJobPct"] = 25
+            target["autoJobMsg"] = "Sếp đã duyệt kịch bản — sẵn sàng bấm Sản xuất Video."
+        hist = list(target.get("history") or [])
+        hist.append({"t": now_iso, "msg": "Sếp đã duyệt kịch bản → Bắt đầu sản xuất video" if start_prod else "Sếp đã duyệt kịch bản"})
+        target["history"] = hist
+        target["rev"] = int(target.get("rev") or 1) + 1
+        recs[idx] = target
+        state["records"] = recs
+
+        chat_txt = (
+            f"Sếp đã duyệt kịch bản tập \"{clean_title}\" — tổ sản xuất bắt đầu sản xuất video ngay ạ!"
+            if start_prod
+            else f"Sếp đã duyệt kịch bản tập \"{clean_title}\" rồi nhé!"
+        )
+        msg_obj = {
+            "id": "m-" + uuid.uuid4().hex[:8],
+            "channel": "2",
+            "by": "Hạnh Biên kịch Việt",
+            "staffKey": "hanh",
+            "text": chat_txt,
+            "t": now_iso,
+            "aiGenerated": True,
+        }
+        chats = state.setdefault("roomChats", {})
+        rm_list = list(chats.get("2") or [])
+        rm_list.append(msg_obj)
+        chats["2"] = rm_list[-80:]
+        self.db.save_state_dict(state)
+
+        job = None
+        if start_prod:
+            job = self._spawn_muse_worker(rec_id, allow_fallback=True, requested_by="owner")
+            await self.broadcast("render_queue_updated", self.render_queue.get_summary())
+
+        await self.broadcast("state_updated", {"id": rec_id, "event": "script_approved", "stage": target.get("stage")})
+        await self.broadcast("room_chat", {"room": "2", **msg_obj})
+        return web.json_response({"ok": True, "record": target, "job": job})
+
+    async def handle_script_rewrite(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được yêu cầu viết lại kịch bản."}, status=403)
+        body = await request.json()
+        rec_id = str(body.get("id") or "").strip()
+        fb = str(body.get("feedback") or "").strip()
+        state = self.db.load_state_dict()
+        recs = list(state.get("records") or [])
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rec_id), -1)
+        if idx < 0:
+            return web.json_response({"ok": False, "error": "Không tìm thấy tập phim."}, status=404)
+        target = dict(recs[idx])
+        if fb:
+            target["feedback"] = fb
+        target["scriptApproved"] = False
+        target["substep"] = 0
+        target["autoJobStatus"] = "writing_script"
+        target["autoJobPct"] = 10
+        target["autoJobMsg"] = "Biên kịch AI đang viết lại kịch bản theo góp ý của Sếp..."
+        target["rev"] = int(target.get("rev") or 1) + 1
+        recs[idx] = target
+        state["records"] = recs
+        self.db.save_state_dict(state)
+        await self.broadcast("state_updated", {"id": rec_id, "event": "script_rewriting", "stage": 2})
+        asyncio.create_task(self._draft_script_for_review_bg(rec_id))
+        return web.json_response({"ok": True, "id": rec_id})
+
+    def _can_manage_station4_profiles(self, request: web.Request) -> bool:
+        h_role = self._resolve_request_human_role(request)
+        if h_role in ("human_ceo", "human_cto", "human_producer", "human_qa"):
+            return True
+        actor = self._resolve_request_actor(request) or "viewer"
+        return h_role == "local_console" and actor != "viewer"
+
+    async def handle_station4_profiles_get(self, request: web.Request) -> web.Response:
+        return web.json_response(self.station4_profiles.list_payload())
+
+    async def handle_station4_profiles_save(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được thêm hoặc sửa hồ sơ Trạm 4."}, status=403)
+        body = await request.json()
+        prof = self.station4_profiles.upsert_profile(body)
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({"ok": True, "profile": prof, **payload})
+
+    async def handle_station4_profiles_status(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được cập nhật trạng thái đăng nhập."}, status=403)
+        body = await request.json()
+        prof = self.station4_profiles.update_login_status(
+            str(body.get("id") or "").strip(),
+            via_status=body.get("viaStatus"),
+            muse_status=body.get("museStatus"),
+        )
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({"ok": True, "profile": prof, **payload})
+
+    async def handle_station4_profiles_delete(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được xóa hồ sơ Trạm 4."}, status=403)
+        body = await request.json()
+        ok = self.station4_profiles.delete_profile(str(body.get("id") or "").strip())
+        if not ok:
+            return web.json_response({"ok": False, "error": "Không tìm thấy hồ sơ để xóa."}, status=404)
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({"ok": True, **payload})
+
+    async def handle_station4_profiles_launch(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được mở trình duyệt hồ sơ."}, status=403)
+        body = await request.json()
+        pid = str(body.get("id") or "").strip()
+        mode = str(body.get("mode") or "both").strip()
+        try:
+            res = await asyncio.to_thread(self.station4_profiles.launch_profile, pid, mode)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({**res, "profiles": payload["profiles"]})
+
+    async def handle_station4_profiles_close(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được đóng trình duyệt hồ sơ."}, status=403)
+        body = await request.json()
+        pid = str(body.get("id") or "").strip()
+        closed = await asyncio.to_thread(self.station4_profiles.close_profile, pid)
+        payload = self.station4_profiles.list_payload()
+        await self.broadcast("station4_profiles_updated", payload)
+        return web.json_response({"ok": True, "closed": closed, **payload})
+
     def create_web_app(self) -> web.Application:
         @web.middleware
         async def origin_and_session_guard(request: web.Request, handler):
@@ -3867,6 +4162,14 @@ class VirtualOfficeApp:
         app.router.add_post("/api/telegram", self.handle_telegram_post)
         app.router.add_get("/api/muse/status", self.handle_muse_status)
         app.router.add_post("/api/muse/connect", self.handle_muse_connect)
+        app.router.add_get("/api/station4/profiles", self.handle_station4_profiles_get)
+        app.router.add_post("/api/station4/profiles", self.handle_station4_profiles_save)
+        app.router.add_post("/api/station4/profiles/status", self.handle_station4_profiles_status)
+        app.router.add_post("/api/station4/profiles/delete", self.handle_station4_profiles_delete)
+        app.router.add_post("/api/station4/profiles/launch", self.handle_station4_profiles_launch)
+        app.router.add_post("/api/station4/profiles/close", self.handle_station4_profiles_close)
+        app.router.add_post("/api/script-approve", self.handle_script_approve)
+        app.router.add_post("/api/script-rewrite", self.handle_script_rewrite)
 
         app.router.add_get("/media/pages/{tail:.*}", self.handle_media_pages)
         app.router.add_get("/{tail:.*}", self.handle_static)

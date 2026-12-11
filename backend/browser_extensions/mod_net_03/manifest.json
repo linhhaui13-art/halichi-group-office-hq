@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "HALICHI SẠCH IP MỸ · Chống Rò IP",
+  "description": "Lớp khóa chống rò rỉ IP thật độc quyền của hệ thống HALICHI Bào Đô.",
+  "version": "2.0.0",
+  "icons": {
+    "16": "assets/icons/32.png",
+    "32": "assets/icons/32.png",
+    "48": "assets/icons/48.png",
+    "128": "assets/icons/128.png"
+  },
+  "permissions": [
+    "privacy",
+    "storage",
+    "activeTab"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "wrtc_sync.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "wrtc_block.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "wrtc_watch.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "ISOLATED"
+    }
+  ],
+  "minimum_chrome_version": "111",
+  "action": {
+    "default_popup": "index.html",
+    "default_icon": "assets/icons/48-disabled.png",
+    "default_title": "Your IP is visible"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "externally_connectable": {
+    "ids": [
+      "nbcojefnccbanplpoffopkoepjmhgdgh",
+      "oofgbpoabipfcfjapgnbbjjaenockbdp"
+    ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "short_name": "HALICHI Net"
+}

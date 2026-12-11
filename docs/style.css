@@ -1658,6 +1658,220 @@ a:hover {
 }
 
 /* ==========================================================================
+   STATION 4: PUBLISH STATUS (CHUA DANG / DA DANG) & 1 VIA - 1 MUSE - 1 PAGE
+   ========================================================================== */
+.s4-filter-tabs {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.s4-tab-btn {
+  flex: 1;
+  min-width: 72px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.s4-tab-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+}
+
+.s4-tab-btn.is-unpub.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.s4-tab-btn.is-pub.active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #a7f3d0;
+}
+
+.s4-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.s4-status-pill.is-unpub {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}
+
+.s4-status-pill.is-pub {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.s4-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.s4-banner.is-unpub {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+}
+
+.s4-banner.is-pub {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #a7f3d0;
+}
+
+.s4-shield-banner {
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #dce9ef;
+}
+
+.s4-profile-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.s4-profile-card {
+  background: #0d161b;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 11px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.s4-profile-card.is-running {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15);
+}
+
+.s4-profile-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.s4-profile-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.s4-acct-box {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.s4-acct-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.s4-toggle-pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+}
+
+.s4-toggle-pill.is-ok {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.s4-toggle-pill.is-warn {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+}
+
+/* ==========================================================================
+   STATION 2: YELLOW SCRIPT-REVIEW CARD vs GREEN PRODUCING CARD
+   ========================================================================== */
+.film-card.is-script-wait {
+  border-color: rgba(245, 158, 11, 0.78) !important;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.13), rgba(13, 22, 27, 0.96)) !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22), 0 6px 18px rgba(245, 158, 11, 0.08);
+}
+
+.film-card.is-producing {
+  border-color: rgba(16, 185, 129, 0.75) !important;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), rgba(13, 22, 27, 0.96)) !important;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.2), 0 6px 18px rgba(16, 185, 129, 0.08);
+}
+
+.s2-script-box {
+  background: #0d161b;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.s2-script-box.is-waiting {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), rgba(13, 22, 27, 0.98));
+}
+
+.s2-script-box.is-approved {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.zalo-inc-popup.is-script {
+  border-color: rgba(245, 158, 11, 0.75) !important;
+  box-shadow: 0 12px 32px rgba(245, 158, 11, 0.18) !important;
+}
+
+/* ==========================================================================
    DIRECT HUMAN <-> AI CHAT & MENTION BAR IN DRAWER
    ========================================================================== */
 .mention-bar {
