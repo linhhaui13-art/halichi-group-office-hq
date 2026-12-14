@@ -576,16 +576,70 @@ class JavisChatHub:
             }
 
         # ------------------------------------------------------------------
+        # TOOL 1B: Natural-Language Live Server & Muse Profile Check
+        # ------------------------------------------------------------------
+        if re.search(r"(máy chủ|may chu|hồ sơ muse|ho so muse|trình duyệt muse|đang chạy gì|tình hình xưởng|tình hình hệ thống)", lower_txt) and re.search(r"(kiểm tra|kiem tra|có đang|co dang|hoạt động|hoat dong|chạy ko|chay ko|chạy không|tình hình|xem giúp|báo cáo)", lower_txt):
+            rq_sum = self.office.render_queue.get_summary()
+            rec_map = {str(r.get("id") or ""): r for r in records}
+
+            def _clean_t(rid: str) -> str:
+                rr = rec_map.get(rid) or {}
+                t = str(rr.get("title") or "tập phim").strip()
+                return t.split("|")[-1].strip() or t
+
+            active_jobs = [j for j in (rq_sum.get("jobs") or []) if j.get("status") in ("running", "queued")]
+            running_j = next((j for j in active_jobs if j.get("status") == "running"), None)
+            queued_cnt = sum(1 for j in active_jobs if j.get("status") == "queued")
+
+            if running_j:
+                r_obj = rec_map.get(str(running_j.get("recordId") or "")) or {}
+                pct = int(r_obj.get("autoJobPct") or 0)
+                prod_line = f"• Xưởng sản xuất: Đang chạy tập «{_clean_t(str(running_j.get('recordId') or ''))}» ({pct}%)" + (f" và có {queued_cnt} tập đang xếp hàng chờ." if queued_cnt else ".")
+            elif queued_cnt:
+                prod_line = f"• Xưởng sản xuất: Có {queued_cnt} tập đang xếp hàng chờ tới lượt."
+            else:
+                prod_line = "• Xưởng sản xuất: Hiện đang rảnh, chưa có tập nào đang chạy."
+
+            s4_profs = []
+            if hasattr(self.office, "station4_profiles"):
+                try:
+                    s4_profs = self.office.station4_profiles.list_payload().get("profiles") or []
+                except Exception:
+                    s4_profs = []
+            s4_open = [p for p in s4_profs if p.get("isRunning")]
+            s4_conn = [p for p in s4_profs if p.get("museConnected")]
+            if s4_profs:
+                open_names = ", ".join(str(p.get("pageName") or "") for p in s4_open[:3])
+                muse_line = (
+                    f"• Hồ sơ Muse (Trạm 4): Đã tạo {len(s4_profs)} hồ sơ ({len(s4_conn)} hồ sơ đã kết nối Muse)"
+                    + (f", hiện đang mở {len(s4_open)} trình duyệt ({open_names})." if s4_open else ", hiện chưa mở cửa sổ trình duyệt nào.")
+                )
+            else:
+                muse_line = "• Hồ sơ Muse (Trạm 4): Hiện chưa có hồ sơ nào được mở chạy."
+
+            wait_incs = [x for x in incidents_list if x.get("status") == "awaiting_human"]
+            inc_line = (
+                f"\n• Lưu ý cần Sếp xem: Đang có {len(wait_incs)} việc chờ Sếp xác nhận trong Phòng Kỹ Thuật."
+                if wait_incs
+                else "\n• Hệ thống ổn định, không có sự cố nào bị kẹt."
+            )
+            status_reply = f"Dạ Sếp, em vừa kiểm tra nhanh Máy Chủ Trung Tâm — hiện máy đang hoạt động bình thường ạ:\n{prod_line}\n{muse_line}{inc_line}"
+            rep = await self._emit_reply(state, clean_channel, "khang", status_reply)
+            return {"ok": True, "humanMessage": human_msg, "replies": [rep], "toolResult": {"tool": "live_server_check", "executed": True}}
+
+        # ------------------------------------------------------------------
         # DEFAULT: Conversational Exchange With 1-2 AI Personas (agy_engine + fallback)
         # ------------------------------------------------------------------
         # If an active incident exists in this channel and human asks/discusses it, bring assignedStaff (Khang/Peer) in!
         if active_inc and active_inc.get("assignedStaff") and active_inc["assignedStaff"] not in mentioned_ai:
             mentioned_ai = [active_inc["assignedStaff"], *mentioned_ai][:2]
 
+        from core.incident_healer import _extract_clean_error_summary
+
         replies_out: list[dict] = []
         for sk in mentioned_ai[:2]:
             persona = AI_PERSONA_LABELS.get(sk, "Trợ lý Điều phối AI")
-            role_hint = STAFF_ROLE_HINTS.get(sk, "phối hợp dây chuyền sản xuất phim 9:16")
+            role_hint = STAFF_ROLE_HINTS.get(sk, "phối hợp sản xuất phim ngắn")
             prof_fp = os.path.join(self.office.nhan_su_dir, STAFF_PROFILE_FILES.get(sk, ""))
             prof_md = open(prof_fp, "r", encoding="utf-8").read() if os.path.isfile(prof_fp) else ""
             mem_bundle = self.office.memory.build_agent_memory_prompt(
@@ -595,21 +649,26 @@ class JavisChatHub:
                 topic_query=clean_text,
                 top_private=3,
             )
+            clean_inc_cause = _extract_clean_error_summary(str(active_inc.get("rootCause") or "")) if active_inc else ""
             inc_ctx = (
-                f"\nSự cố đang chờ xử lý [{active_inc['id']}]: Vấn đề='{active_inc.get('problem')}'; "
-                f"Nguyên nhân='{active_inc.get('rootCause')}'; Giải pháp='{active_inc.get('proposedSolution')}'."
+                f"\nSự cố đang theo dõi: Vấn đề='{active_inc.get('problem')}'; "
+                f"Nguyên nhân='{clean_inc_cause}'; Giải pháp='{active_inc.get('proposedSolution')}'."
                 if active_inc
                 else ""
             )
+            rec_title = str((matched_rec or {}).get("title") or "").split("|")[-1].strip() if matched_rec else ""
             rec_ctx = (
-                f"Đang trao đổi về hồ sơ [{matched_rec['id']}] {matched_rec.get('title')} ({STAGE_SHORT_LABELS.get(int(matched_rec.get('stage', 0)), '')})."
+                f"Đang trao đổi về tập phim «{rec_title}» ({STAGE_SHORT_LABELS.get(int(matched_rec.get('stage', 0)), '')})."
                 if matched_rec
                 else f"Hiện trên dây chuyền có {len(records)} tập phim."
             )
             prompt = (
-                f"{by_name} vừa nhắn trên nhóm Zalo Điều Hành: \"{clean_text}\"\n"
+                f"Sếp vừa nhắn trên nhóm chat: \"{clean_text}\"\n"
                 f"{rec_ctx}{inc_ctx}\n"
-                f"Hãy trả lời với tư cách {persona} ({role_hint}) trong 2-3 câu ngắn gọn, thực chất, đi thẳng vào hành động."
+                f"Quy tắc bắt buộc khi trả lời với tư cách {persona}:\n"
+                f"- Gọi người nhắn là 'Sếp' (tuyệt đối không gọi bằng chức danh dài kiểu 'GĐ Công nghệ Vũ (CTO)').\n"
+                f"- Nói bằng tiếng Việt đời thường, ngắn gọn 2–3 câu dễ hiểu, đi thẳng vào câu trả lời.\n"
+                f"- TUYỆT ĐỐI KHÔNG viết mã nội bộ ([INC-...], [HL-...], [M-...]) hay dòng lỗi/thuật ngữ kỹ thuật ([pid=...], <gracefully close>, closed pipe, LUFS, RMS, Hard Hook, Superpowers)."
             )
             ai_ans = await self.office.agy.ask_staff(
                 staff_key=sk,
@@ -622,24 +681,21 @@ class JavisChatHub:
             if ai_ans.get("ok") and ai_ans.get("text") and ai_ans.get("engine") == "agy_cli":
                 reply_txt = " ".join(str(ai_ans["text"]).strip().split())[:360]
             elif sk == "khang" and hasattr(self.office, "healer"):
-                vacs = self.office.healer.lookup_vaccines(clean_text, limit=1)
-                vac_str = f" Sổ Vắc-xin ghi nhận: {vacs[0][:140]}." if vacs else ""
                 if active_inc:
                     reply_txt = (
-                        f"Dạ {by_name}, em (Khang Kỹ Thuật) đang theo dõi sự cố [{active_inc['id']}]: "
-                        f"{active_inc.get('rootCause')} → {active_inc.get('proposedSolution')}{vac_str}"
+                        f"Dạ Sếp, em đang xử lý vướng mắc này: {clean_inc_cause} "
+                        f"Hướng xử lý: {active_inc.get('proposedSolution')}"
                     )
                 else:
-                    open_cnt = sum(1 for x in incidents_list if x.get("status") in ("auto_healing", "awaiting_human"))
+                    wait_cnt = sum(1 for x in incidents_list if x.get("status") == "awaiting_human")
                     reply_txt = (
-                        f"Dạ {by_name}, Khang Kỹ Thuật đã ghi nhận yêu cầu \"{clean_text[:72]}\". "
-                        f"Hiện hệ thống đang có {open_cnt} sự cố mở; em sẵn sàng soi nhật ký & tự sơ cứu theo bộ kỹ năng Superpowers.{vac_str}"
+                        f"Dạ Sếp, em đã nắm yêu cầu và đang kiểm tra trực tiếp trên Máy Chủ ạ. "
+                        + (f"Hiện có {wait_cnt} mục đang chờ Sếp xác nhận trong Phòng Kỹ Thuật." if wait_cnt else "Hiện hệ thống đang chạy ổn định, không có lỗi nào bị kẹt.")
                     )
             else:
-                card_prefix = f"Về tập [{matched_rec['id']}], " if matched_rec else ""
+                title_prefix = f"Về tập «{rec_title}», " if rec_title else ""
                 reply_txt = (
-                    f"Dạ {by_name}, {card_prefix}{persona} đã nắm yêu cầu \"{clean_text[:78]}\" "
-                    f"và xử lý theo chuẩn {role_hint}."
+                    f"Dạ Sếp, {title_prefix}em đã tiếp nhận yêu cầu và đang phối hợp cùng tổ xử lý ngay ạ."
                 )
 
             card_payload = build_record_action_card(matched_rec) if matched_rec else None

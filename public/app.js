@@ -1398,7 +1398,12 @@ function humanizeStaffChatText(raw) {
   s = s.replace(/\s*\(substep\s*\d+\)/gi, '');
   s = s.replace(/chuyển Phòng 3 kiểm định!?/gi, 'chuyển sang tổ kiểm duyệt xem giúp em nhé!');
   s = s.replace(/Mời Linh Cute kiểm tiếp chính sách BKT\s*&\s*Caption!?/gi, 'Nhờ Linh Cute xem tiếp nội dung và chính sách đăng bài nhé!');
-  return s;
+  // Clean legacy coded Khang / Staff chat replies stored before this upgrade
+  s = s.replace(/Dạ\s+GĐ\s+Công\s+nghệ\s+Vũ\s*\(CTO\),?/gi, 'Dạ Sếp,');
+  s = s.replace(/sự cố\s*\[INC-[A-Za-z0-9_-]+\]:?\s*/gi, 'vướng mắc này: ');
+  s = s.replace(/-?\s*\[pid=\d+\]\s*<gracefully\s+close\s+end>/gi, 'Cửa sổ Chrome của Trạm Muse trên Máy Chủ đang mở sẵn phiên cũ nên chặn lượt quét mới');
+  s = s.replace(/\s*Sổ Vắc-xin ghi nhận:[\s\S]*$/gi, '');
+  return s.replace(/\s{2,}/g, ' ').trim();
 }
 
 function cleanHumanChatText(raw) {
