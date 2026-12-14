@@ -221,6 +221,7 @@ let station4Filter = 'all'; // 'all' | 'unpublished' | 'published'
 let station4EditId = null;
 let station4PrefillPage = '';
 let _station4LoadedOnce = false;
+let zaloTypingState = { active: false, channel: '', staffKey: '', staffName: '' };
 let liveLoginState = {
   open: false,
   incidentId: '',
@@ -1933,6 +1934,46 @@ function renderInlineZaloActionCard(card) {
   </div>`;
 }
 
+function inferReplyingStaffForChannel(chKey, txt) {
+  const low = String(txt || '').toLowerCase();
+  if (low.includes('@khang') || chKey === '6' || chKey === 'dm:khang' || /máy chủ|hồ sơ muse|lỗi|sự cố/.test(low)) {
+    return { key: 'khang', name: 'Khang Kỹ Thuật' };
+  }
+  if (chKey.startsWith('dm:')) {
+    const sk = chKey.slice(3);
+    const info = STAFF_DIRECTORY[sk];
+    if (info) return { key: sk, name: info.name };
+  }
+  for (const [k, info] of Object.entries(STAFF_DIRECTORY)) {
+    if (low.includes('@' + k) || low.includes('@' + String(info.short || '').toLowerCase().split(' ')[0])) {
+      return { key: k, name: info.name };
+    }
+  }
+  const byRoom = {
+    '1': { key: 'minh', name: 'Minh Xu hướng Việt' },
+    '2': { key: 'hanh', name: 'Hạnh Biên kịch Việt' },
+    '3': { key: 'an', name: 'An Kiểm duyệt Kỹ thuật' },
+    '4': { key: 'thuy', name: 'Thủy Page Việt' },
+    '5': { key: 'thao', name: 'Thảo Số liệu' },
+    '6': { key: 'khang', name: 'Khang Kỹ Thuật' },
+  };
+  return byRoom[String(chKey)] || { key: 'linh', name: 'Trợ lý Điều phối AI' };
+}
+
+function renderZaloTypingIndicatorHtml(chKey) {
+  if (!zaloTypingState.active || zaloTypingState.channel !== chKey) return '';
+  const avCode = makeInitials(STAFF_DIRECTORY[zaloTypingState.staffKey]?.short || zaloTypingState.staffName || 'AI');
+  const avCls = zaloTypingState.staffKey === 'khang' ? 'tech' : '';
+  return `<div class="zalo-bubble-row is-ai" id="zaloTypingRow">
+    <span class="zalo-avatar ${avCls}">${esc(avCode)}</span>
+    <div class="zalo-typing-bubble">
+      <strong style="color:#e2e8f0">${esc(zaloTypingState.staffName || 'Nhân sự AI')}</strong>
+      <span>đang suy nghĩ và gõ</span>
+      <span class="zalo-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+  </div>`;
+}
+
 function renderZaloWorkspace(opts = {}) {
   const sidebarEl = $('#zaloSidebar');
   const chatPaneEl = $('#zaloChatPane');
@@ -2152,7 +2193,7 @@ function renderZaloWorkspace(opts = {}) {
 
   const msgs = roomChats[activeZaloChannel] || [];
   const lastMsg = msgs[msgs.length - 1];
-  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${liveLoginState.open ? liveLoginState.incidentId + ':' + liveLoginState.activeTab + ':' + liveLoginState.maskInput : ''}:${incidents.map((x) => x.id + x.status + (x.dialogueLog?.length || 0)).join(',')}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
+  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${zaloTypingState.active ? zaloTypingState.channel + ':' + zaloTypingState.staffKey : ''}:${liveLoginState.open ? liveLoginState.incidentId + ':' + liveLoginState.activeTab + ':' + liveLoginState.maskInput : ''}:${incidents.map((x) => x.id + x.status + (x.dialogueLog?.length || 0)).join(',')}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
   const inlineVid = streamEl.querySelector('video');
   const videoActive = inlineVid && (!inlineVid.paused || inlineVid.seeking || inlineVid.currentTime > 0);
   const liveTyping = document.activeElement?.id === 'liveLoginTypeInput';
@@ -2188,7 +2229,7 @@ function renderZaloWorkspace(opts = {}) {
             </div>
           </div>`;
         })
-        .join('');
+        .join('') + renderZaloTypingIndicatorHtml(activeZaloChannel);
       streamEl.scrollTop = streamEl.scrollHeight;
     }
   }
@@ -4923,18 +4964,45 @@ document.addEventListener('submit', async (e) => {
     if (subBtn) subBtn.disabled = true;
     if (inp) inp.value = '';
     zaloDraftText = '';
+
+    // 1. Show Captain's message immediately + Zalo-style AI typing dots ("... đang suy nghĩ và gõ")
+    const tempMsgId = 'tmp-' + Date.now();
+    const curList = roomChats[activeZaloChannel] || [];
+    roomChats[activeZaloChannel] = [
+      ...curList,
+      {
+        id: tempMsgId,
+        channel: activeZaloChannel,
+        by: currentProfile.name || 'Sếp',
+        text: txt,
+        t: new Date().toISOString(),
+        aiGenerated: false,
+      },
+    ].slice(-80);
+    const repStaff = inferReplyingStaffForChannel(activeZaloChannel, txt);
+    zaloTypingState = {
+      active: true,
+      channel: activeZaloChannel,
+      staffKey: repStaff.key,
+      staffName: repStaff.name,
+    };
+    _lastZaloStreamSig = '';
+    renderZaloWorkspace({ preserveComposer: true });
+
     try {
-      const res = await api('chat/send', {
+      await api('chat/send', {
         channel: activeZaloChannel,
         text: txt,
         senderDisplay: currentProfile.name,
       });
+      zaloTypingState = { active: false, channel: '', staffKey: '', staffName: '' };
       _lastZaloStreamSig = '';
       await sync();
-      if (res?.toolResult?.executed && res?.toolResult?.tool !== 'chat_reply') {
-        toast(`Đã thực thi lệnh: ${res.toolResult.tool}`);
-      }
     } catch (err) {
+      zaloTypingState = { active: false, channel: '', staffKey: '', staffName: '' };
+      roomChats[activeZaloChannel] = (roomChats[activeZaloChannel] || []).filter((m) => m.id !== tempMsgId);
+      _lastZaloStreamSig = '';
+      renderZaloWorkspace({ preserveComposer: true });
       if (inp && !inp.value) {
         inp.value = txt;
         zaloDraftText = txt;
