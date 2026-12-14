@@ -58,6 +58,7 @@ from core.incident_healer import IncidentHealer
 from core.station_review_hub import publish_station_review_to_chat
 from core.station4_profiles import Station4ProfileManager
 from core.station4_muse_autoconnect import run_station4_autoconnect_agent
+from core.muse_live_login_portal import LiveMuseLoginPortal
 from core.javis_chat_hub import JavisChatHub, read_git_head_summary
 from core.gate_prereview import build_gate1_ai_review, build_gate3_ai_review
 from core.rules import (
@@ -360,6 +361,7 @@ class VirtualOfficeApp:
         self.healer = IncidentHealer(self)
         self.station4_profiles = Station4ProfileManager(ROOT_DIR)
         self._s4_connect_tasks: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
+        self.live_login_portal = LiveMuseLoginPortal(ROOT_DIR)
         self._incident_tg_task: asyncio.Task | None = None
         self._radar_live_status: dict = {
             "running": False,
@@ -4079,6 +4081,68 @@ class VirtualOfficeApp:
         await self.broadcast("station4_profiles_updated", payload)
         return web.json_response({**res, "profiles": payload["profiles"]})
 
+    async def handle_live_login_start(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được mở màn hình đăng nhập."}, status=403)
+        body = await request.json()
+        prof_key = str(body.get("profileKey") or "room1").strip()
+        inc_id = str(body.get("incidentId") or "").strip()
+        start_tab = str(body.get("tab") or "muse").strip()
+        try:
+            res = await self.live_login_portal.start(profile_key=prof_key, incident_id=inc_id, start_tab=start_tab)
+            return web.json_response(res)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": f"Không mở được màn hình đăng nhập trực tiếp: {exc}"}, status=400)
+
+    async def handle_live_login_frame(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.Response(status=403)
+        res = await self.live_login_portal.capture_frame()
+        if not res.get("ok") or not res.get("jpeg"):
+            return web.Response(status=204)
+        return web.Response(
+            body=res["jpeg"],
+            content_type="image/jpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Live-Tab": str(res.get("activeTab") or "muse"),
+                "X-Fb-Logged": "1" if res.get("fbLogged") else "0",
+                "X-Muse-Logged": "1" if res.get("museLogged") else "0",
+                "X-Live-Msg": urllib.parse.quote(str(res.get("statusMsg") or "")[:180]),
+            },
+        )
+
+    async def handle_live_login_input(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Không đủ quyền thao tác màn hình đăng nhập."}, status=403)
+        body = await request.json()
+        try:
+            res = await self.live_login_portal.handle_input(body)
+            return web.json_response(res)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_live_login_stop(self, request: web.Request) -> web.Response:
+        if not self._can_manage_station4_profiles(request):
+            return web.json_response({"ok": False, "error": "Không đủ quyền đóng màn hình đăng nhập."}, status=403)
+        body = await request.json()
+        retry_inc = bool(body.get("retryIncident", False))
+        res = await self.live_login_portal.stop()
+        inc_id = str(body.get("incidentId") or res.get("incidentId") or "").strip()
+        retry_msg = ""
+        if retry_inc and inc_id:
+            try:
+                ok_r, msg_r, _ = await self.healer.handle_human_action(
+                    incident_id=inc_id,
+                    action_id="retry_radar",
+                    human_role=self._resolve_request_human_role(request),
+                    human_label="Sếp",
+                )
+                retry_msg = msg_r if ok_r else ""
+            except Exception:
+                pass
+        return web.json_response({**res, "retryMessage": retry_msg})
+
     async def handle_station4_profiles_close(self, request: web.Request) -> web.Response:
         if not self._can_manage_station4_profiles(request):
             return web.json_response({"ok": False, "error": "Tài khoản chỉ xem không được đóng trình duyệt hồ sơ."}, status=403)
@@ -4243,6 +4307,10 @@ class VirtualOfficeApp:
         app.router.add_post("/api/station4/profiles/delete", self.handle_station4_profiles_delete)
         app.router.add_post("/api/station4/profiles/launch", self.handle_station4_profiles_launch)
         app.router.add_post("/api/station4/profiles/open-and-connect", self.handle_station4_open_and_connect)
+        app.router.add_post("/api/live-login/start", self.handle_live_login_start)
+        app.router.add_get("/api/live-login/frame", self.handle_live_login_frame)
+        app.router.add_post("/api/live-login/input", self.handle_live_login_input)
+        app.router.add_post("/api/live-login/stop", self.handle_live_login_stop)
         app.router.add_post("/api/station4/profiles/close", self.handle_station4_profiles_close)
         app.router.add_post("/api/script-approve", self.handle_script_approve)
         app.router.add_post("/api/script-rewrite", self.handle_script_rewrite)

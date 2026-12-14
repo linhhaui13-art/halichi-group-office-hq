@@ -221,6 +221,20 @@ let station4Filter = 'all'; // 'all' | 'unpublished' | 'published'
 let station4EditId = null;
 let station4PrefillPage = '';
 let _station4LoadedOnce = false;
+let liveLoginState = {
+  open: false,
+  incidentId: '',
+  profileKey: 'room1',
+  width: 1120,
+  height: 700,
+  activeTab: 'muse',
+  fbLogged: false,
+  museLogged: false,
+  statusMsg: '',
+  maskInput: false,
+  _timer: null,
+  _blobUrl: '',
+};
 let radarLiveScan = null;
 let alertMode = localStorage.getItem('halichi_alert_mode') || 'awaiting_only'; // 'awaiting_only' | 'all' | 'silent'
 let _lastChimeAt = 0;
@@ -1616,6 +1630,131 @@ function renderStructuredNotesDoc(rawNotes) {
   </div>`;
 }
 
+function humanizeIncidentText(raw, isCause = false) {
+  let s = humanizeStaffChatText(cleanHumanChatText(raw || ''));
+  const low = s.toLowerCase();
+  if (low.includes('[pid=') || low.includes('<gracefully') || low.includes('opening in existing browser') || low.includes('singletonlock')) {
+    return 'Cửa sổ Chrome của Trạm Muse trên Máy Chủ đang mở sẵn phiên cũ nên chặn lượt quét mới.';
+  }
+  if (low.includes('closed pipe') || low.includes('exit_code') || low.includes('exitcode')) {
+    return 'Tiến trình sản xuất video trên Máy Chủ bị gián đoạn giữa chừng.';
+  }
+  s = s.replace(/\bHL-[A-Za-z0-9_-]{4,16}\b/gi, 'tập phim này');
+  if (isCause && !s) return 'Phát sinh gián đoạn kết nối tạm thời trên Máy Chủ.';
+  return s;
+}
+
+async function pollLiveLoginFrame() {
+  if (!liveLoginState.open) return;
+  try {
+    const hdrs = {};
+    if (window.halichiSessionToken) hdrs['X-Halichi-Token'] = window.halichiSessionToken;
+    const res = await fetch('./api/live-login/frame?t=' + Date.now(), { headers: hdrs });
+    if (res.status === 200) {
+      const blob = await res.blob();
+      const nextUrl = URL.createObjectURL(blob);
+      const oldUrl = liveLoginState._blobUrl;
+      liveLoginState._blobUrl = nextUrl;
+      liveLoginState.activeTab = res.headers.get('X-Live-Tab') || liveLoginState.activeTab;
+      liveLoginState.fbLogged = res.headers.get('X-Fb-Logged') === '1';
+      liveLoginState.museLogged = res.headers.get('X-Muse-Logged') === '1';
+      const msgHdr = res.headers.get('X-Live-Msg');
+      if (msgHdr) {
+        try {
+          liveLoginState.statusMsg = decodeURIComponent(msgHdr);
+        } catch {}
+      }
+      const img = $('#liveLoginImg');
+      if (img) img.src = nextUrl;
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      const fbBadge = $('#liveLoginFbPill');
+      const msBadge = $('#liveLoginMusePill');
+      if (fbBadge) {
+        fbBadge.className = `s4-toggle-pill ${liveLoginState.fbLogged ? 'is-ok' : ''}`;
+        fbBadge.textContent = `Facebook: ${liveLoginState.fbLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}`;
+      }
+      if (msBadge) {
+        msBadge.className = `s4-toggle-pill ${liveLoginState.museLogged ? 'is-ok' : ''}`;
+        msBadge.textContent = `Muse: ${liveLoginState.museLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}`;
+      }
+    }
+  } catch {}
+}
+
+async function startLiveLoginInChat(incidentId = '', profileKey = 'room1', tab = 'muse') {
+  try {
+    toast('Đang mở màn hình đăng nhập trực tiếp của Máy Chủ ngay trong ô chat...');
+    const res = await api('live-login/start', { incidentId, profileKey, tab });
+    liveLoginState.open = true;
+    liveLoginState.incidentId = incidentId || '';
+    liveLoginState.profileKey = profileKey || 'room1';
+    liveLoginState.width = Number(res.width || 1120);
+    liveLoginState.height = Number(res.height || 700);
+    liveLoginState.activeTab = res.activeTab || tab;
+    liveLoginState.fbLogged = Boolean(res.fbLogged);
+    liveLoginState.museLogged = Boolean(res.museLogged);
+    liveLoginState.statusMsg = res.statusMsg || 'Bấm trực tiếp lên khung hình để đăng nhập trên Máy Chủ.';
+    clearInterval(liveLoginState._timer);
+    liveLoginState._timer = setInterval(pollLiveLoginFrame, 550);
+    _lastZaloStreamSig = '';
+    renderZaloWorkspace({ preserveComposer: true });
+    setTimeout(pollLiveLoginFrame, 150);
+  } catch (err) {
+    toast(err.message, { sticky: true });
+  }
+}
+
+async function stopLiveLoginInChat(retryIncident = false) {
+  clearInterval(liveLoginState._timer);
+  liveLoginState._timer = null;
+  const incId = liveLoginState.incidentId;
+  liveLoginState.open = false;
+  liveLoginState.incidentId = '';
+  if (liveLoginState._blobUrl) {
+    URL.revokeObjectURL(liveLoginState._blobUrl);
+    liveLoginState._blobUrl = '';
+  }
+  _lastZaloStreamSig = '';
+  renderZaloWorkspace({ preserveComposer: true });
+  try {
+    const res = await api('live-login/stop', { incidentId: incId, retryIncident });
+    toast(res.retryMessage || (retryIncident ? 'Đã lưu phiên đăng nhập và kích hoạt chạy lại ngay!' : 'Đã đóng màn hình đăng nhập trực tiếp.'));
+    await sync({ background: true });
+  } catch (err) {
+    toast(err.message, { sticky: true });
+  }
+}
+
+function renderLiveLoginBoxHtml(incId) {
+  if (!liveLoginState.open || liveLoginState.incidentId !== incId) return '';
+  return `<div class="live-login-panel" id="liveLoginPanel">
+    <div class="live-login-head">
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <button type="button" class="${liveLoginState.activeTab === 'muse' ? 'primary' : ''}" style="padding:3px 8px;font-size:11.5px" data-ll-tab="muse">Tab Muse AI</button>
+        <button type="button" class="${liveLoginState.activeTab === 'facebook' ? 'primary' : ''}" style="padding:3px 8px;font-size:11.5px" data-ll-tab="facebook">Tab Facebook</button>
+        <span id="liveLoginMusePill" class="s4-toggle-pill ${liveLoginState.museLogged ? 'is-ok' : ''}">Muse: ${liveLoginState.museLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}</span>
+        <span id="liveLoginFbPill" class="s4-toggle-pill ${liveLoginState.fbLogged ? 'is-ok' : ''}">Facebook: ${liveLoginState.fbLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <button type="button" style="padding:3px 8px;font-size:11.5px" data-ll-autoconnect="1">🤖 AI tự nối Muse</button>
+        <button type="button" class="primary" style="padding:3px 9px;font-size:11.5px" data-ll-finish="1">✓ Xong — Lưu &amp; Chạy lại</button>
+        <button type="button" style="padding:3px 7px;font-size:11.5px" data-ll-close="1">Đóng</button>
+      </div>
+    </div>
+    <div class="live-login-viewport" id="liveLoginViewport" title="Bấm trực tiếp vào ô cần nhập trên màn hình này">
+      <img id="liveLoginImg" class="live-login-img" src="${liveLoginState._blobUrl || ''}" alt="Màn hình đăng nhập trực tiếp trên Máy Chủ">
+    </div>
+    <div class="live-login-bar">
+      <input id="liveLoginTypeInput" type="${liveLoginState.maskInput ? 'password' : 'text'}" placeholder="Bấm vào ô trên ảnh rồi gõ email / mật khẩu / mã xác minh ở đây...">
+      <button type="button" style="padding:5px 8px;font-size:11.5px" data-ll-toggle-mask="1" title="Ẩn/hiện chữ khi gõ mật khẩu">${liveLoginState.maskInput ? '👁 Hiện' : '🙈 Ẩn'}</button>
+      <button type="button" class="primary" style="padding:5px 10px;font-size:11.5px" data-ll-send-text="1">Gửi chữ</button>
+      <button type="button" style="padding:5px 9px;font-size:11.5px" data-ll-send-enter="1">Gửi &amp; Enter</button>
+      <button type="button" style="padding:5px 8px;font-size:11.5px" data-ll-key="Backspace">⌫</button>
+      <button type="button" style="padding:5px 8px;font-size:11.5px" data-ll-key="Tab">Tab</button>
+    </div>
+  </div>`;
+}
+
 function renderInlineZaloActionCard(card) {
   if (!card) return '';
   if (card.kind === 'incident_card' && card.incidentId) {
@@ -1638,50 +1777,39 @@ function renderInlineZaloActionCard(card) {
             ? '✅ Đã xử lý xong'
             : '⏹ Đã tạm dừng';
     const isViewer = (window.halichiHumanRole || 'local_console') === 'viewer';
-    const logs = Array.isArray(live.dialogueLog) ? live.dialogueLog : [];
     const acts = st === 'awaiting_human' && Array.isArray(live.actions) ? live.actions : [];
     const srcShort = STAFF_DIRECTORY[live.sourceStaff]?.short || live.sourceName || 'Nhân sự';
     const asgShort = STAFF_DIRECTORY[live.assignedStaff]?.short || live.assignedName || 'Khang KT';
-    const probTxt = cleanHumanChatText(live.problem || card.problem || '');
-    const causeTxt = cleanHumanChatText(live.rootCause || card.rootCause || '');
-    const solTxt = cleanHumanChatText(live.proposedSolution || card.proposedSolution || '');
-    const techTxt = String(live.techDetail || '').trim();
-    const detailCount = logs.length + (techTxt ? 1 : 0);
+    const probTxt = humanizeIncidentText(live.problem || card.problem || '');
+    const causeTxt = humanizeIncidentText(live.rootCause || card.rootCause || '', true);
+    const solTxt = humanizeIncidentText(live.proposedSolution || card.proposedSolution || '');
+    const incId = String(live.id || card.incidentId || '');
 
     return `<div class="zalo-inc-card ${cls}">
       <div class="inc-card-head">
         <span class="inc-status-pill ${cls}">${stLabel}</span>
-        <span class="inc-route-tag" title="Mã sự cố: ${esc(live.id || card.incidentId)}">${esc(srcShort)} → ${esc(asgShort)}</span>
+        <span class="inc-route-tag">${esc(srcShort)} → ${esc(asgShort)}</span>
       </div>
       <div class="inc-summary-list">
-        <div><b>Vấn đề:</b> ${esc(probTxt)}</div>
-        <div><b>Nguyên nhân:</b> ${esc(causeTxt)}</div>
-        <div><b>Đề xuất:</b> ${esc(solTxt)}</div>
+        <div><b>1. Xác định vấn đề:</b> ${esc(probTxt)}</div>
+        <div><b>2. Nguyên nhân:</b> ${esc(causeTxt)}</div>
+        <div><b>3. Giải pháp:</b> ${esc(solTxt)}</div>
       </div>
       ${
         acts.length
-          ? `<div class="action-row" style="margin-top:2px;flex-wrap:wrap;gap:6px">
+          ? `<div class="action-row" style="margin-top:4px;flex-wrap:wrap;gap:6px">
               ${acts
                 .map((a) => {
+                  const isLoginAct = a.id === 'open_live_login' || a.id === 'open_muse_chrome';
+                  const lbl = a.id === 'open_muse_chrome' ? '🔐 Đăng nhập ngay tại đây' : a.label;
                   const btnCls = a.style === 'primary' ? 'primary' : a.style === 'danger' ? 'danger' : '';
-                  return `<button type="button" class="${btnCls}" style="padding:6px 11px;font-size:12px" data-inc-id="${esc(live.id || card.incidentId)}" data-inc-act="${esc(a.id)}" ${isViewer ? 'disabled' : ''}>${esc(a.label)}</button>`;
+                  return `<button type="button" class="${btnCls}" style="padding:6px 11px;font-size:12px" data-inc-id="${esc(incId)}" data-inc-act="${esc(isLoginAct ? 'open_live_login' : a.id)}" ${isViewer ? 'disabled' : ''}>${esc(lbl)}</button>`;
                 })
                 .join('')}
             </div>`
           : ''
       }
-      ${
-        detailCount > 0
-          ? `<details class="inc-details">
-              <summary>Xem thêm diễn biến AI xử lý &amp; chi tiết kỹ thuật (${logs.length} bước)</summary>
-              <div class="inc-details-body">
-                ${logs.map((row) => `<div class="inc-timeline-row"><b>${esc(row.by || 'AI')}:</b> ${esc(cleanHumanChatText(row.text || ''))}</div>`).join('')}
-                ${techTxt ? `<pre class="inc-tech-pre">${esc(techTxt)}</pre>` : ''}
-                <div style="font-size:10.5px;color:#64748b;margin-top:4px">Mã hồ sơ: ${esc(live.id || card.incidentId)} · Hoặc gõ trả lời trực tiếp bên dưới để dặn ${esc(asgShort)}.</div>
-              </div>
-            </details>`
-          : ''
-      }
+      ${renderLiveLoginBoxHtml(incId)}
     </div>`;
   }
   if (card.kind === 'script_review_card' && card.recordId) {
@@ -1976,11 +2104,12 @@ function renderZaloWorkspace(opts = {}) {
 
   const msgs = roomChats[activeZaloChannel] || [];
   const lastMsg = msgs[msgs.length - 1];
-  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${incidents.map((x) => x.id + x.status + (x.dialogueLog?.length || 0)).join(',')}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
+  const streamSig = `${activeZaloChannel}:${msgs.length}:${lastMsg?.id || lastMsg?.t || ''}:${liveLoginState.open ? liveLoginState.incidentId + ':' + liveLoginState.activeTab + ':' + liveLoginState.maskInput : ''}:${incidents.map((x) => x.id + x.status + (x.dialogueLog?.length || 0)).join(',')}:${allFilms.map((r) => r.id + r.stage + (r.substep || 0) + (r.decision || '')).join(',')}`;
   const inlineVid = streamEl.querySelector('video');
   const videoActive = inlineVid && (!inlineVid.paused || inlineVid.seeking || inlineVid.currentTime > 0);
+  const liveTyping = document.activeElement?.id === 'liveLoginTypeInput';
 
-  if (streamSig !== _lastZaloStreamSig && !videoActive) {
+  if (streamSig !== _lastZaloStreamSig && !videoActive && !liveTyping) {
     _lastZaloStreamSig = streamSig;
     if (!msgs.length) {
       streamEl.innerHTML = `<div class="station-empty" style="margin:auto;max-width:460px">
@@ -3812,6 +3941,18 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  const liveImg = e.target.closest('#liveLoginImg');
+  if (liveImg && liveLoginState.open) {
+    const rect = liveImg.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const rx = ((e.clientX - rect.left) / rect.width) * liveLoginState.width;
+      const ry = ((e.clientY - rect.top) / rect.height) * liveLoginState.height;
+      api('live-login/input', { action: 'click', x: Math.round(rx), y: Math.round(ry) })
+        .then(() => setTimeout(pollLiveLoginFrame, 180))
+        .catch(() => {});
+    }
+    return;
+  }
   const b = e.target.closest('button, [data-jump-record-chat]');
   if (!b) return;
   const d = b.dataset;
@@ -4335,7 +4476,65 @@ document.addEventListener('click', async (e) => {
     renderApp();
     return;
   }
+  if (d.llTab) {
+    api('live-login/input', { action: 'switch_tab', tab: d.llTab })
+      .then(() => {
+        liveLoginState.activeTab = d.llTab;
+        _lastZaloStreamSig = '';
+        renderZaloWorkspace({ preserveComposer: true });
+        setTimeout(pollLiveLoginFrame, 200);
+      })
+      .catch((err) => toast(err.message, { sticky: true }));
+    return;
+  }
+  if (d.llAutoconnect) {
+    b.disabled = true;
+    toast('AI đang tự gửi lệnh nối Facebook và bấm nút Kết nối trên Muse...');
+    api('live-login/input', { action: 'auto_connect_muse' })
+      .then(() => setTimeout(pollLiveLoginFrame, 300))
+      .catch((err) => toast(err.message, { sticky: true }))
+      .finally(() => {
+        b.disabled = false;
+      });
+    return;
+  }
+  if (d.llFinish) {
+    stopLiveLoginInChat(true);
+    return;
+  }
+  if (d.llClose) {
+    stopLiveLoginInChat(false);
+    return;
+  }
+  if (d.llToggleMask) {
+    liveLoginState.maskInput = !liveLoginState.maskInput;
+    const inp = $('#liveLoginTypeInput');
+    if (inp) inp.type = liveLoginState.maskInput ? 'password' : 'text';
+    b.textContent = liveLoginState.maskInput ? '👁 Hiện' : '🙈 Ẩn';
+    return;
+  }
+  if (d.llSendText || d.llSendEnter) {
+    const inp = $('#liveLoginTypeInput');
+    const txt = inp ? inp.value : '';
+    api('live-login/input', { action: 'type', text: txt, pressEnter: Boolean(d.llSendEnter) })
+      .then(() => {
+        if (inp) inp.value = '';
+        setTimeout(pollLiveLoginFrame, 220);
+      })
+      .catch((err) => toast(err.message, { sticky: true }));
+    return;
+  }
+  if (d.llKey) {
+    api('live-login/input', { action: 'key', key: d.llKey })
+      .then(() => setTimeout(pollLiveLoginFrame, 180))
+      .catch(() => {});
+    return;
+  }
   if (d.incAct && d.incId) {
+    if (d.incAct === 'open_live_login' || d.incAct === 'open_muse_chrome') {
+      startLiveLoginInChat(d.incId, 'room1', 'muse');
+      return;
+    }
     b.disabled = true;
     try {
       const res = await api('incidents/action', {
@@ -4408,6 +4607,28 @@ document.addEventListener('change', (e) => {
     renderRadarWatchlist();
   }
 });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target && e.target.id === 'liveLoginTypeInput' && liveLoginState.open) {
+    e.preventDefault();
+    const txt = e.target.value || '';
+    api('live-login/input', { action: 'type', text: txt, pressEnter: true })
+      .then(() => {
+        e.target.value = '';
+        setTimeout(pollLiveLoginFrame, 220);
+      })
+      .catch(() => {});
+  }
+});
+
+document.addEventListener('wheel', (e) => {
+  if (liveLoginState.open && e.target && e.target.id === 'liveLoginImg') {
+    e.preventDefault();
+    api('live-login/input', { action: 'scroll', deltaY: Math.round(e.deltaY || 240) })
+      .then(() => setTimeout(pollLiveLoginFrame, 200))
+      .catch(() => {});
+  }
+}, { passive: false });
 
 document.addEventListener('submit', async (e) => {
   const f = e.target;

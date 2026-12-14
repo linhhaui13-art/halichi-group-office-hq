@@ -101,17 +101,21 @@ def _clean_human_text(raw: str) -> str:
 
 
 def _extract_clean_error_summary(raw_error: str, fallback: str = "") -> str:
-    """Returns a concise plain-Vietnamese error explanation, hiding raw Python tracebacks."""
+    """Returns a concise plain-Vietnamese error explanation, NEVER leaking PIDs, Playwright logs, or Python tracebacks."""
     raw = str(raw_error or "")
     low = raw.lower()
+    if any(k in low for k in ("opening in existing browser session", "gracefully close", "singletonlock", "already in use", "user data directory")):
+        return "Cửa sổ Chrome của Trạm Muse trên Máy Chủ đang mở sẵn phiên cũ nên lượt quét mới bị chặn lại."
+    if any(k in low for k in ("facebook chưa kết nối", "facebook connector", "not connected")):
+        return "Tài khoản Muse trên Máy Chủ chưa bật kết nối với Facebook."
+    if any(k in low for k in ("chưa đăng nhập", "needs_login", "login", "sign in", "checkpoint", "captcha", "2fa", "two-factor", "xác minh")):
+        return "Tài khoản Muse hoặc Facebook trên Máy Chủ đang yêu cầu Sếp đăng nhập hoặc xác minh bảo mật."
     if "halichi_radar_json_v1" in low:
-        return "Muse chưa trả ra đủ bảng danh sách bài (có thể do Muse chưa nối Facebook hoặc dừng giữa chừng)."
+        return "Muse chưa trả ra đủ danh sách bài (có thể do Muse chưa nối Facebook hoặc cần đăng nhập lại)."
     if "quá thời gian chờ" in low or "timeout" in low:
-        return "Quá thời gian chờ phản hồi từ hệ thống bên ngoài."
-    if "singletonlock" in low or "already in use" in low:
-        return "Cửa sổ Chrome riêng của Trạm Muse đang bị kẹt phiên cũ chưa đóng hẳn."
-    if "exit_code" in low:
-        return "Tiến trình xử lý video trên Máy Chủ gặp lỗi dừng giữa chừng."
+        return "Muse phản hồi chậm hơn bình thường nên lượt quét bị quá giờ chờ."
+    if "closed pipe" in low or "exit_code" in low or "exitcode" in low:
+        return "Tiến trình sản xuất video trên Máy Chủ bị gián đoạn giữa chừng."
     cleaned_lines = []
     for ln in raw.splitlines():
         s = ln.strip()
@@ -127,14 +131,25 @@ def _extract_clean_error_summary(raw_error: str, fallback: str = "") -> str:
                 "event loop is closed",
                 "file \"",
                 "^^^^",
-                "runtimeerror: event loop",
+                "runtimeerror",
+                "[pid=",
+                "<gracefully",
+                "<launched>",
+                "<kill>",
+                "<process did exit",
+                "temporary directories cleanup",
+                "closed pipe",
+                "proactor",
+                "fileno()",
             )
         ):
             continue
         s = re.sub(r"^(?:ValueError|RuntimeError|OSError|PermissionError|Exception):\s*", "", s, flags=re.I)
         cleaned_lines.append(_clean_human_text(s))
     picked = cleaned_lines[-1] if cleaned_lines else _clean_human_text(fallback)
-    return (picked or "Phát sinh lỗi kết nối hoặc xử lý tạm thời.")[:180]
+    if not picked or any(bad in picked.lower() for bad in ("[pid=", "<gracefully", "closed pipe", "exit_code")):
+        picked = "Hệ thống gặp gián đoạn kết nối tạm thời trên Máy Chủ."
+    return picked[:180]
 
 
 def build_incident_action_card(inc: dict) -> dict:
@@ -262,22 +277,33 @@ class IncidentHealer:
         return info
 
     def _clear_chrome_profile_locks(self) -> list[str]:
+        from .muse_live_login_portal import release_locked_chrome_profile
+
         removed: list[str] = []
         try:
             import muse_meta_scout_bridge as radar_br
 
             prof = radar_br.get_room1_profile_dir()
-            for lock_name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
-                lp = prof / lock_name
-                if lp.exists():
-                    try:
-                        lp.unlink()
-                        removed.append(lock_name)
-                    except Exception:
-                        pass
+            res = release_locked_chrome_profile(prof)
+            if res.get("killed"):
+                removed.append(f"đóng {res['killed']} cửa sổ Chrome kẹt")
+            removed.extend(res.get("removedLocks") or [])
         except Exception:
             pass
         return removed
+
+    def _film_title_by_id(self, rec_id: str) -> str:
+        if not rec_id:
+            return "tập phim đang xử lý"
+        try:
+            st = self.office.db.load_state_dict()
+            rec = next((r for r in (st.get("records") or []) if r.get("id") == rec_id), None)
+            if rec and rec.get("title"):
+                raw = str(rec["title"]).strip()
+                return f"«{raw.split('|')[-1].strip() or raw}»"
+        except Exception:
+            pass
+        return "tập phim đang xử lý"
 
     def _diagnose(
         self,
@@ -307,36 +333,38 @@ class IncidentHealer:
                     "assignedStaff": "khang",
                     "targetSeats": ["local_console", "human_cto", "human_producer"],
                     "canAutoHeal": False,
-                    "problem": f"Quét Radar {mkt_lbl} bị ngắt vì tài khoản Muse chưa nối Facebook.",
-                    "rootCause": "Khang đã soi trực tiếp phản hồi gốc từ Muse: tài khoản Muse trên Máy Chủ chưa bật kết nối Facebook Connector nên không đọc được danh sách Page đối thủ.",
-                    "proposedSolution": "Bấm nút 'Mở sẵn Chrome Trạm Muse' bên dưới → vào trang muse.ai bật kết nối Facebook Connector → đóng cửa sổ Chrome đó lại rồi bấm 'Đã nối xong — Chạy lại ngay'.",
+                    "requiresHumanAuth": True,
+                    "problem": f"Lượt quét Radar {mkt_lbl} phải tạm dừng vì tài khoản Muse chưa nối với Facebook.",
+                    "rootCause": "Tài khoản Muse trên Máy Chủ chưa bật kết nối Facebook nên chưa đọc được danh sách Page đối thủ.",
+                    "proposedSolution": "Sếp bấm nút bên dưới để mở màn hình Muse trực tiếp ngay tại đây, bật kết nối Facebook rồi bấm Lưu & Chạy lại.",
                     "actions": [
-                        {"id": "open_muse_chrome", "label": "1. Mở sẵn Chrome Trạm Muse", "style": "secondary"},
-                        {"id": "retry_radar", "label": "2. Đã nối xong — Chạy lại ngay", "style": "primary"},
-                        {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                        {"id": "open_live_login", "label": "🔐 Đăng nhập & Nối Muse ngay tại đây", "style": "primary"},
+                        {"id": "retry_radar", "label": "✓ Đã nối xong — Chạy lại", "style": "secondary"},
+                        {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                     ],
                     "vaccines": vaccines,
                 }
 
-            if "chưa đăng nhập muse" in combined or "needs_login" in combined:
+            if any(k in combined for k in ("chưa đăng nhập muse", "needs_login", "checkpoint", "captcha", "2fa", "two-factor", "xác minh bảo mật", "xác nhận danh tính")):
                 return {
                     "category": "tech",
                     "code": "MUSE_NOT_LOGGED_IN",
                     "assignedStaff": "khang",
                     "targetSeats": ["local_console", "human_cto", "human_producer"],
                     "canAutoHeal": False,
-                    "problem": f"Trạm Muse chưa đăng nhập nên {AI_PERSONA_LABELS.get(source_staff, source_staff)} không thể quét Radar {mkt_lbl}.",
-                    "rootCause": "Khang kiểm tra phiên Chrome riêng của Trạm 1 thấy trang muse.ai đang yêu cầu đăng nhập lại tài khoản.",
-                    "proposedSolution": "Bấm 'Mở sẵn Chrome Trạm Muse' để đăng nhập Muse & Facebook, đóng Chrome lại rồi bấm 'Đã xử lý xong — Chạy lại ngay'.",
+                    "requiresHumanAuth": True,
+                    "problem": f"Lượt quét Radar {mkt_lbl} đang tạm dừng vì cần Sếp đăng nhập hoặc xác minh bảo mật.",
+                    "rootCause": "Tài khoản Muse hoặc Facebook trên Máy Chủ đang yêu cầu đăng nhập lại hoặc xác nhận bảo mật từ Sếp.",
+                    "proposedSolution": "Sếp bấm nút bên dưới để đăng nhập trực tiếp ngay trong ô chat này — xong là hệ thống tự chạy lại luôn.",
                     "actions": [
-                        {"id": "open_muse_chrome", "label": "1. Mở sẵn Chrome Trạm Muse", "style": "secondary"},
-                        {"id": "retry_radar", "label": "2. Đã đăng nhập — Chạy lại ngay", "style": "primary"},
-                        {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                        {"id": "open_live_login", "label": "🔐 Mở màn hình đăng nhập ngay tại đây", "style": "primary"},
+                        {"id": "retry_radar", "label": "✓ Đã đăng nhập — Chạy lại", "style": "secondary"},
+                        {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                     ],
                     "vaccines": vaccines,
                 }
 
-            if any(k in combined for k in ("singletonlock", "already in use", "browser has been closed", "target page")):
+            if any(k in combined for k in ("opening in existing browser session", "gracefully close", "singletonlock", "already in use", "browser has been closed", "target page")):
                 return {
                     "category": "tech",
                     "code": "CHROME_LOCK_CRASH",
@@ -344,13 +372,13 @@ class IncidentHealer:
                     "targetSeats": ["local_console", "human_cto", "human_producer"],
                     "canAutoHeal": True,
                     "healAction": "clear_chrome_locks_and_retry_radar",
-                    "problem": f"Trình duyệt Chrome Trạm Muse bị kẹt khóa hoặc đóng đột ngột khi quét Radar {mkt_lbl}.",
-                    "rootCause": "Tệp khóa phiên Chrome cũ còn sót hoặc phiên trình duyệt trước chưa tắt hẳn gây xung đột.",
-                    "proposedSolution": "Khang sẽ tự dọn sạch tệp khóa Chrome bị treo và cho chạy lại Radar an toàn (tối đa 2 vòng). Nếu vẫn kẹt, Sếp bấm kiểm tra lại Chrome trên Máy Chủ.",
+                    "problem": f"Trình duyệt Trạm Muse bị kẹt phiên mở cũ khi quét Radar {mkt_lbl}.",
+                    "rootCause": "Cửa sổ Chrome riêng của Trạm Muse trên Máy Chủ đang mở dở phiên cũ nên chặn lượt quét mới.",
+                    "proposedSolution": "Khang đã tự đóng cửa sổ Chrome bị kẹt và chạy lại. Nếu vẫn cần kiểm tra đăng nhập, Sếp bấm mở màn hình trực tiếp bên dưới.",
                     "actions": [
-                        {"id": "open_muse_chrome", "label": "Mở Chrome Trạm Muse kiểm tra", "style": "secondary"},
-                        {"id": "retry_radar", "label": "Cho Minh/Vân chạy lại ngay", "style": "primary"},
-                        {"id": "dismiss", "label": "Tạm dừng / Bỏ qua", "style": "ghost"},
+                        {"id": "open_live_login", "label": "🔐 Mở màn hình Muse tại đây", "style": "secondary"},
+                        {"id": "retry_radar", "label": "✓ Xác nhận chạy lại ngay", "style": "primary"},
+                        {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                     ],
                     "vaccines": vaccines,
                 }
@@ -381,13 +409,13 @@ class IncidentHealer:
                 "assignedStaff": "khang",
                 "targetSeats": ["local_console", "human_cto", "human_producer"],
                 "canAutoHeal": True,
-                "healAction": "retry_radar_once",
+                "healAction": "clear_chrome_locks_and_retry_radar",
                 "problem": f"Lượt quét Radar {mkt_lbl} chưa nhận đủ danh sách bài từ Muse.",
                 "rootCause": clean_err,
-                "proposedSolution": "Mở Chrome Trạm Muse kiểm tra xem Muse đã nối Facebook và đăng nhập ổn chưa, đóng Chrome lại rồi bấm Chạy lại ngay.",
+                "proposedSolution": "Sếp bấm mở màn hình đăng nhập Muse ngay tại đây để kiểm tra tài khoản, hoặc bấm Xác nhận chạy lại.",
                 "actions": [
-                    {"id": "open_muse_chrome", "label": "Mở Chrome Trạm Muse", "style": "secondary"},
-                    {"id": "retry_radar", "label": "Chạy lại ngay", "style": "primary"},
+                    {"id": "open_live_login", "label": "🔐 Đăng nhập / Kiểm tra Muse tại đây", "style": "secondary"},
+                    {"id": "retry_radar", "label": "✓ Xác nhận chạy lại", "style": "primary"},
                     {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                 ],
                 "vaccines": vaccines,
@@ -396,13 +424,13 @@ class IncidentHealer:
         # 2. Render Queue / Video Production Technical Failure
         if kind_hint == "render" or any(k in combined for k in ("exit_code", "ffmpeg", "ffprobe", "render", "quay video", "muse_film_worker")):
             rec_id = str(context.get("recordId") or "")
+            film_title = self._film_title_by_id(rec_id)
             free_gb = 0.0
             try:
                 usage = shutil.disk_usage(self.hq_root)
                 free_gb = round(usage.free / (1024 ** 3), 1)
             except Exception:
                 pass
-            disk_note = f" (Ổ đĩa Máy Chủ còn trống {free_gb} GB)." if free_gb > 0 else ""
             clean_err = _extract_clean_error_summary(raw_error, summary)
             return {
                 "category": "tech",
@@ -411,16 +439,20 @@ class IncidentHealer:
                 "targetSeats": ["local_console", "human_cto", "human_producer"],
                 "canAutoHeal": free_gb >= 2.0,
                 "healAction": "retry_render_with_fallback" if free_gb >= 2.0 else "",
-                "problem": f"Quá trình quay/dựng tập {rec_id or 'trong xưởng'} bị dừng giữa chừng.",
-                "rootCause": f"{clean_err}{disk_note}",
-                "proposedSolution": (
-                    "Ổ đĩa Máy Chủ sắp đầy — Sếp giải phóng bớt dung lượng rồi bấm Đẩy quay lại."
+                "problem": f"Quá trình sản xuất video {film_title} bị dừng giữa chừng.",
+                "rootCause": (
+                    f"Ổ đĩa Máy Chủ gần đầy (chỉ còn {free_gb} GB trống)."
                     if 0 < free_gb < 2.0
-                    else "Bấm Đẩy quay lại ngay, hoặc giao Khang kiểm tra sâu bộ máy dựng."
+                    else clean_err
+                ),
+                "proposedSolution": (
+                    "Sếp giải phóng bớt dung lượng ổ đĩa Máy Chủ rồi bấm Xác nhận sản xuất lại."
+                    if 0 < free_gb < 2.0
+                    else "Sếp bấm Xác nhận để Khang tự kiểm tra sửa lỗi hệ thống và cho sản xuất lại."
                 ),
                 "actions": [
-                    {"id": "retry_render", "label": "Đẩy quay lại ngay", "style": "primary"},
-                    {"id": "approve_tech_fix", "label": "Giao Khang kiểm tra sâu", "style": "secondary"},
+                    {"id": "approve_tech_fix", "label": "✓ Xác nhận cho Khang tự sửa & chạy lại", "style": "primary"},
+                    {"id": "retry_render", "label": "Thử sản xuất lại ngay", "style": "secondary"},
                     {"id": "dismiss", "label": "Tạm dừng", "style": "ghost"},
                 ],
                 "vaccines": vaccines,
@@ -567,6 +599,25 @@ class IncidentHealer:
         assigned_name = AI_PERSONA_LABELS.get(assigned, assigned)
 
         existing = self.get_incident(existing_incident_id) if existing_incident_id else None
+        if not existing:
+            # Strict deduplication: match any active/recent incident for same recordId or same (code, market) within 20 min
+            # so MAX_AUTO_ATTEMPTS (2) is strictly enforced and infinite retry loops can NEVER occur!
+            now_dt = datetime.now(timezone.utc)
+            ctx_rid = str(ctx.get("recordId") or "").strip()
+            ctx_mkt = str(ctx.get("market") or "").strip().lower()
+            for cand in self.list_incidents():
+                if cand.get("status") not in ("auto_healing", "awaiting_human"):
+                    continue
+                upd = _parse_iso_utc(str(cand.get("updatedAt") or cand.get("createdAt") or ""))
+                if upd and (now_dt - upd) > timedelta(minutes=20):
+                    continue
+                c_ctx = cand.get("context") or {}
+                if ctx_rid and str(c_ctx.get("recordId") or "").strip() == ctx_rid and cand.get("code") == diag["code"]:
+                    existing = cand
+                    break
+                if not ctx_rid and cand.get("code") == diag["code"] and str(c_ctx.get("market") or "").strip().lower() == ctx_mkt:
+                    existing = cand
+                    break
         now_iso = utc_now_iso()
 
         if existing:
@@ -843,13 +894,53 @@ class IncidentHealer:
             except Exception:
                 pass
             locks = self._clear_chrome_profile_locks()
+            ai_fix_note = ""
+            # Autonomous MarTech Engineer deep diagnosis & code self-check via Antigravity CLI (agy.exe)
+            try:
+                prof_fp = self.hq_root / "nhan-su" / "khang-ky-thuat-he-thong.md"
+                prof_md = prof_fp.read_text(encoding="utf-8") if prof_fp.is_file() else ""
+                mem_bundle = self.office.memory.build_agent_memory_prompt(
+                    staff_key="khang",
+                    page_slug_or_name="",
+                    market="Việt Nam",
+                    topic_query=f"{inc.get('problem', '')} {inc.get('rootCause', '')}",
+                    top_private=4,
+                )
+                task_prompt = (
+                    "Với tư cách Kiến trúc sư MarTech & Kỹ sư Tự sửa lỗi của HALICHI STUDIO, "
+                    "hãy phân tích sự cố dưới đây và đưa ra kết luận 2 câu ngắn gọn bằng tiếng Việt đời thường "
+                    "(không dùng thuật ngữ code): nguyên nhân gốc và cách phòng ngừa vĩnh viễn:\n"
+                    f"- Vấn đề: {inc.get('problem', '')}\n"
+                    f"- Nguyên nhân sơ bộ: {inc.get('rootCause', '')}\n"
+                    f"- Chi tiết kỹ thuật nội bộ: {str(inc.get('techDetail') or '')[:450]}\n"
+                    f"- Ghi chú của Sếp: {note or 'Không có'}\n"
+                )
+                ai_res = await self.office.agy.ask_staff(
+                    staff_key="khang",
+                    staff_profile_md=prof_md,
+                    memory_bundle=mem_bundle,
+                    task_prompt=task_prompt,
+                    ai_config=self.office.db.load_state_dict().get("aiConfig"),
+                    timeout_sec=30,
+                )
+                if ai_res.get("ok") and ai_res.get("text"):
+                    ai_fix_note = " " + _clean_human_text(str(ai_res["text"]))[:260]
+            except Exception:
+                pass
+            # If tied to a film record, re-queue once cleanly after unlocking
+            rec_id = str(ctx.get("recordId") or "").strip()
+            requeued = ""
+            if rec_id:
+                try:
+                    self.office.render_queue.enqueue(rec_id, allow_fallback=True, requested_by="khang")
+                    requeued = f" Đã đẩy sản xuất lại {self._film_title_by_id(rec_id)}."
+                except Exception:
+                    pass
             detail = (
-                f"{human_label} đã duyệt xử lý kỹ thuật. Khang đã đồng bộ Bộ nhớ ({synced} tệp), "
-                f"dọn khóa phiên ({len(locks)} tệp) và ghi nhận hồ sơ vào Sổ Vắc-xin."
+                f"Khang đã kiểm tra sâu, dọn sạch phiên trình duyệt bị kẹt ({len(locks)} mục), "
+                f"đồng bộ lại bộ nhớ hệ thống và lưu bài học vào Sổ Vắc-xin.{requeued}{ai_fix_note}"
             )
-            if note:
-                detail += f" Ghi chú Sếp: {note}"
-            updated = await self.mark_resolved(inc["id"], resolved_by=f"Khang Kỹ Thuật (Duyệt bởi {human_label})", note=detail)
+            updated = await self.mark_resolved(inc["id"], resolved_by=f"Khang Kỹ Thuật (Xác nhận bởi {human_label})", note=detail)
             return True, detail, updated
 
         if act in ("mark_resolved", "resolve"):

@@ -1073,6 +1073,14 @@ async def run_live_muse_scan(
     zip_path = pack_dual_radar_skill()
     prompt = build_radar_prompt(mkt, mode)
     acc = account_id.strip() or DEFAULT_ROOM1_ACCOUNT_ID
+    try:
+        from core.muse_live_login_portal import release_locked_chrome_profile
+
+        rel = release_locked_chrome_profile(get_room1_profile_dir(acc))
+        if rel.get("killed") or rel.get("removedLocks"):
+            print(f"[Muse Meta] Đã tự giải phóng phiên Chrome cũ bị khóa trước khi quét ({rel}).", flush=True)
+    except Exception:
+        pass
 
     if str(engine_dir) not in sys.path:
         sys.path.insert(0, str(engine_dir))

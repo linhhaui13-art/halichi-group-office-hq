@@ -1872,6 +1872,64 @@ a:hover {
 }
 
 /* ==========================================================================
+   INLINE LIVE REMOTE LOGIN PORTAL INSIDE KHANG CHAT CARD
+   ========================================================================== */
+.live-login-panel {
+  margin-top: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 10px;
+  background: #081015;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.live-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: rgba(14, 165, 233, 0.12);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  font-size: 12px;
+}
+
+.live-login-viewport {
+  position: relative;
+  width: 100%;
+  background: #020617;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.live-login-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  object-fit: contain;
+}
+
+.live-login-bar {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.live-login-bar input {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+/* ==========================================================================
    DIRECT HUMAN <-> AI CHAT & MENTION BAR IN DRAWER
    ========================================================================== */
 .mention-bar {
