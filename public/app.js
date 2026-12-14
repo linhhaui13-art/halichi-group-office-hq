@@ -453,6 +453,43 @@ function isProducingInStation2(r) {
   return active || Boolean(r.scriptApproved) || st === 'writing_script';
 }
 
+function station2SortRank(r) {
+  const st = String(r?.autoJobStatus || '').toLowerCase();
+  const rqJobs = window.HalichiBridge?.state?.renderQueue?.jobs || [];
+  const job = rqJobs.find((j) => j.recordId === r?.id && ['running', 'queued'].includes(j.status));
+  // 0: Actively running video production (highest % first)
+  if (job?.status === 'running' || st === 'running') {
+    return [0, -(Number(r?.autoJobPct || 0))];
+  }
+  // 1: Queued in render queue (#1 -> #2 -> #3 exact order)
+  if (job?.status === 'queued' || st === 'queued') {
+    const pos = Number(job?.position || 0);
+    return [1, pos > 0 ? pos : 999];
+  }
+  // 2: Waiting for Captain's script approval (yellow card)
+  if (needsScriptApproval(r)) {
+    return [2, 0];
+  }
+  // 3: AI currently drafting script
+  if (st === 'writing_script') {
+    return [3, 0];
+  }
+  // 4: Returned from QA (Station 3)
+  if (r?.returned) {
+    return [4, 0];
+  }
+  // 5: Other idle/ready records in Station 2
+  return [5, -(Number(r?.substep || 0))];
+}
+
+function compareStation2Records(a, b) {
+  const ra = station2SortRank(a);
+  const rb = station2SortRank(b);
+  if (ra[0] !== rb[0]) return ra[0] - rb[0];
+  if (ra[1] !== rb[1]) return ra[1] - rb[1];
+  return String(a?.title || '').localeCompare(String(b?.title || ''), 'vi');
+}
+
 function needsHumanApproval(r) {
   if (isExcludedRecord(r) || isCompletedFilm(r)) return false;
   const stg = Number(r.stage || 0);
@@ -1899,9 +1936,15 @@ function renderZaloWorkspace(opts = {}) {
 
   const allFilms = cleanFilmRecords();
   const urgentFilms = allFilms.filter(needsHumanApproval);
-  const runningFilms = allFilms.filter(
-    (r) => !isCompletedFilm(r) && !needsHumanApproval(r) && !isHiddenInProductionStation(r)
-  );
+  const runningFilms = allFilms
+    .filter((r) => !isCompletedFilm(r) && !needsHumanApproval(r) && !isHiddenInProductionStation(r))
+    .sort((a, b) => {
+      const a2 = Number(a.stage) === 2;
+      const b2 = Number(b.stage) === 2;
+      if (a2 && b2) return compareStation2Records(a, b);
+      if (a2 !== b2) return a2 ? -1 : 1;
+      return 0;
+    });
 
   // 1. Left Column: Zalo Contact & Group Directory (incidents route ONLY to Room 6 · Khang KT)
   const incForChan = (chKey) => {
@@ -2328,6 +2371,9 @@ function renderPipelineBoard() {
         if (st.idx === 1 && pipeFilter !== 'done' && isHiddenInProductionStation(r)) return false;
         return true;
       });
+      if (st.idx === 1) {
+        colRecs = colRecs.slice().sort(compareStation2Records);
+      }
     }
     const urgentCnt = colRecs.filter(needsHumanApproval).length;
 
