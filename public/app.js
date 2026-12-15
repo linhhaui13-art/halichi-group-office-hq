@@ -2444,7 +2444,7 @@ function renderPipelineBoard() {
           </div>`
         : st.idx === 1
           ? `<div class="station-quick-bar">
-              <button type="button" data-open-muse-accounts="1">🎬 5 Tài khoản Muse</button>
+              <button type="button" data-open-muse-accounts="1">🎬 Tài khoản Muse</button>
               <button type="button" data-ai-run-room="2" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
             </div>`
         : st.idx === 3
@@ -3375,7 +3375,7 @@ function renderDrawer() {
             </div>`;
           })
           .join('')
-      : '<div class="station-empty">Đang tải danh sách 5 tài khoản Muse từ Máy Chủ Trung Tâm...</div>';
+      : '<div class="station-empty">Đang tải danh sách tài khoản Muse từ Máy Chủ Trung Tâm...</div>';
 
     bodyEl.innerHTML = `
       <div class="drawer-section">

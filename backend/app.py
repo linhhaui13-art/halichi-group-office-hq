@@ -1521,7 +1521,7 @@ class VirtualOfficeApp:
                 producer_key,
                 rec_id,
                 "script_ready" if no_muse else "shooting_muse",
-                "Đã soạn kịch bản kèm ký ức 3 tầng" if no_muse else "Đang quay trên 5 tài khoản Muse",
+                "Đã soạn kịch bản kèm ký ức 3 tầng" if no_muse else "Đang sản xuất trên các tài khoản Muse sẵn sàng",
             )
 
         self.db.save_state_dict(state)
@@ -3217,7 +3217,8 @@ class VirtualOfficeApp:
             err_cnt = int(tstats.get("error") or 0)
             raw_st = str(a.get("status") or a.get("login_status") or a.get("state") or "").strip()
             raw_low = raw_st.lower()
-            explicit_ok = bool(a.get("logged_in") or a.get("is_logged_in") or raw_low in ("ready", "online", "logged_in", "active", "connected"))
+            ck_low = str(a.get("cookie_status") or "").strip().lower()
+            explicit_ok = bool(a.get("logged_in") or a.get("is_logged_in") or ck_low == "ok" or raw_low in ("ready", "online", "logged_in", "active", "connected"))
             if not enabled:
                 disp_st = "Đang tắt"
                 is_ok = False
@@ -3317,7 +3318,7 @@ class VirtualOfficeApp:
         if not accounts:
             msg = (
                 "Sếp ơi, em (Kiên Quay AI) kiểm tra Xưởng Phim Muse trên Máy Chủ nhưng hiện chưa thấy "
-                "tài khoản Muse nào đang bật để sản xuất video. Sếp mở Trạm 2 → nút «🎬 5 Tài khoản Muse» kiểm tra giúp em nhé."
+                "tài khoản Muse nào đang bật để sản xuất video. Sếp mở Trạm 2 → nút «🎬 Tài khoản Muse» kiểm tra giúp em nhé."
             )
             return msg, True
 
@@ -3357,7 +3358,7 @@ class VirtualOfficeApp:
                     f"Sếp ơi, quá trình sản xuất {film_s} vừa bị gián đoạn giữa chừng. "
                     f"Em (Kiên Quay AI) kiểm tra lại tình trạng {len(accounts)} tài khoản Muse hiện tại:"
                 )
-            tail = "\nSếp bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để xem hoặc mở kiểm tra trực tiếp trên Máy Chủ ạ."
+            tail = "\nSếp bấm nút «🎬 Tài khoản Muse» ở Trạm 2 để xem hoặc mở kiểm tra trực tiếp trên Máy Chủ ạ."
             return f"{head}\n{body}{tail}", True
 
         if trigger == "live_watch":
@@ -3366,7 +3367,7 @@ class VirtualOfficeApp:
                 f"Sếp ơi, trong lúc xưởng đang chạy sản xuất video, em (Kiên Quay AI) phát hiện "
                 f"{warn_names} đang gặp trục trặc (bị treo hoặc báo lỗi):"
             )
-            tail = "\nSếp kiểm tra nhanh giúp em ở nút «🎬 5 Tài khoản Muse» tại Trạm 2 để tránh chậm tiến độ nhé."
+            tail = "\nSếp kiểm tra nhanh giúp em ở nút «🎬 Tài khoản Muse» tại Trạm 2 để tránh chậm tiến độ nhé."
             return f"{head}\n{body}{tail}", True
 
         if trigger == "morning":
@@ -3375,7 +3376,7 @@ class VirtualOfficeApp:
                     f"Chào buổi sáng Sếp! Em (Kiên Quay AI) vừa kiểm tra toàn bộ {len(accounts)} tài khoản Muse đầu ngày — "
                     f"{len(ok_list)} tài khoản đang chạy tốt, còn {len(warn_list)} tài khoản cần Sếp xem lại giúp em:"
                 )
-                tail = "\nSếp bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để mở kiểm tra nhanh các tài khoản màu vàng nhé."
+                tail = "\nSếp bấm nút «🎬 Tài khoản Muse» ở Trạm 2 để mở kiểm tra nhanh các tài khoản màu vàng nhé."
             else:
                 head = (
                     f"Chào buổi sáng Sếp! Em (Kiên Quay AI) vừa kiểm tra toàn bộ {len(accounts)} tài khoản Muse đầu ngày — "
@@ -3389,7 +3390,7 @@ class VirtualOfficeApp:
                 f"Dạ Sếp, em (Kiên Quay AI) vừa kiểm tra trực tiếp {len(accounts)} tài khoản Muse trên Máy Chủ — "
                 f"{len(ok_list)} tài khoản chạy tốt, {len(warn_list)} tài khoản cần kiểm tra lại:"
             )
-            tail = "\nSếp có thể bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để mở kiểm tra ngay ạ."
+            tail = "\nSếp có thể bấm nút «🎬 Tài khoản Muse» ở Trạm 2 để mở kiểm tra ngay ạ."
         else:
             head = (
                 f"Dạ Sếp, em (Kiên Quay AI) vừa kiểm tra trực tiếp {len(accounts)} tài khoản Muse trên Máy Chủ — "

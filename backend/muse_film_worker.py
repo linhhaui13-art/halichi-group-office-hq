@@ -293,25 +293,74 @@ def ensure_muse_running(tool_dir: str, db_path: str) -> int:
     raise RuntimeError(f"Không thể khởi động cổng nội bộ {port} của Xưởng Sản Xuất Phim Việt.")
 
 
-def resolve_worker_accounts(db_path: str) -> list[int]:
+def resolve_worker_accounts(db_path: str) -> tuple[list[int], list[str]]:
+    """Pre-shoot live health scan: discover ALL enabled & healthy Muse accounts (no fixed 5-account limit)
+    and order them by least current load for balanced distribution."""
     try:
         if db_path and os.path.isfile(db_path):
             conn = sqlite3.connect(db_path, timeout=15)
-            rows = conn.execute("SELECT id FROM accounts WHERE enabled=1 ORDER BY id ASC").fetchall()
-            if not rows:
-                rows = conn.execute("SELECT id FROM accounts ORDER BY id ASC").fetchall()
+            conn.row_factory = sqlite3.Row
+            cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+            rows = conn.execute("SELECT * FROM accounts ORDER BY id ASC").fetchall()
+            task_stats: dict[int, dict[str, int]] = {}
+            try:
+                trows = conn.execute(
+                    "SELECT account_id, status, COUNT(*) as cnt FROM tasks "
+                    "WHERE id > (SELECT COALESCE(MAX(id), 0) - 200 FROM tasks) "
+                    "GROUP BY account_id, status"
+                ).fetchall()
+                for tr in trows:
+                    aid = tr["account_id"]
+                    if aid is None:
+                        continue
+                    task_stats.setdefault(int(aid), {})[str(tr["status"] or "")] = int(tr["cnt"] or 0)
+            except Exception:
+                pass
             conn.close()
-            ids = [int(r[0]) for r in rows if r and r[0] is not None]
-            if ids:
-                return ids
+
+            tier1: list[tuple[int, int, str]] = []  # (running_load, id, name) — verified healthy
+            tier2: list[tuple[int, int, str]] = []  # enabled fallback
+            for r in rows:
+                d = dict(r)
+                aid = int(d.get("id") or 0)
+                if aid <= 0:
+                    continue
+                enabled = bool(d.get("enabled", 1))
+                if not enabled:
+                    continue
+                name = str(d.get("name") or f"muse {aid}").strip()
+                ck = str(d.get("cookie_status") or "").strip().lower() if "cookie_status" in cols else ""
+                st = task_stats.get(aid, {})
+                done_c = int(st.get("done") or 0)
+                run_c = int(st.get("running") or 0)
+                err_c = int(st.get("error") or 0)
+                if ck in ("expired", "invalid", "error", "dead", "logged_out"):
+                    continue
+                is_stuck = (run_c > 0 and done_c == 0)
+                is_healthy = (ck == "ok" and not is_stuck) or (done_c > 0 and err_c == 0)
+                if is_healthy:
+                    tier1.append((run_c, aid, name))
+                elif not is_stuck:
+                    tier2.append((run_c, aid, name))
+
+            chosen = tier1 if tier1 else tier2
+            if not chosen:
+                chosen = [
+                    (0, int(dict(r).get("id") or 0), str(dict(r).get("name") or f"muse {dict(r).get('id')}"))
+                    for r in rows
+                    if int(dict(r).get("id") or 0) > 0 and bool(dict(r).get("enabled", 1))
+                ]
+            chosen.sort(key=lambda x: (x[0], x[1]))
+            if chosen:
+                return [x[1] for x in chosen], [x[2] for x in chosen]
     except Exception:
         pass
-    return list(WORKER_ACCOUNTS)
+    return list(WORKER_ACCOUNTS), [f"muse #{i}" for i in WORKER_ACCOUNTS]
 
 
-def configure_workers(tool_dir: str, db_path: str):
+def configure_workers(tool_dir: str, db_path: str) -> list[str]:
     ensure_muse_running(tool_dir, db_path)
-    live_ids = resolve_worker_accounts(db_path)
+    live_ids, live_names = resolve_worker_accounts(db_path)
     WORKER_ACCOUNTS[:] = live_ids
     conn = sqlite3.connect(db_path, timeout=20)
     placeholders = ",".join("?" for _ in WORKER_ACCOUNTS)
@@ -329,6 +378,7 @@ def configure_workers(tool_dir: str, db_path: str):
             urllib.request.urlopen(req, timeout=8).read()
         except Exception:
             pass
+    return live_names
 
 
 def wait_for_muse_tasks(tool_dir: str, db_path: str, prefix: str, rec_id: str, substep: int, base_pct: int, span_pct: int, stage_label: str):
@@ -972,8 +1022,14 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
     if isinstance(plan, dict) and plan.get("engine") == "same_thread_multitab":
         return run_same_thread_multitab_pipeline(rec_id, rec, plan, tool_dir, work_dir, bgm_path)
 
-    report_progress(rec_id, 0, 8, "Khởi động Xưởng Sản Xuất Phim Việt (cổng 28790) & bật 5 tài khoản Muse...")
-    configure_workers(tool_dir, db_path)
+    report_progress(rec_id, 0, 8, "Đang quét các tài khoản Muse đang hoạt động tốt trên Máy Chủ...")
+    active_names = configure_workers(tool_dir, db_path)
+    report_progress(
+        rec_id,
+        0,
+        10,
+        f"Đã xác định {len(active_names)} tài khoản Muse sẵn sàng ({', '.join(active_names)}) — bắt đầu chia đều phân cảnh...",
+    )
 
     characters = plan.get("characters") or []
     scenes = plan.get("scenes") or []

@@ -106,8 +106,12 @@ def discover_active_muse_accounts(tool_dir: Path) -> list[MuseAccountSlot]:
     if db_path.is_file():
         conn = sqlite3.connect(str(db_path), timeout=20)
         rows = conn.execute(
-            "SELECT id, name, profile_path FROM accounts WHERE cookie_status='ok' ORDER BY stt ASC, id ASC"
+            "SELECT id, name, profile_path FROM accounts WHERE enabled=1 AND cookie_status='ok' ORDER BY stt ASC, id ASC"
         ).fetchall()
+        if not rows:
+            rows = conn.execute(
+                "SELECT id, name, profile_path FROM accounts WHERE cookie_status='ok' ORDER BY stt ASC, id ASC"
+            ).fetchall()
         conn.close()
         for aid, aname, ppath in rows:
             pdir = Path(ppath) if ppath else (profiles_root / f"acc_{aid}")
