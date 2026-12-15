@@ -3264,24 +3264,94 @@ class VirtualOfficeApp:
         return web.json_response(data)
 
     def _open_muse_account_sync(self, aid: int) -> dict:
+        import sqlite3
+        from core.muse_live_login_portal import release_locked_chrome_profile
+
         st = self._check_muse_connection_sync(False)
         base_url = str(st.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
-        for ep in (f"/api/accounts/{aid}/login", f"/api/accounts/{aid}/open", f"/api/accounts/{aid}/browser"):
-            try:
-                req = urllib.request.Request(
-                    f"{base_url}{ep}",
-                    data=b"{}",
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    txt = resp.read().decode("utf-8", errors="replace")
-                    return {"ok": True, "openedVia": ep, "detail": txt[:200]}
-            except Exception:
-                continue
+        tool_dir = str(st.get("toolDir") or "").strip()
+        db_path = str(st.get("dbPath") or "").strip()
+
+        def _find_chrome() -> str:
+            cands = [
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe"),
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            ]
+            for c in cands:
+                if c and os.path.isfile(c):
+                    return c
+            return ""
+
+        chrome_exe = _find_chrome()
+
+        if aid > 0:
+            acc_name = f"muse #{aid}"
+            profile_dir = ""
+            if db_path and os.path.isfile(db_path):
+                try:
+                    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=4.0)
+                    conn.row_factory = sqlite3.Row
+                    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+                    conn.close()
+                    if row:
+                        rd = dict(row)
+                        acc_name = str(rd.get("name") or acc_name).strip()
+                        profile_dir = str(rd.get("profile_path") or rd.get("profile_dir") or rd.get("user_data_dir") or "").strip()
+                except Exception:
+                    pass
+            if not profile_dir and tool_dir:
+                cand_dir = os.path.join(tool_dir, "data", "profiles", f"acc_{aid}")
+                if os.path.isdir(cand_dir):
+                    profile_dir = cand_dir
+                else:
+                    os.makedirs(cand_dir, exist_ok=True)
+                    profile_dir = cand_dir
+
+            if chrome_exe and profile_dir:
+                try:
+                    release_locked_chrome_profile(profile_dir)
+                except Exception:
+                    pass
+                try:
+                    creation_flags = 0
+                    if os.name == "nt":
+                        creation_flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+                    subprocess.Popen(
+                        [
+                            chrome_exe,
+                            f"--user-data-dir={profile_dir}",
+                            "--no-first-run",
+                            "--no-default-browser-check",
+                            "--new-window",
+                            "https://muse.ai",
+                        ],
+                        creationflags=creation_flags,
+                        close_fds=True,
+                    )
+                    return {
+                        "ok": True,
+                        "openedVia": "chrome_profile",
+                        "detail": f"Đã mở cửa sổ trình duyệt của tài khoản «{acc_name}» trên màn hình Máy Chủ Trung Tâm.",
+                    }
+                except Exception as exc:
+                    return {"ok": False, "error": f"Không mở được trình duyệt cho {acc_name}: {exc}"}
+
         try:
-            os.startfile(base_url)
-            return {"ok": True, "openedVia": "dashboard", "detail": f"Đã mở giao diện Xưởng Phim Muse trên Máy Chủ ({base_url})."}
+            if chrome_exe:
+                creation_flags = 0
+                if os.name == "nt":
+                    creation_flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+                subprocess.Popen(
+                    [chrome_exe, "--new-window", base_url],
+                    creationflags=creation_flags,
+                    close_fds=True,
+                )
+            else:
+                os.startfile(base_url)
+            return {"ok": True, "openedVia": "dashboard", "detail": "Đã mở giao diện Xưởng Phim Muse trên màn hình Máy Chủ Trung Tâm."}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
