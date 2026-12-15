@@ -3982,6 +3982,26 @@ function toast(msg, opts = {}) {
 // ============================================================================
 // UNIFIED EVENT DELEGATION
 // ============================================================================
+if ($('#hardReloadAppBtn')) {
+  $('#hardReloadAppBtn').onclick = async () => {
+    const btn = $('#hardReloadAppBtn');
+    btn.disabled = true;
+    btn.textContent = '↻ Đang tải...';
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set('_r', String(Date.now()));
+      window.location.replace(u.toString());
+    } catch {
+      window.location.reload();
+    }
+  };
+}
 $('#newFilmBtn').onclick = () => openDrawer({ mode: 'new_film' });
 $('#pagesDrawerBtn').onclick = () => openDrawer({ mode: 'pages' });
 const guideDrawerBtnEl = $('#guideDrawerBtn');

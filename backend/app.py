@@ -3058,7 +3058,7 @@ class VirtualOfficeApp:
         if not _is_subpath(pub_full, target) or not os.path.isfile(target):
             return web.Response(text="404 Not Found", status=404)
         ctype, _ = mimetypes.guess_type(target)
-        headers = {"Cache-Control": "no-cache"}
+        headers = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"}
         if ctype and ctype.startswith("text/"):
             headers["Content-Type"] = f"{ctype}; charset=utf-8"
         return web.FileResponse(target, headers=headers)
