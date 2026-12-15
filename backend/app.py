@@ -3189,20 +3189,44 @@ class VirtualOfficeApp:
         out_accounts: list[dict] = []
         for a in accounts_list:
             aid = int(a.get("id") or 0)
+            enabled = bool(a.get("enabled", 1))
+            tstats = task_stats.get(aid, {})
+            done_cnt = int(tstats.get("done") or 0)
+            run_cnt = int(tstats.get("running") or 0)
+            err_cnt = int(tstats.get("error") or 0)
+            raw_st = str(a.get("status") or a.get("login_status") or a.get("state") or "").strip()
+            raw_low = raw_st.lower()
+            explicit_ok = bool(a.get("logged_in") or a.get("is_logged_in") or raw_low in ("ready", "online", "logged_in", "active", "connected"))
+            if not enabled:
+                disp_st = "Đang tắt"
+                is_ok = False
+            elif explicit_ok or done_cnt > 0:
+                disp_st = "Hoạt động tốt" if run_cnt == 0 else f"Hoạt động tốt (đang chạy {run_cnt})"
+                is_ok = True
+            elif run_cnt > 0:
+                disp_st = "Đang bị treo lượt chạy (cần kiểm tra)"
+                is_ok = False
+            elif err_cnt > 0:
+                disp_st = "Đang báo lỗi (cần đăng nhập lại)"
+                is_ok = False
+            else:
+                disp_st = "Chưa có lượt chạy (cần kiểm tra đăng nhập)"
+                is_ok = False
             out_accounts.append(
                 {
                     "id": aid,
-                    "isWorker5": aid in worker_ids,
+                    "isWorker5": enabled,
                     "name": str(a.get("name") or a.get("email") or a.get("label") or f"Tài khoản Muse #{aid}"),
                     "email": str(a.get("email") or ""),
-                    "enabled": bool(a.get("enabled", 1)),
-                    "status": str(a.get("status") or a.get("login_status") or a.get("state") or "unknown"),
-                    "loggedIn": bool(a.get("logged_in") or a.get("is_logged_in") or str(a.get("status") or "").lower() in ("ready", "online", "logged_in", "active", "connected")),
+                    "enabled": enabled,
+                    "status": disp_st,
+                    "loggedIn": is_ok,
                     "error": str(a.get("last_error") or a.get("error") or a.get("error_msg") or ""),
                     "profileDir": str(a.get("profile_dir") or a.get("user_data_dir") or ""),
-                    "recentTasks": task_stats.get(aid, {}),
+                    "recentTasks": tstats,
                 }
             )
+        out_accounts.sort(key=lambda x: (str(x.get("name") or "").lower(), int(x.get("id") or 0)))
         worker5 = [a for a in out_accounts if a["isWorker5"]]
         return {
             "ok": True,

@@ -293,8 +293,26 @@ def ensure_muse_running(tool_dir: str, db_path: str) -> int:
     raise RuntimeError(f"Không thể khởi động cổng nội bộ {port} của Xưởng Sản Xuất Phim Việt.")
 
 
+def resolve_worker_accounts(db_path: str) -> list[int]:
+    try:
+        if db_path and os.path.isfile(db_path):
+            conn = sqlite3.connect(db_path, timeout=15)
+            rows = conn.execute("SELECT id FROM accounts WHERE enabled=1 ORDER BY id ASC").fetchall()
+            if not rows:
+                rows = conn.execute("SELECT id FROM accounts ORDER BY id ASC").fetchall()
+            conn.close()
+            ids = [int(r[0]) for r in rows if r and r[0] is not None]
+            if ids:
+                return ids
+    except Exception:
+        pass
+    return list(WORKER_ACCOUNTS)
+
+
 def configure_workers(tool_dir: str, db_path: str):
     ensure_muse_running(tool_dir, db_path)
+    live_ids = resolve_worker_accounts(db_path)
+    WORKER_ACCOUNTS[:] = live_ids
     conn = sqlite3.connect(db_path, timeout=20)
     placeholders = ",".join("?" for _ in WORKER_ACCOUNTS)
     conn.execute(f"UPDATE accounts SET enabled=1, img_threads=1, vid_threads=1 WHERE id IN ({placeholders})", WORKER_ACCOUNTS)
@@ -986,9 +1004,9 @@ def run_pipeline(rec_id: str, allow_fallback: bool = False):
     cur.execute(
         """
         INSERT INTO tasks (project_id, stt, name, type, prompt, ratio, count, refs, status, progress, message, account_id, attempts, created_at, updated_at)
-        VALUES (1, 1, ?, 'image', ?, '9:16', 1, '[]', 'queued', 0, 'Tạo bối cảnh chuẩn khóa không gian...', 1, 0, ?, ?)
+        VALUES (1, 1, ?, 'image', ?, '9:16', 1, '[]', 'queued', 0, 'Tạo bối cảnh chuẩn khóa không gian...', ?, 0, ?, ?)
         """,
-        (loc_task_name, loc_prompt, now, now),
+        (loc_task_name, loc_prompt, WORKER_ACCOUNTS[0], now, now),
     )
 
     for c_i, ch in enumerate(characters, start=2):

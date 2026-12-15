@@ -3347,24 +3347,24 @@ function renderDrawer() {
     const mData = window._museAccountsCache || { connected: false, worker5: [], allAccounts: [] };
     const list = (mData.worker5 && mData.worker5.length ? mData.worker5 : mData.allAccounts) || [];
     headEl.innerHTML = `<div class="drawer-kicker">TRẠM 2 · XƯỞNG SẢN XUẤT VIDEO</div>
-      <h2 class="drawer-title">Tình Trạng 5 Tài Khoản Muse (${list.length})</h2>
-      <p class="drawer-sub">Kiểm tra nhanh trạng thái đăng nhập và lượt chạy video trên Máy Chủ Trung Tâm.</p>`;
+      <h2 class="drawer-title">Tình Trạng Tài Khoản Muse (${list.length})</h2>
+      <p class="drawer-sub">Kiểm tra nhanh trạng thái hoạt động và mở trực tiếp từng tài khoản trên Máy Chủ Trung Tâm.</p>`;
 
+    const taskLabelMap = { done: 'Hoàn thành', running: 'Đang chạy', queued: 'Đang chờ', error: 'Lỗi', draft: 'Nháp' };
     const rowsHtml = list.length
       ? list
           .map((a) => {
-            const stLow = String(a.status || '').toLowerCase();
-            const isOk = a.loggedIn || ['ready', 'online', 'active', 'logged_in', 'connected'].includes(stLow);
+            const isOk = Boolean(a.loggedIn);
             const tStats = a.recentTasks || {};
             const taskTxt = Object.keys(tStats).length
               ? Object.entries(tStats)
-                  .map(([k, v]) => `${k}: ${v}`)
+                  .map(([k, v]) => `${taskLabelMap[k] || k}: ${v}`)
                   .join(' · ')
               : 'Chưa có lượt chạy gần đây';
             return `<div class="s4-profile-card ${isOk ? 'is-running' : ''}">
               <div class="s4-profile-head">
-                <strong>#${esc(a.id)} · ${esc(a.name)}</strong>
-                <span class="s4-toggle-pill ${isOk ? 'is-ok' : 'is-warn'}">${isOk ? '✓ Sẵn sàng' : `⚠ ${esc(a.status || 'Cần kiểm tra')}`}</span>
+                <strong>${esc(a.name)}</strong>
+                <span class="s4-toggle-pill ${isOk ? 'is-ok' : 'is-warn'}">${isOk ? `✓ ${esc(a.status || 'Hoạt động tốt')}` : `⚠ ${esc(a.status || 'Cần kiểm tra')}`}</span>
               </div>
               ${a.email ? `<div style="font-size:12px;color:#cbd5e1">Email: ${esc(a.email)}</div>` : ''}
               <div style="font-size:11.5px;color:#94a3b8">Lượt chạy gần đây: ${esc(taskTxt)}</div>
