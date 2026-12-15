@@ -211,6 +211,8 @@ class LiveMuseLoginPortal:
             args = [
                 "--no-first-run",
                 "--no-default-browser-check",
+                "--window-position=80,60",
+                "--window-size=1160,780",
                 "--disable-blink-features=AutomationControlled",
                 "--lang=vi",
             ]
