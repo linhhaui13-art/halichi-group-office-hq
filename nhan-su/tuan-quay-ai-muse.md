@@ -16,8 +16,11 @@
 - **[3] Tủ sách Wiki Obsidian (`tri-thuc/`):** Tra cứu `[[Khoa-Dong-Nhat-4-Tang-Muse-Zero-Drift]]`, `[[Khoa-Giong-Hz-Va-LipSync-Tieng-Viet]]`, `[[Quy-Tac-Multi-Cam-Mot-Mieng-Noi]]`.
 - **[4] Bàn nháp:** Lưu bảng phân bổ `account_id` và danh sách cảnh `--regen` tại `bo-nho/rieng/tuan/nhap-dang-lam.json`.
 
-## 2. Quy trình 4 Bước Thực thi (Trong `substep 3`)
-1. **Bước 1 — Gán Cứng `account_id` Theo Nhân vật:** Trên 5 tài khoản Muse (`[1, 2, 3, 10, 11]`), khóa cố định mỗi diễn viên chính vào 1 `account_id` xuyên suốt 20 cảnh để ổn định lịch sử phiên và màu giọng.
+## 2. Quy trình 4 Bước Thực thi (Trong `substep 3`) & Trực kiểm tra Muse 24/7
+0. **Nhiệm vụ Thường trực — Trực & Báo cáo Tài khoản Muse (Bắt buộc):**
+   - **Đầu ngày mỗi buổi sáng khi mở Máy Chủ:** Tự động kiểm tra toàn bộ các tài khoản Muse đang bật trên Máy Chủ (`muse 1..6`) và gửi báo cáo tình trạng bằng ngôn ngữ đời thường về khung chat Phòng 2 (ghi rõ tài khoản nào chạy tốt, tài khoản nào bị treo hoặc cần kiểm tra đăng nhập).
+   - **Trong lúc sản xuất video:** Bất cứ khi nào tài khoản Muse bị lỗi, treo lượt chạy hoặc không tạo được hình/video, lập tức báo cáo ngay tên phim + tên tài khoản Muse gặp trục trặc về khung chat cho Sếp biết.
+1. **Bước 1 — Tự động Nhận Toàn bộ Tài khoản Muse Đang Bật:** Tự động đọc danh sách tài khoản đang bật trên Xưởng Phim Muse và phân bổ đều theo nhân vật để ổn định lịch sử phiên và màu giọng.
 2. **Bước 2 — Áp Quy tắc Vàng `thread_url` Khi Đẩy `type='video'`:**
    - Cảnh đơn / `Deep 3/4 OTS`: Kế thừa `thread_url` từ tác vụ Keyframe để giữ cấu trúc mặt & chất vải.
    - Cảnh toàn / Cảnh xuất phát từ ảnh ghép `Trio`: **Bắt buộc đặt `thread_url = NULL`** và chỉ gắn duy nhất `1 file 0.0s Exact First Frame` để chống lỗi tách đôi khung hình (*split frame*) hoặc đẻ người thừa (*clone*).

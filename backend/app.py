@@ -363,6 +363,7 @@ class VirtualOfficeApp:
         self._s4_connect_tasks: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
         self.live_login_portal = LiveMuseLoginPortal(ROOT_DIR)
         self._incident_tg_task: asyncio.Task | None = None
+        self._kien_muse_monitor_task: asyncio.Task | None = None
         self._radar_live_status: dict = {
             "running": False,
             "market": "",
@@ -660,10 +661,30 @@ class VirtualOfficeApp:
                     err_tail = open(err_path, "r", encoding="utf-8", errors="replace").read()[-1200:]
             except Exception:
                 pass
+            rec_title = "tập phim đang sản xuất"
+            try:
+                st_tmp = self.db.load_state_dict()
+                rec_obj = next((r for r in (st_tmp.get("records") or []) if r.get("id") == rec_id), None)
+                if rec_obj and rec_obj.get("title"):
+                    raw_t = str(rec_obj["title"]).strip()
+                    rec_title = raw_t.split("|")[-1].strip() or raw_t
+            except Exception:
+                pass
+            asyncio.create_task(
+                self._kien_report_muse_accounts(
+                    trigger="render_error",
+                    rec_title=rec_title,
+                    extra_reason=err_tail,
+                )
+            )
+            try:
+                pass
+            except Exception:
+                pass
             asyncio.create_task(
                 self.healer.report_incident(
                     source_staff="tuan",
-                    summary=f"Quay/dựng video tập {rec_id} bị dừng lỗi (mã {rc}).",
+                    summary=f"Quá trình sản xuất video «{rec_title}» bị dừng giữa chừng.",
                     raw_error=err_tail or f"exit_code={rc}",
                     context={"kind": "render", "recordId": rec_id, "room": "2"},
                 )
@@ -3271,6 +3292,211 @@ class VirtualOfficeApp:
         res = await asyncio.to_thread(self._open_muse_account_sync, aid)
         return web.json_response(res)
 
+    def format_kien_muse_report(self, data: dict, *, trigger: str = "morning", rec_title: str = "") -> tuple[str, bool]:
+        connected = bool(data.get("connected"))
+        accounts = list(data.get("worker5") or data.get("allAccounts") or [])
+        if not connected:
+            if trigger == "render_error" and rec_title:
+                msg = (
+                    f"Sếp ơi, trong lúc sản xuất tập «{rec_title}», em (Kiên Quay AI) kiểm tra thấy "
+                    f"Xưởng Phim Muse trên Máy Chủ đang bị tắt hoặc mất kết nối nên không tạo được hình/video.\n"
+                    f"Em đã báo Khang Kỹ Thuật kiểm tra mở lại giúp rồi ạ."
+                )
+            elif trigger == "morning":
+                msg = (
+                    "Chào buổi sáng Sếp! Em (Kiên Quay AI) vừa kiểm tra đầu ngày thì thấy Xưởng Phim Muse trên Máy Chủ "
+                    "hiện chưa mở. Sếp kiểm tra mở Xưởng Phim Muse giúp em để xưởng sẵn sàng sản xuất video ạ."
+                )
+            else:
+                msg = (
+                    "Dạ Sếp, em (Kiên Quay AI) vừa kiểm tra thì thấy Xưởng Phim Muse trên Máy Chủ hiện đang tắt "
+                    "hoặc chưa phản hồi. Sếp mở lại Xưởng Phim Muse giúp em nhé."
+                )
+            return msg, True
+
+        if not accounts:
+            msg = (
+                "Sếp ơi, em (Kiên Quay AI) kiểm tra Xưởng Phim Muse trên Máy Chủ nhưng hiện chưa thấy "
+                "tài khoản Muse nào đang bật để sản xuất video. Sếp mở Trạm 2 → nút «🎬 5 Tài khoản Muse» kiểm tra giúp em nhé."
+            )
+            return msg, True
+
+        ok_list = [a for a in accounts if a.get("loggedIn")]
+        warn_list = [a for a in accounts if not a.get("loggedIn")]
+        lines: list[str] = []
+        for a in accounts:
+            name = str(a.get("name") or "Tài khoản Muse")
+            st_txt = str(a.get("status") or "Cần kiểm tra")
+            tstats = a.get("recentTasks") or {}
+            done_c = int(tstats.get("done") or 0)
+            run_c = int(tstats.get("running") or 0)
+            err_c = int(tstats.get("error") or 0)
+            parts = []
+            if done_c:
+                parts.append(f"hoàn thành {done_c} lượt")
+            if run_c:
+                parts.append(f"đang chạy {run_c} lượt")
+            if err_c:
+                parts.append(f"lỗi {err_c} lượt")
+            detail_s = f" ({', '.join(parts)})" if parts else ""
+            icon = "🟢" if a.get("loggedIn") else "🟡"
+            lines.append(f"• {name}: {icon} {st_txt}{detail_s}")
+
+        body = "\n".join(lines)
+        has_issues = len(warn_list) > 0
+        if trigger == "render_error":
+            film_s = f"tập «{rec_title}»" if rec_title else "video"
+            if has_issues:
+                warn_names = ", ".join(str(a.get("name") or "") for a in warn_list)
+                head = (
+                    f"Sếp ơi, trong lúc sản xuất {film_s} vừa gặp lỗi không tạo được cảnh. "
+                    f"Em (Kiên Quay AI) kiểm tra nhanh thì thấy {warn_names} đang có vấn đề:"
+                )
+            else:
+                head = (
+                    f"Sếp ơi, quá trình sản xuất {film_s} vừa bị gián đoạn giữa chừng. "
+                    f"Em (Kiên Quay AI) kiểm tra lại tình trạng {len(accounts)} tài khoản Muse hiện tại:"
+                )
+            tail = "\nSếp bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để xem hoặc mở kiểm tra trực tiếp trên Máy Chủ ạ."
+            return f"{head}\n{body}{tail}", True
+
+        if trigger == "live_watch":
+            warn_names = ", ".join(str(a.get("name") or "") for a in warn_list)
+            head = (
+                f"Sếp ơi, trong lúc xưởng đang chạy sản xuất video, em (Kiên Quay AI) phát hiện "
+                f"{warn_names} đang gặp trục trặc (bị treo hoặc báo lỗi):"
+            )
+            tail = "\nSếp kiểm tra nhanh giúp em ở nút «🎬 5 Tài khoản Muse» tại Trạm 2 để tránh chậm tiến độ nhé."
+            return f"{head}\n{body}{tail}", True
+
+        if trigger == "morning":
+            if has_issues:
+                head = (
+                    f"Chào buổi sáng Sếp! Em (Kiên Quay AI) vừa kiểm tra toàn bộ {len(accounts)} tài khoản Muse đầu ngày — "
+                    f"{len(ok_list)} tài khoản đang chạy tốt, còn {len(warn_list)} tài khoản cần Sếp xem lại giúp em:"
+                )
+                tail = "\nSếp bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để mở kiểm tra nhanh các tài khoản màu vàng nhé."
+            else:
+                head = (
+                    f"Chào buổi sáng Sếp! Em (Kiên Quay AI) vừa kiểm tra toàn bộ {len(accounts)} tài khoản Muse đầu ngày — "
+                    f"tất cả đều đang hoạt động tốt, sẵn sàng sản xuất video ạ:"
+                )
+                tail = ""
+            return f"{head}\n{body}{tail}", has_issues
+
+        if has_issues:
+            head = (
+                f"Dạ Sếp, em (Kiên Quay AI) vừa kiểm tra trực tiếp {len(accounts)} tài khoản Muse trên Máy Chủ — "
+                f"{len(ok_list)} tài khoản chạy tốt, {len(warn_list)} tài khoản cần kiểm tra lại:"
+            )
+            tail = "\nSếp có thể bấm nút «🎬 5 Tài khoản Muse» ở Trạm 2 để mở kiểm tra ngay ạ."
+        else:
+            head = (
+                f"Dạ Sếp, em (Kiên Quay AI) vừa kiểm tra trực tiếp {len(accounts)} tài khoản Muse trên Máy Chủ — "
+                f"tất cả đều đang hoạt động ổn định ạ:"
+            )
+            tail = ""
+        return f"{head}\n{body}{tail}", has_issues
+
+    async def _kien_report_muse_accounts(
+        self,
+        *,
+        trigger: str = "morning",
+        rec_title: str = "",
+        extra_reason: str = "",
+        channel: str = "2",
+    ) -> dict:
+        data = await asyncio.to_thread(self._read_muse_accounts_sync)
+        msg_text, has_issues = self.format_kien_muse_report(data, trigger=trigger, rec_title=rec_title)
+        now_iso = utc_now_iso()
+        state = self.db.load_state_dict()
+        entry = {
+            "id": "m-" + uuid.uuid4().hex[:8],
+            "channel": str(channel),
+            "by": "Kiên Quay AI",
+            "staffKey": "tuan",
+            "text": msg_text,
+            "t": now_iso,
+            "aiGenerated": True,
+        }
+        chats = state.setdefault("roomChats", {})
+        bucket = list(chats.get(str(channel)) or [])
+        bucket.append(entry)
+        chats[str(channel)] = bucket[-80:]
+        self.db.save_state_dict(state)
+        await self.broadcast(
+            "room_chat",
+            {
+                "room": str(channel),
+                "id": entry["id"],
+                "by": "Kiên Quay AI",
+                "staffKey": "tuan",
+                "seatId": STAFF_SEAT_ID.get("tuan", ""),
+                "text": msg_text,
+                "t": now_iso,
+                "aiGenerated": True,
+            },
+        )
+        if has_issues or trigger in ("morning", "render_error", "live_watch"):
+            try:
+                title_n = (
+                    "Kiên Quay AI · Báo cáo tài khoản Muse đầu ngày"
+                    if trigger == "morning"
+                    else "Kiên Quay AI · Cảnh báo tài khoản Muse khi sản xuất"
+                )
+                await self.broadcast(
+                    "incident_alert",
+                    {
+                        "id": entry["id"],
+                        "channel": str(channel),
+                        "staff": "Kiên Quay AI",
+                        "title": title_n,
+                        "summary": msg_text.splitlines()[0][:180],
+                        "severity": "warning" if has_issues else "info",
+                    },
+                )
+            except Exception:
+                pass
+        return {"ok": True, "hasIssues": has_issues, "message": msg_text}
+
+    async def _kien_morning_muse_check_loop(self) -> None:
+        await asyncio.sleep(18.0)
+        last_live_alert_ts = 0.0
+        last_live_sig = ""
+        while True:
+            try:
+                now_local = datetime.now()
+                today_str = now_local.strftime("%Y-%m-%d")
+                last_morning = str(self.db.get_kv("kienLastMorningMuseCheckDate", "") or "")
+                if last_morning != today_str and now_local.hour >= 6:
+                    await self._kien_report_muse_accounts(trigger="morning", channel="2")
+                    self.db.set_kv("kienLastMorningMuseCheckDate", today_str)
+                else:
+                    rq_sum = self.render_queue.get_summary()
+                    if int(rq_sum.get("runningCount") or 0) > 0:
+                        data = await asyncio.to_thread(self._read_muse_accounts_sync)
+                        accounts = list(data.get("worker5") or data.get("allAccounts") or [])
+                        bad = [
+                            a for a in accounts
+                            if (not data.get("connected"))
+                            or int((a.get("recentTasks") or {}).get("error") or 0) > 0
+                            or (not a.get("loggedIn") and int((a.get("recentTasks") or {}).get("running") or 0) > 0)
+                        ]
+                        if (not data.get("connected")) or bad:
+                            sig = "offline" if not data.get("connected") else ",".join(
+                                f"{a.get('id')}:{a.get('status')}" for a in bad
+                            )
+                            now_ts = time.time()
+                            if sig != last_live_sig or (now_ts - last_live_alert_ts) >= 1800.0:
+                                await self._kien_report_muse_accounts(trigger="live_watch", channel="2")
+                                last_live_sig = sig
+                                last_live_alert_ts = now_ts
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                pass
+            await asyncio.sleep(600.0)
+
     # --- Phase 2 v2.2: Room Dialogue Bus + Cloudflare Tunnel + Telegram 1-Tap Bridge ---
     async def _append_ai_room_chat(
         self,
@@ -4460,6 +4686,7 @@ class VirtualOfficeApp:
             self._muse_autoconnect_task = asyncio.create_task(self._muse_autoconnect_loop())
             self._outbox_watcher_task = asyncio.create_task(self._outbox_watcher_loop())
             self._incident_tg_task = asyncio.create_task(self._incident_escalation_loop())
+            self._kien_muse_monitor_task = asyncio.create_task(self._kien_morning_muse_check_loop())
             self.telegram.start_background()
 
         async def on_cleanup(_app: web.Application):
@@ -4473,6 +4700,7 @@ class VirtualOfficeApp:
                 self._muse_autoconnect_task,
                 self._outbox_watcher_task,
                 self._incident_tg_task,
+                self._kien_muse_monitor_task,
             ):
                 if t:
                     t.cancel()

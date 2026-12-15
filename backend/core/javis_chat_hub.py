@@ -576,6 +576,15 @@ class JavisChatHub:
             }
 
         # ------------------------------------------------------------------
+        # TOOL 1C: Kiên Quay AI — Live Muse Accounts Check On Demand
+        # ------------------------------------------------------------------
+        if re.search(r"(tài khoản muse|tai khoan muse|acc muse|5 tài khoản|6 tài khoản|tình trạng muse|tinh trang muse|check muse|kiểm tra muse|kiem tra muse)", lower_txt):
+            m_data = await asyncio.to_thread(self.office._read_muse_accounts_sync)
+            m_msg, _ = self.office.format_kien_muse_report(m_data, trigger="manual")
+            rep = await self._emit_reply(state, clean_channel, "tuan", m_msg)
+            return {"ok": True, "humanMessage": human_msg, "replies": [rep], "toolResult": {"tool": "kien_muse_accounts_check", "executed": True}}
+
+        # ------------------------------------------------------------------
         # TOOL 1B: Natural-Language Live Server & Muse Profile Check
         # ------------------------------------------------------------------
         if re.search(r"(máy chủ|may chu|hồ sơ muse|ho so muse|trình duyệt muse|đang chạy gì|tình hình xưởng|tình hình hệ thống)", lower_txt) and re.search(r"(kiểm tra|kiem tra|có đang|co dang|hoạt động|hoat dong|chạy ko|chay ko|chạy không|tình hình|xem giúp|báo cáo)", lower_txt):
