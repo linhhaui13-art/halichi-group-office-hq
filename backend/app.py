@@ -3222,6 +3222,9 @@ class VirtualOfficeApp:
             if not enabled:
                 disp_st = "Đang tắt"
                 is_ok = False
+            elif (err_cnt >= 3 and done_cnt == 0) or (err_cnt > 0 and err_cnt > done_cnt * 2):
+                disp_st = f"Đang gặp lỗi liên tục ({err_cnt} lỗi — cần kiểm tra)"
+                is_ok = False
             elif explicit_ok or done_cnt > 0:
                 disp_st = "Hoạt động tốt" if run_cnt == 0 else f"Hoạt động tốt (đang chạy {run_cnt})"
                 is_ok = True
@@ -3312,13 +3315,25 @@ class VirtualOfficeApp:
 
             if chrome_exe and profile_dir:
                 try:
+                    req_p = urllib.request.Request(
+                        f"{base_url}/api/accounts/{aid}",
+                        data=json.dumps({"enabled": 0}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="PATCH",
+                    )
+                    urllib.request.urlopen(req_p, timeout=4).read()
+                except Exception:
+                    pass
+                try:
                     release_locked_chrome_profile(profile_dir)
                 except Exception:
                     pass
                 try:
-                    creation_flags = 0
+                    si = None
                     if os.name == "nt":
-                        creation_flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+                        si = subprocess.STARTUPINFO()
+                        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                        si.wShowWindow = 1
                     subprocess.Popen(
                         [
                             chrome_exe,
@@ -3326,9 +3341,10 @@ class VirtualOfficeApp:
                             "--no-first-run",
                             "--no-default-browser-check",
                             "--new-window",
+                            "--start-maximized",
                             "https://muse.ai",
                         ],
-                        creationflags=creation_flags,
+                        startupinfo=si,
                         close_fds=True,
                     )
                     return {
@@ -4545,6 +4561,17 @@ class VirtualOfficeApp:
                 return web.json_response({"ok": False, "error": "Không tìm thấy thư mục hồ sơ của tài khoản Muse này trên Máy Chủ."}, status=404)
             profile_override = pdir
             prof_key = f"muse_acc_{muse_acc_id}"
+            try:
+                base_m = str(st_m.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
+                req_pause = urllib.request.Request(
+                    f"{base_m}/api/accounts/{muse_acc_id}",
+                    data=json.dumps({"enabled": 0}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="PATCH",
+                )
+                await asyncio.to_thread(lambda: urllib.request.urlopen(req_pause, timeout=4).read())
+            except Exception:
+                pass
             if not inc_id:
                 inc_id = prof_key
         try:
@@ -4595,6 +4622,20 @@ class VirtualOfficeApp:
         retry_inc = bool(body.get("retryIncident", False))
         res = await self.live_login_portal.stop()
         inc_id = str(body.get("incidentId") or res.get("incidentId") or "").strip()
+        if inc_id.startswith("muse_acc_"):
+            try:
+                re_aid = int(inc_id.replace("muse_acc_", "").strip())
+                st_m = await asyncio.to_thread(self._check_muse_connection_sync, False)
+                base_m = str(st_m.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
+                req_res = urllib.request.Request(
+                    f"{base_m}/api/accounts/{re_aid}",
+                    data=json.dumps({"enabled": 1}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="PATCH",
+                )
+                await asyncio.to_thread(lambda: urllib.request.urlopen(req_res, timeout=4).read())
+            except Exception:
+                pass
         retry_msg = ""
         if retry_inc and inc_id:
             try:

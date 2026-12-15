@@ -220,13 +220,24 @@ class LiveMuseLoginPortal:
                 args.append(f"--disable-extensions-except={ext_dir}")
                 args.append(f"--load-extension={ext_dir}")
 
-            # Launch headless=False on Master PC (or headless=True fallback if no desktop session)
+            # Use real installed Google Chrome / Edge on Master PC (never requires ms-playwright Chromium download!)
+            chrome_cands = [
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe"),
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            ]
+            chrome_exe = next((c for c in chrome_cands if c and os.path.isfile(c)), "")
+
             launch_kwargs: dict[str, Any] = {
                 "user_data_dir": str(target_dir),
                 "headless": False,
                 "viewport": {"width": VIEWPORT_W, "height": VIEWPORT_H},
                 "args": args,
             }
+            if chrome_exe:
+                launch_kwargs["executable_path"] = chrome_exe
             try:
                 self._ctx = await self._pw.chromium.launch_persistent_context(**launch_kwargs)
             except Exception:
