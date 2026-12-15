@@ -1746,7 +1746,12 @@ async function startLiveMuseAccountRemote(accountId, accountName = '') {
     liveLoginState.statusMsg = 'Bấm chuột trực tiếp lên màn hình bên dưới để thao tác tài khoản Muse trên Máy Chủ.';
     clearInterval(liveLoginState._timer);
     liveLoginState._timer = setInterval(pollLiveLoginFrame, 550);
-    if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+    if (drawerState.open && drawerState.mode === 'muse_accounts') {
+      renderDrawer();
+      const db = $('#drawerBody');
+      if (db) db.scrollTop = 0;
+      $('#liveLoginPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     setTimeout(pollLiveLoginFrame, 150);
   } catch (err) {
     toast(err.message, { sticky: true });
@@ -1802,7 +1807,12 @@ async function stopLiveLoginInChat(retryIncident = false) {
       api('muse/accounts', null, 'GET')
         .then((mRes) => {
           window._museAccountsCache = mRes;
-          if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+          if (drawerState.open && drawerState.mode === 'muse_accounts') {
+      renderDrawer();
+      const db = $('#drawerBody');
+      if (db) db.scrollTop = 0;
+      $('#liveLoginPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
         })
         .catch(() => {});
     }
@@ -4236,7 +4246,12 @@ document.addEventListener('click', async (e) => {
     api('muse/accounts')
       .then((res) => {
         window._museAccountsCache = res;
-        if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+        if (drawerState.open && drawerState.mode === 'muse_accounts') {
+      renderDrawer();
+      const db = $('#drawerBody');
+      if (db) db.scrollTop = 0;
+      $('#liveLoginPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
       })
       .catch((err) => toast(err.message, { sticky: true }));
     return;
@@ -4725,7 +4740,12 @@ document.addEventListener('click', async (e) => {
         liveLoginState.activeTab = d.llTab;
         _lastZaloStreamSig = '';
         renderZaloWorkspace({ preserveComposer: true });
-        if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+        if (drawerState.open && drawerState.mode === 'muse_accounts') {
+      renderDrawer();
+      const db = $('#drawerBody');
+      if (db) db.scrollTop = 0;
+      $('#liveLoginPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
         setTimeout(pollLiveLoginFrame, 200);
       })
       .catch((err) => toast(err.message, { sticky: true }));
