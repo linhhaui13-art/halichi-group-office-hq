@@ -2444,8 +2444,8 @@ function renderPipelineBoard() {
           </div>`
         : st.idx === 1
           ? `<div class="station-quick-bar">
+              <button type="button" data-open-muse-accounts="1">🎬 5 Tài khoản Muse</button>
               <button type="button" data-ai-run-room="2" ${canRunRoom ? '' : 'disabled'}>Gọi AI Trạm 2</button>
-              <button type="button" data-open-staff="hanh:2">Bộ đàm</button>
             </div>`
         : st.idx === 3
           ? `<div class="station-quick-bar">
@@ -3341,6 +3341,54 @@ function renderDrawer() {
     return;
   }
 
+  // MODE 4C: 5 PRODUCTION MUSE ACCOUNTS STATUS PANEL (STATION 2)
+  if (drawerState.mode === 'muse_accounts') {
+    const canOp = (window.halichiHumanRole || 'local_console') !== 'viewer';
+    const mData = window._museAccountsCache || { connected: false, worker5: [], allAccounts: [] };
+    const list = (mData.worker5 && mData.worker5.length ? mData.worker5 : mData.allAccounts) || [];
+    headEl.innerHTML = `<div class="drawer-kicker">TRẠM 2 · XƯỞNG SẢN XUẤT VIDEO</div>
+      <h2 class="drawer-title">Tình Trạng 5 Tài Khoản Muse (${list.length})</h2>
+      <p class="drawer-sub">Kiểm tra nhanh trạng thái đăng nhập và lượt chạy video trên Máy Chủ Trung Tâm.</p>`;
+
+    const rowsHtml = list.length
+      ? list
+          .map((a) => {
+            const stLow = String(a.status || '').toLowerCase();
+            const isOk = a.loggedIn || ['ready', 'online', 'active', 'logged_in', 'connected'].includes(stLow);
+            const tStats = a.recentTasks || {};
+            const taskTxt = Object.keys(tStats).length
+              ? Object.entries(tStats)
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join(' · ')
+              : 'Chưa có lượt chạy gần đây';
+            return `<div class="s4-profile-card ${isOk ? 'is-running' : ''}">
+              <div class="s4-profile-head">
+                <strong>#${esc(a.id)} · ${esc(a.name)}</strong>
+                <span class="s4-toggle-pill ${isOk ? 'is-ok' : 'is-warn'}">${isOk ? '✓ Sẵn sàng' : `⚠ ${esc(a.status || 'Cần kiểm tra')}`}</span>
+              </div>
+              ${a.email ? `<div style="font-size:12px;color:#cbd5e1">Email: ${esc(a.email)}</div>` : ''}
+              <div style="font-size:11.5px;color:#94a3b8">Lượt chạy gần đây: ${esc(taskTxt)}</div>
+              ${a.error ? `<div style="font-size:12px;color:#fda4af">Lỗi gần nhất: ${esc(a.error)}</div>` : ''}
+              <div class="action-row">
+                <button type="button" class="primary" data-muse-acc-open="${esc(a.id)}" ${canOp ? '' : 'disabled'}>🌐 Mở tài khoản này trên Máy Chủ</button>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<div class="station-empty">Đang tải danh sách 5 tài khoản Muse từ Máy Chủ Trung Tâm...</div>';
+
+    bodyEl.innerHTML = `
+      <div class="drawer-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <strong>${mData.connected ? '🟢 Xưởng Phim Muse trên Máy Chủ đang bật' : '🔴 Xưởng Phim Muse trên Máy Chủ chưa bật'}</strong>
+          <button type="button" data-open-muse-accounts="1">↻ Làm mới</button>
+        </div>
+        <div class="s4-profile-grid">${rowsHtml}</div>
+      </div>
+    `;
+    return;
+  }
+
   // MODE 5: MUSE RADAR SCANNER (STATION 1 TOOL)
   if (drawerState.mode === 'radar') {
     const defMkt = drawerState.radarMarket === 'us' ? 'us' : 'vn';
@@ -4102,6 +4150,26 @@ document.addEventListener('click', async (e) => {
     } finally {
       b.disabled = false;
     }
+    return;
+  }
+  if (d.openMuseAccounts) {
+    openDrawer({ mode: 'muse_accounts' });
+    api('muse/accounts')
+      .then((res) => {
+        window._museAccountsCache = res;
+        if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+      })
+      .catch((err) => toast(err.message, { sticky: true }));
+    return;
+  }
+  if (d.museAccOpen) {
+    b.disabled = true;
+    api('muse/accounts/open', { accountId: Number(d.museAccOpen) })
+      .then((res) => toast(res.detail || `Đã gửi lệnh mở tài khoản Muse #${d.museAccOpen} trên Máy Chủ.`))
+      .catch((err) => toast(err.message, { sticky: true }))
+      .finally(() => {
+        b.disabled = false;
+      });
     return;
   }
   if (d.openS4Profiles !== undefined) {

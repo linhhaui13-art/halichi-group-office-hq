@@ -3140,6 +3140,113 @@ class VirtualOfficeApp:
         await self.broadcast("muse_status", st)
         return web.json_response({"ok": bool(st.get("connected")), **st})
 
+    def _read_muse_accounts_sync(self) -> dict:
+        import sqlite3
+
+        st = self._check_muse_connection_sync(False)
+        base_url = str(st.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
+        db_path = str(st.get("dbPath") or "")
+        worker_ids = [1, 2, 3, 10, 11]
+        accounts_list: list[dict] = []
+
+        try:
+            req = urllib.request.Request(f"{base_url}/api/accounts", method="GET")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(raw, list):
+                    accounts_list = raw
+                elif isinstance(raw, dict) and isinstance(raw.get("accounts"), list):
+                    accounts_list = raw["accounts"]
+        except Exception:
+            pass
+
+        task_stats: dict[int, dict] = {}
+        if db_path and os.path.isfile(db_path):
+            try:
+                conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=4.0)
+                conn.row_factory = sqlite3.Row
+                if not accounts_list:
+                    rows = conn.execute("SELECT * FROM accounts ORDER BY id ASC").fetchall()
+                    accounts_list = [dict(r) for r in rows]
+                try:
+                    trows = conn.execute(
+                        "SELECT account_id, status, COUNT(*) as cnt FROM tasks "
+                        "WHERE id > (SELECT COALESCE(MAX(id), 0) - 200 FROM tasks) "
+                        "GROUP BY account_id, status"
+                    ).fetchall()
+                    for tr in trows:
+                        aid = tr["account_id"]
+                        if aid is None:
+                            continue
+                        bucket = task_stats.setdefault(int(aid), {})
+                        bucket[str(tr["status"] or "unknown")] = int(tr["cnt"] or 0)
+                except Exception:
+                    pass
+                conn.close()
+            except Exception:
+                pass
+
+        out_accounts: list[dict] = []
+        for a in accounts_list:
+            aid = int(a.get("id") or 0)
+            out_accounts.append(
+                {
+                    "id": aid,
+                    "isWorker5": aid in worker_ids,
+                    "name": str(a.get("name") or a.get("email") or a.get("label") or f"Tài khoản Muse #{aid}"),
+                    "email": str(a.get("email") or ""),
+                    "enabled": bool(a.get("enabled", 1)),
+                    "status": str(a.get("status") or a.get("login_status") or a.get("state") or "unknown"),
+                    "loggedIn": bool(a.get("logged_in") or a.get("is_logged_in") or str(a.get("status") or "").lower() in ("ready", "online", "logged_in", "active", "connected")),
+                    "error": str(a.get("last_error") or a.get("error") or a.get("error_msg") or ""),
+                    "profileDir": str(a.get("profile_dir") or a.get("user_data_dir") or ""),
+                    "recentTasks": task_stats.get(aid, {}),
+                }
+            )
+        worker5 = [a for a in out_accounts if a["isWorker5"]]
+        return {
+            "ok": True,
+            "connected": bool(st.get("connected")),
+            "baseUrl": base_url,
+            "toolDir": st.get("toolDir") or "",
+            "worker5": worker5,
+            "allAccounts": out_accounts,
+        }
+
+    async def handle_muse_accounts_get(self, request: web.Request) -> web.Response:
+        data = await asyncio.to_thread(self._read_muse_accounts_sync)
+        return web.json_response(data)
+
+    def _open_muse_account_sync(self, aid: int) -> dict:
+        st = self._check_muse_connection_sync(False)
+        base_url = str(st.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
+        for ep in (f"/api/accounts/{aid}/login", f"/api/accounts/{aid}/open", f"/api/accounts/{aid}/browser"):
+            try:
+                req = urllib.request.Request(
+                    f"{base_url}{ep}",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    txt = resp.read().decode("utf-8", errors="replace")
+                    return {"ok": True, "openedVia": ep, "detail": txt[:200]}
+            except Exception:
+                continue
+        try:
+            os.startfile(base_url)
+            return {"ok": True, "openedVia": "dashboard", "detail": f"Đã mở giao diện Xưởng Phim Muse trên Máy Chủ ({base_url})."}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    async def handle_muse_accounts_open(self, request: web.Request) -> web.Response:
+        if self._resolve_request_human_role(request) == "viewer":
+            return web.json_response({"ok": False, "error": "Khách xem không có quyền mở tài khoản Muse."}, status=403)
+        body = await request.json()
+        aid = int(body.get("accountId") or 0)
+        res = await asyncio.to_thread(self._open_muse_account_sync, aid)
+        return web.json_response(res)
+
     # --- Phase 2 v2.2: Room Dialogue Bus + Cloudflare Tunnel + Telegram 1-Tap Bridge ---
     async def _append_ai_room_chat(
         self,
@@ -4301,6 +4408,8 @@ class VirtualOfficeApp:
         app.router.add_post("/api/telegram", self.handle_telegram_post)
         app.router.add_get("/api/muse/status", self.handle_muse_status)
         app.router.add_post("/api/muse/connect", self.handle_muse_connect)
+        app.router.add_get("/api/muse/accounts", self.handle_muse_accounts_get)
+        app.router.add_post("/api/muse/accounts/open", self.handle_muse_accounts_open)
         app.router.add_get("/api/station4/profiles", self.handle_station4_profiles_get)
         app.router.add_post("/api/station4/profiles", self.handle_station4_profiles_save)
         app.router.add_post("/api/station4/profiles/status", self.handle_station4_profiles_status)
