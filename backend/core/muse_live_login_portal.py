@@ -172,9 +172,15 @@ class LiveMuseLoginPortal:
             pass
         return fb_logged, muse_logged
 
-    async def start(self, profile_key: str = "room1", incident_id: str = "", start_tab: str = "muse") -> dict[str, Any]:
+    async def start(
+        self,
+        profile_key: str = "room1",
+        incident_id: str = "",
+        start_tab: str = "muse",
+        profile_dir_override: str | Path | None = None,
+    ) -> dict[str, Any]:
         async with self._lock:
-            target_dir = self._resolve_profile_dir(profile_key)
+            target_dir = Path(profile_dir_override) if profile_dir_override else self._resolve_profile_dir(profile_key)
             if self._is_alive() and self._profile_dir == target_dir:
                 self._incident_id = incident_id or self._incident_id
                 self._last_touch = time.monotonic()
@@ -208,7 +214,7 @@ class LiveMuseLoginPortal:
                 "--disable-blink-features=AutomationControlled",
                 "--lang=vi",
             ]
-            ext_dir = self._find_ext_dir()
+            ext_dir = "" if profile_dir_override else self._find_ext_dir()
             if ext_dir:
                 args.append("--disable-features=DisableLoadExtensionCommandLineSwitch")
                 args.append(f"--disable-extensions-except={ext_dir}")

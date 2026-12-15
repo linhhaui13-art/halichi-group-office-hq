@@ -4516,8 +4516,46 @@ class VirtualOfficeApp:
         prof_key = str(body.get("profileKey") or "room1").strip()
         inc_id = str(body.get("incidentId") or "").strip()
         start_tab = str(body.get("tab") or "muse").strip()
+        muse_acc_id = int(body.get("museAccountId") or 0)
+        profile_override = None
+        acc_name = ""
+        if muse_acc_id > 0:
+            import sqlite3
+
+            st_m = await asyncio.to_thread(self._check_muse_connection_sync, False)
+            tool_dir = str(st_m.get("toolDir") or "").strip()
+            db_path = str(st_m.get("dbPath") or "").strip()
+            acc_name = f"muse #{muse_acc_id}"
+            pdir = ""
+            if db_path and os.path.isfile(db_path):
+                try:
+                    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=4.0)
+                    conn.row_factory = sqlite3.Row
+                    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (muse_acc_id,)).fetchone()
+                    conn.close()
+                    if row:
+                        rd = dict(row)
+                        acc_name = str(rd.get("name") or acc_name).strip()
+                        pdir = str(rd.get("profile_path") or rd.get("profile_dir") or rd.get("user_data_dir") or "").strip()
+                except Exception:
+                    pass
+            if not pdir and tool_dir:
+                pdir = os.path.join(tool_dir, "data", "profiles", f"acc_{muse_acc_id}")
+            if not pdir:
+                return web.json_response({"ok": False, "error": "Không tìm thấy thư mục hồ sơ của tài khoản Muse này trên Máy Chủ."}, status=404)
+            profile_override = pdir
+            prof_key = f"muse_acc_{muse_acc_id}"
+            if not inc_id:
+                inc_id = prof_key
         try:
-            res = await self.live_login_portal.start(profile_key=prof_key, incident_id=inc_id, start_tab=start_tab)
+            res = await self.live_login_portal.start(
+                profile_key=prof_key,
+                incident_id=inc_id,
+                start_tab=start_tab,
+                profile_dir_override=profile_override,
+            )
+            if acc_name:
+                res["accountName"] = acc_name
             return web.json_response(res)
         except Exception as exc:
             return web.json_response({"ok": False, "error": f"Không mở được màn hình đăng nhập trực tiếp: {exc}"}, status=400)

@@ -1724,6 +1724,35 @@ async function pollLiveLoginFrame() {
   } catch {}
 }
 
+async function startLiveMuseAccountRemote(accountId, accountName = '') {
+  try {
+    const key = `muse_acc_${accountId}`;
+    toast(`Đang mở màn hình điều khiển trực tiếp «${accountName || 'Muse'}» từ Máy Chủ...`);
+    const res = await api('live-login/start', {
+      museAccountId: Number(accountId),
+      profileKey: key,
+      incidentId: key,
+      tab: 'muse',
+    });
+    liveLoginState.open = true;
+    liveLoginState.incidentId = key;
+    liveLoginState.profileKey = key;
+    liveLoginState.accountName = res.accountName || accountName || `Muse #${accountId}`;
+    liveLoginState.width = Number(res.width || 1120);
+    liveLoginState.height = Number(res.height || 700);
+    liveLoginState.activeTab = res.activeTab || 'muse';
+    liveLoginState.fbLogged = Boolean(res.fbLogged);
+    liveLoginState.museLogged = Boolean(res.museLogged);
+    liveLoginState.statusMsg = 'Bấm chuột trực tiếp lên màn hình bên dưới để thao tác tài khoản Muse trên Máy Chủ.';
+    clearInterval(liveLoginState._timer);
+    liveLoginState._timer = setInterval(pollLiveLoginFrame, 550);
+    if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+    setTimeout(pollLiveLoginFrame, 150);
+  } catch (err) {
+    toast(err.message, { sticky: true });
+  }
+}
+
 async function startLiveLoginInChat(incidentId = '', profileKey = 'room1', tab = 'muse') {
   try {
     toast('Đang mở màn hình đăng nhập trực tiếp của Máy Chủ ngay trong ô chat...');
@@ -1751,37 +1780,57 @@ async function stopLiveLoginInChat(retryIncident = false) {
   clearInterval(liveLoginState._timer);
   liveLoginState._timer = null;
   const incId = liveLoginState.incidentId;
+  const wasMuseRemote = String(incId || '').startsWith('muse_acc_');
   liveLoginState.open = false;
   liveLoginState.incidentId = '';
+  liveLoginState.accountName = '';
   if (liveLoginState._blobUrl) {
     URL.revokeObjectURL(liveLoginState._blobUrl);
     liveLoginState._blobUrl = '';
   }
   _lastZaloStreamSig = '';
   renderZaloWorkspace({ preserveComposer: true });
+  if (wasMuseRemote && drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
   try {
-    const res = await api('live-login/stop', { incidentId: incId, retryIncident });
-    toast(res.retryMessage || (retryIncident ? 'Đã lưu phiên đăng nhập và kích hoạt chạy lại ngay!' : 'Đã đóng màn hình đăng nhập trực tiếp.'));
+    const res = await api('live-login/stop', { incidentId: incId, retryIncident: wasMuseRemote ? false : retryIncident });
+    toast(
+      wasMuseRemote
+        ? 'Đã lưu phiên tài khoản Muse và đóng màn hình điều khiển từ xa!'
+        : res.retryMessage || (retryIncident ? 'Đã lưu phiên đăng nhập và kích hoạt chạy lại ngay!' : 'Đã đóng màn hình đăng nhập trực tiếp.')
+    );
+    if (wasMuseRemote && drawerState.open && drawerState.mode === 'muse_accounts') {
+      api('muse/accounts', null, 'GET')
+        .then((mRes) => {
+          window._museAccountsCache = mRes;
+          if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
+        })
+        .catch(() => {});
+    }
     await sync({ background: true });
   } catch (err) {
     toast(err.message, { sticky: true });
   }
 }
 
-function renderLiveLoginBoxHtml(incId) {
+function renderLiveLoginBoxHtml(incId, opts = {}) {
   if (!liveLoginState.open || liveLoginState.incidentId !== incId) return '';
+  const isMuseAcc = opts.mode === 'muse_account' || String(incId || '').startsWith('muse_acc_');
+  const titleBadge = isMuseAcc
+    ? `<strong style="font-size:12.5px;color:#86efac">🖥️ Đang điều khiển: ${esc(liveLoginState.accountName || opts.label || 'Muse')}</strong>`
+    : '';
   return `<div class="live-login-panel" id="liveLoginPanel">
     <div class="live-login-head">
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        ${titleBadge}
         <button type="button" class="${liveLoginState.activeTab === 'muse' ? 'primary' : ''}" style="padding:3px 8px;font-size:11.5px" data-ll-tab="muse">Tab Muse AI</button>
         <button type="button" class="${liveLoginState.activeTab === 'facebook' ? 'primary' : ''}" style="padding:3px 8px;font-size:11.5px" data-ll-tab="facebook">Tab Facebook</button>
         <span id="liveLoginMusePill" class="s4-toggle-pill ${liveLoginState.museLogged ? 'is-ok' : ''}">Muse: ${liveLoginState.museLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}</span>
         <span id="liveLoginFbPill" class="s4-toggle-pill ${liveLoginState.fbLogged ? 'is-ok' : ''}">Facebook: ${liveLoginState.fbLogged ? '✓ Đã vào' : '⏳ Chờ đăng nhập'}</span>
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-        <button type="button" style="padding:3px 8px;font-size:11.5px" data-ll-autoconnect="1">🤖 AI tự nối Muse</button>
-        <button type="button" class="primary" style="padding:3px 9px;font-size:11.5px" data-ll-finish="1">✓ Xong — Lưu &amp; Chạy lại</button>
-        <button type="button" style="padding:3px 7px;font-size:11.5px" data-ll-close="1">Đóng</button>
+        ${isMuseAcc ? '' : '<button type="button" style="padding:3px 8px;font-size:11.5px" data-ll-autoconnect="1">🤖 AI tự nối Muse</button>'}
+        <button type="button" class="primary" style="padding:3px 9px;font-size:11.5px" data-ll-finish="1">${isMuseAcc ? '✓ Xong — Lưu &amp; Đóng' : '✓ Xong — Lưu &amp; Chạy lại'}</button>
+        ${isMuseAcc ? '' : '<button type="button" style="padding:3px 7px;font-size:11.5px" data-ll-close="1">Đóng</button>'}
       </div>
     </div>
     <div class="live-login-viewport" id="liveLoginViewport" title="Bấm trực tiếp vào ô cần nhập trên màn hình này">
@@ -3370,14 +3419,21 @@ function renderDrawer() {
               <div style="font-size:11.5px;color:#94a3b8">Lượt chạy gần đây: ${esc(taskTxt)}</div>
               ${a.error ? `<div style="font-size:12px;color:#fda4af">Lỗi gần nhất: ${esc(a.error)}</div>` : ''}
               <div class="action-row">
-                <button type="button" class="primary" data-muse-acc-open="${esc(a.id)}" ${canOp ? '' : 'disabled'}>🌐 Mở tài khoản này trên Máy Chủ</button>
+                <button type="button" class="primary" data-muse-acc-live="${esc(a.id)}" data-muse-acc-name="${esc(a.name)}" ${canOp ? '' : 'disabled'}>🖥️ Điều khiển trực tiếp tại đây</button>
+                <button type="button" data-muse-acc-open="${esc(a.id)}" ${canOp ? '' : 'disabled'}>🌐 Mở trên Máy Chủ</button>
               </div>
             </div>`;
           })
           .join('')
       : '<div class="station-empty">Đang tải danh sách tài khoản Muse từ Máy Chủ Trung Tâm...</div>';
 
+    const liveMuseBox =
+      liveLoginState.open && String(liveLoginState.incidentId || '').startsWith('muse_acc_')
+        ? `<div class="drawer-section" style="padding:10px">${renderLiveLoginBoxHtml(liveLoginState.incidentId, { mode: 'muse_account', label: liveLoginState.accountName })}</div>`
+        : '';
+
     bodyEl.innerHTML = `
+      ${liveMuseBox}
       <div class="drawer-section">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <strong>${mData.connected ? '🟢 Xưởng Phim Muse trên Máy Chủ đang bật' : '🔴 Xưởng Phim Muse trên Máy Chủ chưa bật'}</strong>
@@ -3884,6 +3940,9 @@ function openDrawer(nextState) {
 }
 
 function closeDrawer() {
+  if (liveLoginState.open && String(liveLoginState.incidentId || '').startsWith('muse_acc_')) {
+    stopLiveLoginInChat(false);
+  }
   drawerDirty = false;
   drawerState.open = false;
   renderPipelineBoard();
@@ -4160,6 +4219,10 @@ document.addEventListener('click', async (e) => {
         if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
       })
       .catch((err) => toast(err.message, { sticky: true }));
+    return;
+  }
+  if (d.museAccLive) {
+    startLiveMuseAccountRemote(Number(d.museAccLive), d.museAccName || '');
     return;
   }
   if (d.museAccOpen) {
@@ -4642,6 +4705,7 @@ document.addEventListener('click', async (e) => {
         liveLoginState.activeTab = d.llTab;
         _lastZaloStreamSig = '';
         renderZaloWorkspace({ preserveComposer: true });
+        if (drawerState.open && drawerState.mode === 'muse_accounts') renderDrawer();
         setTimeout(pollLiveLoginFrame, 200);
       })
       .catch((err) => toast(err.message, { sticky: true }));
