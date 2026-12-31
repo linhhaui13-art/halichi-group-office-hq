@@ -3380,6 +3380,83 @@ class VirtualOfficeApp:
         res = await asyncio.to_thread(self._open_muse_account_sync, aid)
         return web.json_response(res)
 
+    def _read_muse_diagnostics_sync(self) -> dict:
+        import sqlite3
+
+        st = self._check_muse_connection_sync(False)
+        base_url = str(st.get("baseUrl") or "http://127.0.0.1:28790").rstrip("/")
+        db_path = str(st.get("dbPath") or "")
+        out: dict = {
+            "ok": True,
+            "connected": bool(st.get("connected")),
+            "baseUrl": base_url,
+            "dbPath": db_path,
+            "accounts": [],
+            "projects": [],
+            "tasks": [],
+            "taskCounts": {},
+            "httpProbes": {},
+            "workerLogs": {},
+        }
+        if db_path and os.path.isfile(db_path):
+            try:
+                conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=4.0)
+                conn.row_factory = sqlite3.Row
+                tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+                out["tables"] = tables
+                if "accounts" in tables:
+                    out["accounts"] = [dict(r) for r in conn.execute("SELECT * FROM accounts ORDER BY id ASC").fetchall()]
+                    for a in out["accounts"]:
+                        for sensitive in ("cookie", "cookies", "token", "password", "proxy_pass"):
+                            if sensitive in a:
+                                a[sensitive] = "***" if a[sensitive] else ""
+                if "projects" in tables:
+                    out["projects"] = [dict(r) for r in conn.execute("SELECT * FROM projects ORDER BY id ASC").fetchall()]
+                if "settings" in tables:
+                    out["settings"] = [dict(r) for r in conn.execute("SELECT * FROM settings").fetchall()]
+                if "tasks" in tables:
+                    out["taskCounts"] = {
+                        str(r["status"]): int(r["cnt"])
+                        for r in conn.execute("SELECT status, COUNT(*) as cnt FROM tasks GROUP BY status").fetchall()
+                    }
+                    trows = conn.execute(
+                        "SELECT id, project_id, stt, name, type, status, progress, account_id, attempts, message, error, thread_url, created_at, updated_at "
+                        "FROM tasks ORDER BY id DESC LIMIT 35"
+                    ).fetchall()
+                    out["tasks"] = [dict(r) for r in trows]
+                conn.close()
+            except Exception as exc:
+                out["dbError"] = str(exc)
+
+        for ep in ("/api/status", "/api/queue", "/api/state", "/api/projects", "/api/tasks?limit=10", "/api/settings"):
+            try:
+                with urllib.request.urlopen(f"{base_url}{ep}", timeout=3.0) as resp:
+                    txt = resp.read().decode("utf-8", errors="replace")[:500]
+                    out["httpProbes"][ep] = {"status": resp.status, "body": txt}
+            except Exception as exc:
+                out["httpProbes"][ep] = {"error": str(exc)[:160]}
+
+        data_dir = os.path.dirname(self.db.db_path)
+        try:
+            logs = [fn for fn in os.listdir(data_dir) if fn.startswith("worker_") and fn.endswith(".log")]
+            logs.sort(key=lambda fn: os.path.getmtime(os.path.join(data_dir, fn)), reverse=True)
+            for fn in logs[:6]:
+                fp = os.path.join(data_dir, fn)
+                with open(fp, "r", encoding="utf-8", errors="replace") as lf:
+                    out["workerLogs"][fn] = {
+                        "mtime": datetime.fromtimestamp(os.path.getmtime(fp)).isoformat(),
+                        "tail": lf.read()[-1400:],
+                    }
+        except Exception as exc:
+            out["workerLogsError"] = str(exc)
+        return out
+
+    async def handle_muse_diagnostics_get(self, request: web.Request) -> web.Response:
+        if not self._is_root_architect(request):
+            return web.json_response({"ok": False, "error": "Chỉ Chủ tịch / Vũ CTO được xem chẩn đoán Muse."}, status=403)
+        data = await asyncio.to_thread(self._read_muse_diagnostics_sync)
+        return web.json_response(data)
+
     def format_kien_muse_report(self, data: dict, *, trigger: str = "morning", rec_title: str = "") -> tuple[str, bool]:
         connected = bool(data.get("connected"))
         accounts = list(data.get("worker5") or data.get("allAccounts") or [])
@@ -4811,6 +4888,7 @@ class VirtualOfficeApp:
         app.router.add_post("/api/muse/connect", self.handle_muse_connect)
         app.router.add_get("/api/muse/accounts", self.handle_muse_accounts_get)
         app.router.add_post("/api/muse/accounts/open", self.handle_muse_accounts_open)
+        app.router.add_get("/api/muse/diagnostics", self.handle_muse_diagnostics_get)
         app.router.add_get("/api/station4/profiles", self.handle_station4_profiles_get)
         app.router.add_post("/api/station4/profiles", self.handle_station4_profiles_save)
         app.router.add_post("/api/station4/profiles/status", self.handle_station4_profiles_status)
