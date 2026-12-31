@@ -4164,6 +4164,28 @@ class VirtualOfficeApp:
                     conn.commit()
             except Exception:
                 pass
+            # Terminate any orphaned muse_film_worker.py processes BEFORE cleaning Muse DB
+            killed_workers = 0
+            if os.name == "nt":
+                try:
+                    ps_kill = (
+                        "$procs = Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\" -ErrorAction SilentlyContinue; "
+                        "$c = 0; "
+                        "foreach ($p in $procs) { "
+                        "  if ($p.CommandLine -and $p.CommandLine.Contains('muse_film_worker.py')) { "
+                        "    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue; $c++ "
+                        "  } "
+                        "}; Write-Output $c"
+                    )
+                    res_k = subprocess.run(
+                        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_kill],
+                        capture_output=True, text=True, timeout=12, creationflags=0x08000000,
+                    )
+                    for ln in (res_k.stdout or "").splitlines():
+                        if ln.strip().isdigit():
+                            killed_workers = int(ln.strip())
+                except Exception:
+                    pass
             # Clean stuck VP-% queued tasks in muse_studio.db
             try:
                 st_m = await asyncio.to_thread(self._check_muse_connection_sync, False)
@@ -4193,7 +4215,7 @@ class VirtualOfficeApp:
                     reset_recs += 1
             self.db.save_state_dict(st_db)
             await self.broadcast("state_refresh", {})
-            msg = f"Đã hủy {cancelled_jobs} lượt chờ, dọn {cleared_muse_tasks} tác vụ kẹt trong Muse, đóng {dismissed_incs} thông báo lặp và đặt lại {reset_recs} tập ở Trạm 2."
+            msg = f"Đã dừng {killed_workers} tiến trình quay ngầm cũ, hủy {cancelled_jobs} lượt chờ, dọn {cleared_muse_tasks} tác vụ kẹt trong Muse, đóng {dismissed_incs} thông báo lặp và đặt lại {reset_recs} tập ở Trạm 2."
             return web.json_response({"ok": True, "message": msg, **self._build_cto_diagnostics()})
         if act == "teach_memory":
             tier = str(body.get("tier") or "chung").strip()

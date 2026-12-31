@@ -442,7 +442,7 @@ def wait_for_muse_tasks(tool_dir: str, db_path: str, prefix: str, rec_id: str, s
 
         total = len(rows)
         if total == 0:
-            return []
+            raise RuntimeError(f"Tác vụ Muse cho {prefix} không còn trong hàng chờ (đã bị dọn hoặc hủy) — dừng an toàn.")
         done_cnt = sum(1 for r in rows if r[2] == "done")
         run_cnt = sum(1 for r in rows if r[2] == "running")
         perm_err_rows = [r for r in rows if r[2] == "error" and err_retries.get(int(r[0]), 0) >= 2]
