@@ -3428,10 +3428,10 @@ class VirtualOfficeApp:
             except Exception as exc:
                 out["dbError"] = str(exc)
 
-        for ep in ("/api/status", "/api/queue", "/api/state", "/api/projects", "/api/tasks?limit=10", "/api/settings"):
+        for ep in ("/api/state", "/api/tasks?limit=3", "/api/run/status", "/api/queue/status", "/api/worker/status"):
             try:
                 with urllib.request.urlopen(f"{base_url}{ep}", timeout=3.0) as resp:
-                    txt = resp.read().decode("utf-8", errors="replace")[:500]
+                    txt = resp.read().decode("utf-8", errors="replace")[:4000]
                     out["httpProbes"][ep] = {"status": resp.status, "body": txt}
             except Exception as exc:
                 out["httpProbes"][ep] = {"error": str(exc)[:160]}
