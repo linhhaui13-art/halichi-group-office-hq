@@ -432,24 +432,31 @@ class IncidentHealer:
             except Exception:
                 pass
             clean_err = _extract_clean_error_summary(raw_error, summary)
+            low_err = f"{raw_error} {summary}".lower()
+            is_muse_stall = any(
+                k in low_err
+                for k in ("quá thời gian chờ tác vụ muse", "đang chạy 0", "không tự chạy", "không thể hoàn tất quay video")
+            )
+            can_auto = (free_gb >= 2.0) and (not is_muse_stall)
+            if is_muse_stall:
+                root_txt = "Xưởng Phim Muse trên Máy Chủ đang có việc nằm chờ nhưng chưa chạy (hoặc bị kẹt phản hồi)."
+                sol_txt = "Khang tạm dừng tự xếp chạy lại để tránh lặp vòng — Sếp mở kiểm tra/khởi động lại Xưởng Phim Muse rồi bấm Sản xuất lại."
+            elif 0 < free_gb < 2.0:
+                root_txt = f"Ổ đĩa Máy Chủ gần đầy (chỉ còn {free_gb} GB trống)."
+                sol_txt = "Sếp giải phóng bớt dung lượng ổ đĩa Máy Chủ rồi bấm Xác nhận sản xuất lại."
+            else:
+                root_txt = clean_err
+                sol_txt = "Sếp bấm Xác nhận để Khang tự kiểm tra sửa lỗi hệ thống và cho sản xuất lại."
             return {
                 "category": "tech",
                 "code": "RENDER_JOB_FAILED",
                 "assignedStaff": "khang",
                 "targetSeats": ["local_console", "human_cto", "human_producer"],
-                "canAutoHeal": free_gb >= 2.0,
-                "healAction": "retry_render_with_fallback" if free_gb >= 2.0 else "",
+                "canAutoHeal": can_auto,
+                "healAction": "retry_render_with_fallback" if can_auto else "",
                 "problem": f"Quá trình sản xuất video {film_title} bị dừng giữa chừng.",
-                "rootCause": (
-                    f"Ổ đĩa Máy Chủ gần đầy (chỉ còn {free_gb} GB trống)."
-                    if 0 < free_gb < 2.0
-                    else clean_err
-                ),
-                "proposedSolution": (
-                    "Sếp giải phóng bớt dung lượng ổ đĩa Máy Chủ rồi bấm Xác nhận sản xuất lại."
-                    if 0 < free_gb < 2.0
-                    else "Sếp bấm Xác nhận để Khang tự kiểm tra sửa lỗi hệ thống và cho sản xuất lại."
-                ),
+                "rootCause": root_txt,
+                "proposedSolution": sol_txt,
                 "actions": [
                     {"id": "approve_tech_fix", "label": "✓ Xác nhận cho Khang tự sửa & chạy lại", "style": "primary"},
                     {"id": "retry_render", "label": "Thử sản xuất lại ngay", "style": "secondary"},
@@ -609,7 +616,8 @@ class IncidentHealer:
                 if cand.get("status") not in ("auto_healing", "awaiting_human"):
                     continue
                 upd = _parse_iso_utc(str(cand.get("updatedAt") or cand.get("createdAt") or ""))
-                if upd and (now_dt - upd) > timedelta(minutes=20):
+                dedup_window = timedelta(hours=12) if diag["code"] == "RENDER_JOB_FAILED" else timedelta(minutes=20)
+                if upd and (now_dt - upd) > dedup_window:
                     continue
                 c_ctx = cand.get("context") or {}
                 if ctx_rid and str(c_ctx.get("recordId") or "").strip() == ctx_rid and cand.get("code") == diag["code"]:
@@ -750,13 +758,14 @@ class IncidentHealer:
 
         if heal_action == "retry_render_with_fallback":
             rec_id = str(ctx.get("recordId") or "")
+            film_title = self._film_title_by_id(rec_id)
             if rec_id:
                 try:
                     self.office.render_queue.enqueue(rec_id, allow_fallback=True, requested_by="khang")
-                    return f"Khang đã kiểm tra dung lượng đĩa ổn và tự đẩy quay lại tập {rec_id} ở chế độ an toàn."
+                    return f"Khang đã kiểm tra dung lượng đĩa ổn và tự đẩy sản xuất lại tập {film_title}."
                 except Exception as exc:
-                    return f"Khang đẩy quay lại tập {rec_id} chưa được ({str(exc)[:100]})."
-            return "Khang đã kiểm tra hàng đợi quay phim — không tìm thấy mã tập phim để tự đẩy lại."
+                    return f"Khang đẩy sản xuất lại tập {film_title} chưa được ({str(exc)[:100]})."
+            return "Khang đã kiểm tra hàng đợi sản xuất — không tìm thấy tập phim để tự đẩy lại."
 
         if heal_action == "dispatch_peer_staff":
             peer = str(inc.get("assignedStaff") or "hanh")

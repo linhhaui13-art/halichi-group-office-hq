@@ -381,25 +381,58 @@ def configure_workers(tool_dir: str, db_path: str) -> list[str]:
     return live_names
 
 
+def _try_wake_muse_queue(base_url: str, project_id: int = 1) -> str:
+    """Best-effort trigger to wake Muse Studio's queue runner after inserting tasks."""
+    for ep in ("/api/queue/start", "/api/queue/resume", "/api/tasks/start", "/api/run/start", "/api/start"):
+        try:
+            req = urllib.request.Request(
+                f"{base_url.rstrip('/')}{ep}",
+                data=json.dumps({"project_id": project_id}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                if 200 <= resp.status < 300:
+                    return ep
+        except Exception:
+            continue
+    return ""
+
+
 def wait_for_muse_tasks(tool_dir: str, db_path: str, prefix: str, rec_id: str, substep: int, base_pct: int, span_pct: int, stage_label: str):
     start_ts = time.time()
+    last_activity_ts = start_ts
+    last_done_cnt = -1
+    woke_ep = _try_wake_muse_queue(MUSE_BASE_URL, 1)
+    if woke_ep:
+        print(f"  [muse] woke queue via {woke_ep}", flush=True)
+    err_retries: dict[int, int] = {}
+    last_real_err = ""
     while True:
         ensure_muse_running(tool_dir, db_path)
         try:
             conn = sqlite3.connect(db_path, timeout=30)
             cur = conn.cursor()
             now = time.time()
-            cur.execute(
-                """
-                UPDATE tasks
-                SET status='queued', thread_url=NULL, account_id=NULL, attempts=0, error=NULL, progress=0, updated_at=?
-                WHERE name LIKE ? AND (status='error' OR status='draft' OR (status='running' AND updated_at < ?))
-                """,
-                (now, f"{prefix}%", now - 160),
-            )
+            # Capture real error text before limited retries (max 2 retries per task)
+            erows = cur.execute(
+                "SELECT id, error, status FROM tasks WHERE name LIKE ? AND (status='error' OR status='draft' OR (status='running' AND updated_at < ?))",
+                (f"{prefix}%", now - 180),
+            ).fetchall()
+            for tid, terr, tst in erows:
+                if terr:
+                    last_real_err = str(terr).strip()[:240]
+                used = err_retries.get(int(tid), 0)
+                if tst == "error" and used >= 2:
+                    continue
+                err_retries[int(tid)] = used + 1
+                cur.execute(
+                    "UPDATE tasks SET status='queued', thread_url=NULL, account_id=NULL, attempts=0, error=NULL, progress=0, updated_at=? WHERE id=?",
+                    (now, int(tid)),
+                )
             conn.commit()
             rows = cur.execute(
-                "SELECT id, name, status, outputs FROM tasks WHERE name LIKE ? ORDER BY stt ASC, id ASC",
+                "SELECT id, name, status, outputs, error FROM tasks WHERE name LIKE ? ORDER BY stt ASC, id ASC",
                 (f"{prefix}%",),
             ).fetchall()
             conn.close()
@@ -412,11 +445,26 @@ def wait_for_muse_tasks(tool_dir: str, db_path: str, prefix: str, rec_id: str, s
             return []
         done_cnt = sum(1 for r in rows if r[2] == "done")
         run_cnt = sum(1 for r in rows if r[2] == "running")
+        perm_err_rows = [r for r in rows if r[2] == "error" and err_retries.get(int(r[0]), 0) >= 2]
+        if done_cnt > last_done_cnt or run_cnt > 0:
+            last_activity_ts = time.time()
+            last_done_cnt = done_cnt
         pct = base_pct + int(round((done_cnt / float(total)) * span_pct))
         report_progress(rec_id, substep, pct, f"{stage_label}: hoàn thành {done_cnt}/{total} (đang chạy {run_cnt})")
 
         if done_cnt >= total:
-            return rows
+            return [(r[0], r[1], r[2], r[3]) for r in rows]
+        if perm_err_rows:
+            sample_err = str(perm_err_rows[0][4] or last_real_err or "Không rõ nguyên nhân")[:180]
+            raise RuntimeError(f"Xưởng Phim Muse báo lỗi ở {stage_label} ({done_cnt}/{total} xong): {sample_err}")
+        idle_s = time.time() - last_activity_ts
+        # Fast fail if Muse never starts ANY queued task for 3 minutes (instead of hanging 90 minutes!)
+        if run_cnt == 0 and idle_s > 180:
+            _try_wake_muse_queue(MUSE_BASE_URL, 1)
+            if idle_s > 240:
+                raise TimeoutError(
+                    f"Quá thời gian chờ tác vụ Muse cho {prefix} ({done_cnt}/{total} xong, đang chạy 0 — Xưởng Phim Muse không tự chạy hàng chờ)."
+                )
         if time.time() - start_ts > 5400:
             raise TimeoutError(f"Quá thời gian chờ tác vụ Muse cho {prefix} ({done_cnt}/{total} xong).")
         time.sleep(8)

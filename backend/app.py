@@ -3225,6 +3225,10 @@ class VirtualOfficeApp:
             elif (err_cnt >= 3 and done_cnt == 0) or (err_cnt > 0 and err_cnt > done_cnt * 2):
                 disp_st = f"Đang gặp lỗi liên tục ({err_cnt} lỗi — cần kiểm tra)"
                 is_ok = False
+            elif int(tstats.get("queued") or 0) > 0 and run_cnt == 0 and done_cnt == 0:
+                q_cnt = int(tstats.get("queued") or 0)
+                disp_st = f"Đang tồn {q_cnt} việc chờ (chưa chạy)"
+                is_ok = False
             elif explicit_ok or done_cnt > 0:
                 disp_st = "Hoạt động tốt" if run_cnt == 0 else f"Hoạt động tốt (đang chạy {run_cnt})"
                 is_ok = True
@@ -3427,6 +3431,24 @@ class VirtualOfficeApp:
                 conn.close()
             except Exception as exc:
                 out["dbError"] = str(exc)
+
+        # Discover real Muse Studio HTTP routes from its served UI HTML/JS (read-only)
+        try:
+            import re as _re
+            with urllib.request.urlopen(f"{base_url}/", timeout=3.0) as resp:
+                html_txt = resp.read().decode("utf-8", errors="replace")[:40000]
+            found_routes = set(_re.findall(r"/api/[a-zA-Z0-9_/\-\$\{\}]+", html_txt))
+            for sm in _re.findall(r'src="([^"]+\.js[^"]*)"', html_txt)[:5]:
+                jurl = sm if sm.startswith("http") else f"{base_url}/{sm.lstrip('/')}"
+                try:
+                    with urllib.request.urlopen(jurl, timeout=3.0) as jr:
+                        jtxt = jr.read().decode("utf-8", errors="replace")[:180000]
+                    found_routes.update(_re.findall(r"/api/[a-zA-Z0-9_/\-\$\{\}]+", jtxt))
+                except Exception:
+                    pass
+            out["discoveredRoutes"] = sorted(r for r in found_routes if any(k in r.lower() for k in ("run", "start", "queue", "task", "pause", "resume", "stop", "worker", "gen", "acc")))[:80]
+        except Exception as exc:
+            out["discoveredRoutesError"] = str(exc)[:140]
 
         for ep in ("/api/state", "/api/tasks?limit=3", "/api/run/status", "/api/queue/status", "/api/worker/status"):
             try:
@@ -4121,6 +4143,58 @@ class VirtualOfficeApp:
             self.memory.sync_all_from_disk()
             self.wiki.sync_from_disk()
             return web.json_response({"ok": True, "message": f"Đã đồng bộ {len(synced)} mục public/ -> docs/ và nạp lại Bộ nhớ.", **self._build_cto_diagnostics()})
+        if act == "reset_muse_queue":
+            import sqlite3
+            cancelled_jobs = 0
+            cleared_muse_tasks = 0
+            dismissed_incs = 0
+            reset_recs = 0
+            rq_now = self.render_queue.get_summary(limit=50)
+            for j in rq_now.get("jobs") or []:
+                if j.get("status") == "queued":
+                    if self.render_queue.cancel(str(j.get("jobId") or "")):
+                        cancelled_jobs += 1
+            # Mark stuck running render job failed/cancelled so queue stops looping
+            try:
+                with self.render_queue._lock, self.render_queue._connect() as conn:
+                    conn.execute(
+                        "UPDATE render_jobs SET status='cancelled', finished_at=?, error_msg='Dọn vòng lặp theo lệnh CTO' WHERE status IN ('queued','running')",
+                        (utc_now_iso(),),
+                    )
+                    conn.commit()
+            except Exception:
+                pass
+            # Clean stuck VP-% queued tasks in muse_studio.db
+            try:
+                st_m = await asyncio.to_thread(self._check_muse_connection_sync, False)
+                mdb = str(st_m.get("dbPath") or "")
+                if mdb and os.path.isfile(mdb):
+                    conn = sqlite3.connect(mdb, timeout=15)
+                    cur = conn.execute("DELETE FROM tasks WHERE name LIKE 'VP-%' AND status IN ('queued','error','running')")
+                    cleared_muse_tasks = int(cur.rowcount or 0)
+                    conn.commit()
+                    conn.close()
+            except Exception:
+                pass
+            # Dismiss looping auto_healing RENDER_JOB_FAILED incidents and reset stuck autoJobStatus
+            st_db = self.db.load_state_dict()
+            now_iso = utc_now_iso()
+            for inc in st_db.get("incidents") or []:
+                if isinstance(inc, dict) and inc.get("code") == "RENDER_JOB_FAILED" and inc.get("status") in ("auto_healing", "awaiting_human"):
+                    inc["status"] = "dismissed"
+                    inc["resolvedAt"] = now_iso
+                    inc["resolvedBy"] = "Hệ thống (dọn vòng lặp)"
+                    dismissed_incs += 1
+            for rec in st_db.get("records") or []:
+                if isinstance(rec, dict) and rec.get("stage") == 2 and rec.get("autoJobStatus") in ("running", "queued", "error"):
+                    rec["autoJobStatus"] = "paused"
+                    rec["autoJobPct"] = 0
+                    rec["autoJobMsg"] = "⏸ Đã tạm dừng chờ kiểm tra lại Xưởng Phim Muse (bấm Sản xuất lại sau khi Muse sẵn sàng)."
+                    reset_recs += 1
+            self.db.save_state_dict(st_db)
+            await self.broadcast("state_refresh", {})
+            msg = f"Đã hủy {cancelled_jobs} lượt chờ, dọn {cleared_muse_tasks} tác vụ kẹt trong Muse, đóng {dismissed_incs} thông báo lặp và đặt lại {reset_recs} tập ở Trạm 2."
+            return web.json_response({"ok": True, "message": msg, **self._build_cto_diagnostics()})
         if act == "teach_memory":
             tier = str(body.get("tier") or "chung").strip()
             target = str(body.get("target") or "chi-dao-chu-du-an").strip()
